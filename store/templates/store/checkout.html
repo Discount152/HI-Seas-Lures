@@ -1,0 +1,411 @@
+{% extends "store/base.html" %}
+{% block title %}Checkout · MyShop{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto">
+  <!-- Breadcrumb -->
+  <nav class="mb-6">
+    <a href="{% url 'store:cart_detail' %}" class="muted hover:text-white transition-colors">
+      ← Back to cart
+    </a>
+  </nav>
+
+  <h1 class="text-2xl font-semibold mb-8">Checkout</h1>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+    <!-- Checkout Form -->
+    <div class="lg:col-span-2">
+      <form id="checkoutForm" class="space-y-8">
+        {% csrf_token %}
+        
+        <!-- Contact Information -->
+        <section class="card rounded-2xl p-6">
+          <h2 class="text-lg font-semibold mb-4">Contact Information</h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label for="email" class="block text-sm muted mb-2">Email address</label>
+              <input type="email" id="email" name="email" required
+                     class="w-full bg-black/30 border border-white/10 rounded px-4 py-3 text-white text-base placeholder-white/40 focus:outline-none focus:border-white/30"
+                     placeholder="your@email.com"
+                     value="{{ profile.email|default:'' }}">
+            </div>
+            <div>
+              <label for="phone" class="block text-sm muted mb-2">Phone number</label>
+              <input type="tel" id="phone" name="phone" required
+                     class="w-full bg-black/30 border border-white/10 rounded px-4 py-3 text-white text-base placeholder-white/40 focus:outline-none focus:border-white/30"
+                     placeholder="+31 6 12345678"
+                     value="{{ profile.phone|default:'' }}">
+            </div>
+          </div>
+        </section>
+
+        <!-- Shipping Address -->
+        <section class="card rounded-2xl p-6">
+          <h2 class="text-lg font-semibold mb-4">Shipping Address</h2>
+          <div class="space-y-4">
+            <div>
+              <label for="fullName" class="block text-sm muted mb-2">Full name</label>
+              <input type="text" id="fullName" name="full_name" required
+                     class="w-full bg-black/30 border border-white/10 rounded px-4 py-3 text-white text-base placeholder-white/40 focus:outline-none focus:border-white/30"
+                     placeholder="Jan de Vries"
+                     value="{{ profile.shipping_name|default:'' }}">
+            </div>
+            
+            <div>
+              <label for="address" class="block text-sm muted mb-2">Street address</label>
+              <input type="text" id="address" name="address" required
+                     class="w-full bg-black/30 border border-white/10 rounded px-4 py-3 text-white text-base placeholder-white/40 focus:outline-none focus:border-white/30"
+                     placeholder="Hoofdstraat 123"
+                     value="{{ profile.shipping_street|default:'' }}">
+            </div>
+            
+            <div>
+              <label for="address2" class="block text-sm muted mb-2">Apartment, suite, etc. (optional)</label>
+              <input type="text" id="address2" name="address2"
+                     class="w-full bg-black/30 border border-white/10 rounded px-4 py-3 text-white text-base placeholder-white/40 focus:outline-none focus:border-white/30"
+                     placeholder="Apt 4B">
+            </div>
+            
+            <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
+              <div>
+                <label for="postcode" class="block text-sm muted mb-2">Postcode</label>
+                <input type="text" id="postcode" name="postcode" required
+                       class="w-full bg-black/30 border border-white/10 rounded px-4 py-3 text-white text-base placeholder-white/40 focus:outline-none focus:border-white/30"
+                       placeholder="1234 AB"
+                       pattern="[1-9][0-9]{3}\s?[A-Za-z]{2}"
+                       value="{{ profile.shipping_postcode|default:'' }}">
+              </div>
+              <div class="col-span-1 md:col-span-2">
+                <label for="city" class="block text-sm muted mb-2">City</label>
+                <input type="text" id="city" name="city" required
+                       class="w-full bg-black/30 border border-white/10 rounded px-4 py-3 text-white text-base placeholder-white/40 focus:outline-none focus:border-white/30"
+                       placeholder="Amsterdam"
+                       value="{{ profile.shipping_city|default:'' }}">
+              </div>
+            </div>
+            
+            <div>
+              <label for="country" class="block text-sm muted mb-2">Country</label>
+              <select id="country" name="country" required
+                      class="w-full bg-black/30 border border-white/10 rounded px-4 py-3 text-white text-base focus:outline-none focus:border-white/30">
+                <option value="NL" selected>Netherlands</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <!-- Payment -->
+        <section class="card rounded-2xl p-6">
+          <h2 class="text-lg font-semibold mb-4">Payment</h2>
+          <p class="muted text-sm mb-4">All transactions are secure and encrypted.</p>
+          
+          <!-- Stripe Payment Element will be mounted here -->
+          <div id="payment-element" class="min-h-[200px] bg-black/20 rounded-lg p-4">
+            <!-- Loading state -->
+            <div id="payment-loading" class="flex items-center justify-center h-40">
+              <div class="text-center">
+                <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-white mx-auto mb-3"></div>
+                <p class="muted text-sm">Loading payment options...</p>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Payment errors -->
+          <div id="payment-errors" class="mt-3 text-red-400 text-sm hidden"></div>
+          
+          <!-- Supported payment methods info -->
+          <div class="mt-4 pt-4 border-t border-white/10">
+            <p class="text-xs muted mb-2">We accept:</p>
+            <div class="flex flex-wrap gap-2">
+              <span class="px-2 py-1 bg-white/5 rounded text-xs">iDEAL</span>
+              <span class="px-2 py-1 bg-white/5 rounded text-xs">Credit Card</span>
+              <span class="px-2 py-1 bg-white/5 rounded text-xs">Google Pay</span>
+              <span class="px-2 py-1 bg-white/5 rounded text-xs">Apple Pay</span>
+              <span class="px-2 py-1 bg-white/5 rounded text-xs">PayPal</span>
+              <span class="px-2 py-1 bg-white/5 rounded text-xs">Klarna</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Submit Button -->
+        <button type="submit" id="submitBtn" 
+                class="w-full py-4 bg-white text-black rounded-xl font-semibold text-lg hover:bg-white/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+          <span id="submitBtnText">Place Order</span>
+          <span id="submitBtnLoading" class="hidden">
+            <svg class="animate-spin h-5 w-5 mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+          </span>
+        </button>
+      </form>
+    </div>
+
+    <!-- Order Summary Sidebar -->
+    <div class="lg:col-span-1">
+      <div class="card rounded-2xl p-6 sticky top-4">
+        <h2 class="text-lg font-semibold mb-4">Order Summary</h2>
+        
+        <!-- Order Items -->
+        <div class="space-y-3 mb-4 max-h-64 overflow-y-auto">
+          {% for line in lines %}
+            <div class="flex gap-3">
+              <div class="relative">
+                <div class="w-16 h-16 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center overflow-hidden">
+                  {% if line.product.image %}
+                    <img src="{{ line.product.image.url }}" alt="{{ line.product.name }}" class="w-full h-full object-cover">
+                  {% else %}
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" class="muted">
+                      <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                      <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                      <polyline points="21 15 16 10 5 21"></polyline>
+                    </svg>
+                  {% endif %}
+                </div>
+                <span class="absolute -top-1 -right-1 bg-white text-black text-xs font-bold rounded-full h-5 w-5 flex items-center justify-center">
+                  {{ line.quantity }}
+                </span>
+              </div>
+              <div class="flex-1 min-w-0">
+                <p class="text-sm font-medium truncate">{{ line.product.name }}</p>
+                <p class="text-xs muted">{{ line.product.price_formatted }} each</p>
+              </div>
+              <div class="text-sm font-medium">
+                {{ line.line_total_formatted }}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+        
+        <!-- Pricing -->
+        <div class="border-t border-white/10 pt-4 space-y-2">
+          <div class="flex justify-between text-sm">
+            <span class="muted">Subtotal</span>
+            <span>{{ subtotal_formatted }}</span>
+          </div>
+          
+          <!-- Member Discount (shown only for members) -->
+          <div id="discountRow" class="flex justify-between text-sm {% if not is_member %}hidden{% endif %}">
+            <span class="text-green-400">Member discount (10%)</span>
+            <span id="orderDiscount" class="text-green-400">-€0.00</span>
+          </div>
+          
+          <!-- Shipping (calculated dynamically) -->
+          <div class="flex justify-between text-sm">
+            <span class="muted">Shipping</span>
+            <span id="orderShipping" class="muted">Calculated at next step</span>
+          </div>
+          
+          <div class="flex justify-between font-semibold text-lg pt-2 border-t border-white/10">
+            <span>Total</span>
+            <span id="orderTotal">{{ subtotal_formatted }}</span>
+          </div>
+        </div>
+        
+        <!-- Security badges -->
+        <div class="mt-6 pt-4 border-t border-white/10">
+          <div class="flex items-center gap-2 text-xs muted">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+              <path d="M7 11V7a5 5 0 0110 0v4"></path>
+            </svg>
+            <span>Secure checkout powered by Stripe</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Stripe.js -->
+<script src="https://js.stripe.com/v3/"></script>
+<script>
+  const stripePublicKey = '{{ stripe_public_key }}';
+  
+  (async function() {
+    const form = document.getElementById('checkoutForm');
+    const submitBtn = document.getElementById('submitBtn');
+    const submitBtnText = document.getElementById('submitBtnText');
+    const submitBtnLoading = document.getElementById('submitBtnLoading');
+    const paymentErrors = document.getElementById('payment-errors');
+    const paymentLoading = document.getElementById('payment-loading');
+    const postcodeInput = document.getElementById('postcode');
+    const orderShipping = document.getElementById('orderShipping');
+    const orderTotal = document.getElementById('orderTotal');
+    const discountRow = document.getElementById('discountRow');
+    const orderDiscount = document.getElementById('orderDiscount');
+    
+    const subtotalCents = {{ subtotal_cents }};
+    let shippingCents = 0;
+    let discountCents = 0;
+    let stripe, elements, paymentElement, paymentReady = false;
+
+    function getCsrfToken() {
+      return document.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
+    }
+
+    function getFormData() {
+      return {
+        email: document.getElementById('email').value.trim(),
+        phone: document.getElementById('phone').value.trim(),
+        shipping_name: document.getElementById('fullName').value.trim(),
+        shipping_street: document.getElementById('address').value.trim(),
+        shipping_city: document.getElementById('city').value.trim(),
+        postcode: postcodeInput.value.trim(),
+      };
+    }
+
+    function updateOrderTotal() {
+      const total = subtotalCents - discountCents + shippingCents;
+      orderTotal.textContent = `€${(total / 100).toFixed(2)}`;
+    }
+
+    // Initialize Payment Element on page load
+    async function initPayment() {
+      if (!stripePublicKey) {
+        paymentLoading.innerHTML = '<p class="muted text-sm text-center">Add Stripe keys to .env to enable payments.</p>';
+        return;
+      }
+      
+      try {
+        const response = await fetch('/checkout/init-payment/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
+        });
+        
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Failed to initialize payment');
+        if (!data.clientSecret) throw new Error('No client secret returned');
+        
+        stripe = Stripe(stripePublicKey);
+        
+        // Handle member discount if present
+        if (data.discountCents && data.discountCents > 0) {
+          discountCents = data.discountCents;
+          discountRow.classList.remove('hidden');
+          orderDiscount.textContent = `-€${(discountCents / 100).toFixed(2)}`;
+          updateOrderTotal();
+        }
+        
+        // Build elements options (include customerSessionClientSecret for saved payment methods)
+        const elementsOptions = { 
+          clientSecret: data.clientSecret,
+          appearance: { theme: 'night', variables: { colorPrimary: '#ffffff', colorBackground: '#0f1623' } }
+        };
+        if (data.customerSessionClientSecret) {
+          elementsOptions.customerSessionClientSecret = data.customerSessionClientSecret;
+        }
+        
+        elements = stripe.elements(elementsOptions);
+        paymentElement = elements.create('payment', { layout: 'accordion' });
+        paymentLoading.style.display = 'none';
+        paymentElement.mount('#payment-element');
+        paymentReady = true;
+      } catch (error) {
+        console.error('Payment init error:', error);
+        paymentLoading.innerHTML = `<p class="text-red-400 text-sm text-center">Error: ${error.message}</p>`;
+      }
+    }
+
+    // Update PaymentIntent when shipping changes
+    async function calculateShipping() {
+      const postcode = postcodeInput.value.trim();
+      if (!postcode || postcode.length < 6) return;
+
+      try {
+        // Calculate shipping cost for display
+        const shippingResponse = await fetch('/cart/estimate-shipping/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
+          body: JSON.stringify({ postcode })
+        });
+        const shippingData = await shippingResponse.json();
+        
+        if (shippingData.success) {
+          shippingCents = shippingData.shipping_cents;
+          orderShipping.textContent = shippingData.shipping_formatted;
+          orderShipping.classList.remove('muted');
+          updateOrderTotal();
+          
+          // Update PaymentIntent amount with new total
+          if (paymentReady) {
+            await fetch('/checkout/update-payment/', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
+              body: JSON.stringify({ postcode })
+            });
+            // Refresh Payment Element to reflect new amount
+            await elements.fetchUpdates();
+          }
+        }
+      } catch (error) {
+        console.error('Error calculating shipping:', error);
+      }
+    }
+
+    postcodeInput.addEventListener('blur', calculateShipping);
+    postcodeInput.addEventListener('change', calculateShipping);
+
+    // Initialize payment on page load
+    initPayment();
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      
+      submitBtn.disabled = true;
+      submitBtnText.classList.add('hidden');
+      submitBtnLoading.classList.remove('hidden');
+      paymentErrors.classList.add('hidden');
+
+      if (!form.checkValidity()) {
+        form.reportValidity();
+        submitBtn.disabled = false;
+        submitBtnText.classList.remove('hidden');
+        submitBtnLoading.classList.add('hidden');
+        return;
+      }
+
+      if (!paymentReady) {
+        paymentErrors.textContent = 'Payment form not ready. Please refresh the page.';
+        paymentErrors.classList.remove('hidden');
+        submitBtn.disabled = false;
+        submitBtnText.classList.remove('hidden');
+        submitBtnLoading.classList.add('hidden');
+        return;
+      }
+
+      try {
+        // Create Order and attach to PaymentIntent
+        const orderResponse = await fetch('/checkout/create-order/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
+          body: JSON.stringify(getFormData())
+        });
+        
+        const orderData = await orderResponse.json();
+        if (!orderResponse.ok) throw new Error(orderData.error || 'Failed to create order');
+
+        // Confirm payment with Stripe
+        const { error } = await stripe.confirmPayment({
+          elements,
+          confirmParams: { return_url: window.location.origin + '/checkout/success/' }
+        });
+
+        if (error) {
+          paymentErrors.textContent = error.message;
+          paymentErrors.classList.remove('hidden');
+          submitBtn.disabled = false;
+          submitBtnText.classList.remove('hidden');
+          submitBtnLoading.classList.add('hidden');
+        }
+      } catch (error) {
+        paymentErrors.textContent = error.message;
+        paymentErrors.classList.remove('hidden');
+        submitBtn.disabled = false;
+        submitBtnText.classList.remove('hidden');
+        submitBtnLoading.classList.add('hidden');
+      }
+    });
+  })();
+</script>
+{% endblock %}

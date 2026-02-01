@@ -1,0 +1,590 @@
+================================================================================
+MYSHOP SESSION CHANGES SUMMARY
+Date: January 31, 2026
+================================================================================
+
+OVERVIEW
+--------
+This session focused on two main improvements:
+1. Adding Order and OrderItem models for persistent order tracking
+2. Fixing the checkout flow so payment methods display immediately on page load
+
+================================================================================
+CHANGE 1: ORDER SYSTEM MODELS
+================================================================================
+
+FILE: store/models.py
+---------------------
+Added Order and OrderItem models after the existing Product model:
+
+```python
+class Order(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        PAID = "paid", "Paid"
+        FAILED = "failed", "Failed"
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+
+    # Customer contact
+    email = models.EmailField()
+    phone = models.CharField(max_length=32, blank=True)
+
+    # Shipping address
+    shipping_name = models.CharField(max_length=120)
+    shipping_street = models.CharField(max_length=200)
+    shipping_city = models.CharField(max_length=100)
+    shipping_postcode = models.CharField(max_length=16)
+    shipping_country = models.CharField(max_length=2, default="NL")
+
+    # Money (all in cents)
+    currency = models.CharField(max_length=3, default="EUR")
+    subtotal_cents = models.PositiveIntegerField(default=0)
+    shipping_cents = models.PositiveIntegerField(default=0)
+    total_cents = models.PositiveIntegerField(default=0)
+
+    # Stripe
+    stripe_payment_intent_id = models.CharField(max_length=255, blank=True, db_index=True)
+
+    def __str__(self):
+        return f"Order {self.id} - {self.status}"
+
+    @property
+    def total_formatted(self):
+        return f"€{self.total_cents / 100:.2f}"
+
+
+class OrderItem(models.Model):
+    order = models.ForeignKey(Order, related_name="items", on_delete=models.CASCADE)
+    product = models.ForeignKey(Product, on_delete=models.PROTECT)
+
+    # Snapshot fields (frozen at checkout time)
+    product_name = models.CharField(max_length=200)
+    unit_price_cents = models.PositiveIntegerField()
+    weight_grams = models.PositiveIntegerField(default=0)
+
+    quantity = models.PositiveIntegerField()
+    line_total_cents = models.PositiveIntegerField()
+
+    def __str__(self):
+        return f"{self.quantity}x {self.product_name}"
+```
+
+================================================================================
+CHANGE 2: ADMIN REGISTRATION
+================================================================================
+
+FILE: store/admin.py
+--------------------
+Added Order and OrderItem to admin imports and registration:
+
+```python
+from .models import Product, Order, OrderItem
+
+# Added after ProductAdmin:
+
+class OrderItemInline(admin.TabularInline):
+    model = OrderItem
+    extra = 0
+    readonly_fields = ("product", "product_name", "unit_price_cents", "quantity", "line_total_cents")
+
+
+@admin.register(Order)
+class OrderAdmin(admin.ModelAdmin):
+    list_display = ("id", "status", "email", "total_formatted", "created_at")
+    list_filter = ("status", "created_at")
+    search_fields = ("email", "shipping_name", "stripe_payment_intent_id")
+    readonly_fields = ("created_at", "updated_at", "stripe_payment_intent_id")
+    inlines = [OrderItemInline]
+```
+
+================================================================================
+CHANGE 3: NEW CHECKOUT ENDPOINTS
+================================================================================
+
+FILE: store/views.py
+--------------------
+Added 3 new view functions for the improved checkout flow:
+
+1. init_payment_intent - Creates PaymentIntent on page load (no Order yet)
+2. update_payment_intent - Updates PaymentIntent amount when shipping changes
+3. create_order - Creates Order at submit time, updates PaymentIntent metadata
+
+```python
+@require_POST
+def init_payment_intent(request: HttpRequest) -> JsonResponse:
+    """Create PaymentIntent early (no Order yet) so Payment Element can mount."""
+    import stripe
+    from django.conf import settings as django_settings
+    
+    stripe_secret = django_settings.STRIPE_SECRET_KEY
+    if not stripe_secret:
+        return JsonResponse({"error": "Stripe secret key not configured"}, status=500)
+    
+    stripe.api_key = stripe_secret
+    
+    lines, subtotal_cents = cart.get_lines_and_total(request)
+    if not lines:
+        return JsonResponse({"error": "Cart is empty"}, status=400)
+    
+    # Use subtotal as initial amount (shipping added later)
+    if subtotal_cents <= 0:
+        return JsonResponse({"error": "Invalid cart total"}, status=400)
+    
+    try:
+        intent = stripe.PaymentIntent.create(
+            amount=subtotal_cents,
+            currency="eur",
+            automatic_payment_methods={"enabled": True},
+        )
+        
+        # Store PI ID in session for later use
+        request.session["pending_payment_intent_id"] = intent.id
+        request.session["pending_subtotal_cents"] = subtotal_cents
+        
+        return JsonResponse({
+            "clientSecret": intent.client_secret,
+            "paymentIntentId": intent.id,
+        })
+    except stripe.error.StripeError as e:
+        return JsonResponse({"error": f"Stripe error: {str(e)}"}, status=500)
+
+
+@require_POST
+def update_payment_intent(request: HttpRequest) -> JsonResponse:
+    """Update PaymentIntent amount when shipping cost changes."""
+    import stripe
+    from django.conf import settings as django_settings
+    
+    stripe_secret = django_settings.STRIPE_SECRET_KEY
+    if not stripe_secret:
+        return JsonResponse({"error": "Stripe secret key not configured"}, status=500)
+    
+    stripe.api_key = stripe_secret
+    
+    pi_id = request.session.get("pending_payment_intent_id")
+    if not pi_id:
+        return JsonResponse({"error": "No payment intent found"}, status=400)
+    
+    try:
+        data = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Invalid request"}, status=400)
+    
+    postcode = data.get("postcode", "")
+    lines, subtotal_cents = cart.get_lines_and_total(request)
+    
+    if not lines:
+        return JsonResponse({"error": "Cart is empty"}, status=400)
+    
+    # Calculate shipping
+    total_weight = sum(line.product.weight_grams * line.quantity for line in lines)
+    try:
+        shipping_cents, _ = shipping.calculate_shipping_cost(total_weight, subtotal_cents, postcode)
+    except ValueError:
+        shipping_cents = 0
+    
+    total_cents = subtotal_cents + shipping_cents
+    
+    try:
+        stripe.PaymentIntent.modify(pi_id, amount=total_cents)
+        request.session["pending_total_cents"] = total_cents
+        request.session["pending_shipping_cents"] = shipping_cents
+        
+        return JsonResponse({"success": True, "total_cents": total_cents})
+    except stripe.error.StripeError as e:
+        return JsonResponse({"error": f"Stripe error: {str(e)}"}, status=500)
+
+
+@require_POST
+def create_order(request: HttpRequest) -> JsonResponse:
+    """Create Order and attach to existing PaymentIntent."""
+    import stripe
+    from django.conf import settings as django_settings
+    
+    stripe_secret = django_settings.STRIPE_SECRET_KEY
+    if not stripe_secret:
+        return JsonResponse({"error": "Stripe secret key not configured"}, status=500)
+    
+    stripe.api_key = stripe_secret
+    
+    pi_id = request.session.get("pending_payment_intent_id")
+    if not pi_id:
+        return JsonResponse({"error": "No payment intent found"}, status=400)
+    
+    try:
+        data = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Invalid request"}, status=400)
+    
+    lines, subtotal_cents = cart.get_lines_and_total(request)
+    if not lines:
+        return JsonResponse({"error": "Cart is empty"}, status=400)
+    
+    # Extract customer/shipping data
+    email = data.get("email", "")
+    phone = data.get("phone", "")
+    shipping_name = data.get("shipping_name", "")
+    shipping_street = data.get("shipping_street", "")
+    shipping_city = data.get("shipping_city", "")
+    postcode = data.get("postcode", "")
+    
+    # Calculate shipping
+    total_weight = sum(line.product.weight_grams * line.quantity for line in lines)
+    try:
+        shipping_cents, _ = shipping.calculate_shipping_cost(total_weight, subtotal_cents, postcode)
+    except ValueError:
+        shipping_cents = 0
+    
+    total_cents = subtotal_cents + shipping_cents
+    if total_cents <= 0:
+        return JsonResponse({"error": "Invalid order total"}, status=400)
+    
+    try:
+        # Create Order (PENDING status)
+        order = Order.objects.create(
+            email=email,
+            phone=phone,
+            shipping_name=shipping_name,
+            shipping_street=shipping_street,
+            shipping_city=shipping_city,
+            shipping_postcode=postcode,
+            subtotal_cents=subtotal_cents,
+            shipping_cents=shipping_cents,
+            total_cents=total_cents,
+            stripe_payment_intent_id=pi_id,
+        )
+        
+        # Create OrderItems (snapshot)
+        for line in lines:
+            OrderItem.objects.create(
+                order=order,
+                product=line.product,
+                product_name=line.product.name,
+                unit_price_cents=line.product.price_cents,
+                weight_grams=line.product.weight_grams,
+                quantity=line.quantity,
+                line_total_cents=line.line_total_cents,
+            )
+        
+        # Update PaymentIntent with order_id metadata
+        stripe.PaymentIntent.modify(pi_id, metadata={"order_id": str(order.id)})
+        
+        # Clear session payment data
+        for key in ["pending_payment_intent_id", "pending_subtotal_cents", "pending_total_cents", "pending_shipping_cents"]:
+            request.session.pop(key, None)
+        
+        return JsonResponse({"orderId": order.id})
+    except stripe.error.StripeError as e:
+        return JsonResponse({"error": f"Stripe error: {str(e)}"}, status=500)
+    except Exception as e:
+        return JsonResponse({"error": f"Server error: {str(e)}"}, status=500)
+```
+
+================================================================================
+CHANGE 4: URL PATTERNS
+================================================================================
+
+FILE: store/urls.py
+-------------------
+Added 3 new URL patterns in the Checkout section:
+
+```python
+# Checkout
+path("checkout/", views.checkout, name="checkout"),
+path("checkout/init-payment/", views.init_payment_intent, name="init_payment_intent"),
+path("checkout/update-payment/", views.update_payment_intent, name="update_payment_intent"),
+path("checkout/create-order/", views.create_order, name="create_order"),
+path("checkout/success/", views.checkout_success, name="checkout_success"),
+```
+
+================================================================================
+CHANGE 5: CHECKOUT PAGE JAVASCRIPT
+================================================================================
+
+FILE: store/templates/store/checkout.html
+-----------------------------------------
+Rewrote the JavaScript section to implement the new checkout flow:
+
+OLD FLOW:
+- User fills form → clicks "Place Order" → PaymentIntent created → Payment Element mounts → User selects payment method
+
+NEW FLOW:
+- Page loads → PaymentIntent created → Payment Element mounts immediately
+- User fills form, enters postcode → PaymentIntent amount updated → elements.fetchUpdates()
+- User clicks "Place Order" → Order created → PaymentIntent metadata updated → confirmPayment()
+
+```javascript
+const stripePublicKey = '{{ stripe_public_key }}';
+
+(async function() {
+  const form = document.getElementById('checkoutForm');
+  const submitBtn = document.getElementById('submitBtn');
+  const submitBtnText = document.getElementById('submitBtnText');
+  const submitBtnLoading = document.getElementById('submitBtnLoading');
+  const paymentErrors = document.getElementById('payment-errors');
+  const paymentLoading = document.getElementById('payment-loading');
+  const postcodeInput = document.getElementById('postcode');
+  const orderShipping = document.getElementById('orderShipping');
+  const orderTotal = document.getElementById('orderTotal');
+  
+  const subtotalCents = {{ subtotal_cents }};
+  let shippingCents = 0;
+  let stripe, elements, paymentElement, paymentReady = false;
+
+  function getCsrfToken() {
+    return document.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
+  }
+
+  function getFormData() {
+    return {
+      email: document.getElementById('email').value.trim(),
+      phone: document.getElementById('phone').value.trim(),
+      shipping_name: (document.getElementById('firstName').value + ' ' + document.getElementById('lastName').value).trim(),
+      shipping_street: document.getElementById('address').value.trim(),
+      shipping_city: document.getElementById('city').value.trim(),
+      postcode: postcodeInput.value.trim(),
+    };
+  }
+
+  function updateOrderTotal() {
+    const total = subtotalCents + shippingCents;
+    orderTotal.textContent = `€${(total / 100).toFixed(2)}`;
+  }
+
+  // Initialize Payment Element on page load
+  async function initPayment() {
+    if (!stripePublicKey) {
+      paymentLoading.innerHTML = '<p class="muted text-sm text-center">Add Stripe keys to .env to enable payments.</p>';
+      return;
+    }
+    
+    try {
+      const response = await fetch('/checkout/init-payment/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
+      });
+      
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Failed to initialize payment');
+      if (!data.clientSecret) throw new Error('No client secret returned');
+      
+      stripe = Stripe(stripePublicKey);
+      elements = stripe.elements({ 
+        clientSecret: data.clientSecret,
+        appearance: { theme: 'night', variables: { colorPrimary: '#ffffff', colorBackground: '#0f1623' } }
+      });
+      
+      paymentElement = elements.create('payment', { layout: 'accordion' });
+      paymentLoading.style.display = 'none';
+      paymentElement.mount('#payment-element');
+      paymentReady = true;
+    } catch (error) {
+      console.error('Payment init error:', error);
+      paymentLoading.innerHTML = `<p class="text-red-400 text-sm text-center">Error: ${error.message}</p>`;
+    }
+  }
+
+  // Update PaymentIntent when shipping changes
+  async function calculateShipping() {
+    const postcode = postcodeInput.value.trim();
+    if (!postcode || postcode.length < 6) return;
+
+    try {
+      // Calculate shipping cost for display
+      const shippingResponse = await fetch('/cart/estimate-shipping/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
+        body: JSON.stringify({ postcode })
+      });
+      const shippingData = await shippingResponse.json();
+      
+      if (shippingData.success) {
+        shippingCents = shippingData.shipping_cents;
+        orderShipping.textContent = shippingData.shipping_formatted;
+        orderShipping.classList.remove('muted');
+        updateOrderTotal();
+        
+        // Update PaymentIntent amount with new total
+        if (paymentReady) {
+          await fetch('/checkout/update-payment/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
+            body: JSON.stringify({ postcode })
+          });
+          // Refresh Payment Element to reflect new amount
+          await elements.fetchUpdates();
+        }
+      }
+    } catch (error) {
+      console.error('Error calculating shipping:', error);
+    }
+  }
+
+  postcodeInput.addEventListener('blur', calculateShipping);
+  postcodeInput.addEventListener('change', calculateShipping);
+
+  // Initialize payment on page load
+  initPayment();
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    submitBtn.disabled = true;
+    submitBtnText.classList.add('hidden');
+    submitBtnLoading.classList.remove('hidden');
+    paymentErrors.classList.add('hidden');
+
+    if (!form.checkValidity()) {
+      form.reportValidity();
+      submitBtn.disabled = false;
+      submitBtnText.classList.remove('hidden');
+      submitBtnLoading.classList.add('hidden');
+      return;
+    }
+
+    if (!paymentReady) {
+      paymentErrors.textContent = 'Payment form not ready. Please refresh the page.';
+      paymentErrors.classList.remove('hidden');
+      submitBtn.disabled = false;
+      submitBtnText.classList.remove('hidden');
+      submitBtnLoading.classList.add('hidden');
+      return;
+    }
+
+    try {
+      // Create Order and attach to PaymentIntent
+      const orderResponse = await fetch('/checkout/create-order/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
+        body: JSON.stringify(getFormData())
+      });
+      
+      const orderData = await orderResponse.json();
+      if (!orderResponse.ok) throw new Error(orderData.error || 'Failed to create order');
+
+      // Confirm payment with Stripe
+      const { error } = await stripe.confirmPayment({
+        elements,
+        confirmParams: { return_url: window.location.origin + '/checkout/success/' }
+      });
+
+      if (error) {
+        paymentErrors.textContent = error.message;
+        paymentErrors.classList.remove('hidden');
+        submitBtn.disabled = false;
+        submitBtnText.classList.remove('hidden');
+        submitBtnLoading.classList.add('hidden');
+      }
+    } catch (error) {
+      paymentErrors.textContent = error.message;
+      paymentErrors.classList.remove('hidden');
+      submitBtn.disabled = false;
+      submitBtnText.classList.remove('hidden');
+      submitBtnLoading.classList.add('hidden');
+    }
+  });
+})();
+```
+
+================================================================================
+ARCHITECTURE DIAGRAM
+================================================================================
+
+NEW CHECKOUT FLOW:
+
+Page Load
+    │
+    ▼
+POST /checkout/init-payment/
+    │
+    ├── Create PaymentIntent (cart subtotal only)
+    ├── Store PI ID in Django session
+    └── Return clientSecret
+    │
+    ▼
+Mount Stripe Payment Element
+    │
+    ▼
+User sees payment methods IMMEDIATELY
+    │
+    ▼
+User fills form, enters postcode
+    │
+    ▼
+POST /cart/estimate-shipping/ → Display shipping cost
+POST /checkout/update-payment/ → Update PI amount
+elements.fetchUpdates() → Refresh Payment Element
+    │
+    ▼
+User clicks "Place Order"
+    │
+    ▼
+POST /checkout/create-order/
+    │
+    ├── Create Order with customer data (PENDING status)
+    ├── Create OrderItem snapshots
+    ├── Update PaymentIntent metadata with order_id
+    └── Clear session payment data
+    │
+    ▼
+stripe.confirmPayment()
+    │
+    ▼
+Redirect to /checkout/success/
+
+================================================================================
+KEY DESIGN DECISIONS
+================================================================================
+
+1. ORDER-FIRST ARCHITECTURE
+   - Order is created with full customer data BEFORE payment confirmation
+   - Order starts in PENDING status
+   - Webhook updates Order to PAID on payment_intent.succeeded
+
+2. SNAPSHOT FIELDS
+   - OrderItem stores product_name, unit_price_cents, weight_grams
+   - Preserves data even if Product is later modified
+
+3. SESSION-BASED PI TRACKING
+   - PaymentIntent ID stored in Django session
+   - Links init → update → create-order calls
+   - Cleared after Order creation
+
+4. IMMEDIATE PAYMENT DISPLAY
+   - PaymentIntent created on page load (not on submit)
+   - Payment Element mounts immediately
+   - Better UX - user sees options while filling form
+
+5. AUTOMATIC PAYMENT METHODS
+   - Using automatic_payment_methods={"enabled": True}
+   - Stripe determines available methods based on:
+     - Currency (EUR)
+     - Country
+     - Device capabilities
+     - Dashboard settings
+
+================================================================================
+FILES MODIFIED
+================================================================================
+
+1. store/models.py - Added Order and OrderItem models
+2. store/admin.py - Added Order registration with inline OrderItems
+3. store/views.py - Added init_payment_intent, update_payment_intent, create_order
+4. store/urls.py - Added 3 new URL patterns
+5. store/templates/store/checkout.html - Rewrote JavaScript for new flow
+
+================================================================================
+NEXT STEPS FOR TESTING
+================================================================================
+
+1. Run migrations: poetry run python manage.py migrate
+2. Start Django: poetry run python manage.py runserver
+3. Start Stripe CLI: stripe listen --forward-to http://127.0.0.1:8000/stripe/webhook/
+4. Add webhook secret to .env: STRIPE_WEBHOOK_SECRET=whsec_...
+5. Test checkout with card: 4242 4242 4242 4242
+6. Verify Order status changes to PAID in admin
+
+================================================================================

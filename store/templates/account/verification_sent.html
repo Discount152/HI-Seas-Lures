@@ -1,0 +1,28 @@
+{% extends "store/base.html" %}
+{% load i18n %}
+
+{% block title %}Verify Your Email · MyShop{% endblock %}
+
+{% block content %}
+<div class="max-w-md mx-auto">
+  <div class="card rounded-2xl p-8 text-center">
+    <div class="mb-6">
+      <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="mx-auto text-white/70">
+        <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
+        <polyline points="22,6 12,13 2,6"/>
+      </svg>
+    </div>
+    
+    <h1 class="text-2xl font-semibold mb-4">Check Your Email</h1>
+    <p class="muted mb-6">
+      We've sent a verification link to your email address. 
+      Please click the link to verify your account.
+    </p>
+    
+    <p class="text-sm muted">
+      Didn't receive the email? Check your spam folder or 
+      <a href="{% url 'account_email' %}" class="text-white hover:underline">request a new link</a>.
+    </p>
+  </div>
+</div>
+{% endblock %}

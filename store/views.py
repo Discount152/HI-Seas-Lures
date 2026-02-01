@@ -1,0 +1,685 @@
+import json
+from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST, require_GET
+from django.views.decorators.csrf import csrf_exempt
+
+from django.contrib.auth.decorators import login_required
+
+from .models import Product, Order, OrderItem, Profile
+from . import cart
+from . import shipping
+
+
+def home(request: HttpRequest) -> HttpResponse:
+    """Homepage with featured products."""
+    featured = Product.objects.all().order_by("-created_at")[:8]
+    return render(request, "store/home.html", {"featured": featured})
+
+
+def product_list(request: HttpRequest) -> HttpResponse:
+    """List all products (including out-of-stock)."""
+    products = Product.objects.all().order_by("-created_at")
+    return render(request, "store/product_list.html", {"products": products})
+
+
+def product_detail(request: HttpRequest, slug: str) -> HttpResponse:
+    """Product detail page with gallery, breadcrumbs, and related products."""
+    from django.db.models import Q
+    from .categories import CATEGORIES
+    
+    product = get_object_or_404(Product, slug=slug)
+    
+    # Build image list: Product.image first (if exists), then gallery_images
+    images = []
+    if product.image:
+        images.append({"url": product.image.url, "alt": product.name})
+    for img in product.gallery_images.all():
+        images.append({"url": img.image.url, "alt": img.alt_text or product.name})
+    
+    # Determine category for breadcrumb + related products
+    category = None
+    for c in CATEGORIES:
+        for kw in c["keywords"]:
+            if kw.lower() in product.name.lower() or kw.lower() in product.slug.lower():
+                category = c
+                break
+        if category:
+            break
+    
+    # Related products: same category or random if no category
+    related_q = Q(is_active=True) & ~Q(id=product.id)
+    if category:
+        kw_q = Q()
+        for kw in category["keywords"]:
+            kw_q |= Q(name__icontains=kw) | Q(slug__icontains=kw)
+        related = Product.objects.filter(related_q & kw_q)[:8]
+    else:
+        related = Product.objects.filter(related_q)[:8]
+    
+    return render(request, "store/product_detail.html", {
+        "product": product,
+        "images": images,
+        "category": category,
+        "related": related,
+    })
+
+
+def about(request: HttpRequest) -> HttpResponse:
+    return render(request, "store/coming_soon.html", {"page_title": "About Us"})
+
+def contact(request: HttpRequest) -> HttpResponse:
+    return render(request, "store/coming_soon.html", {"page_title": "Contact"})
+
+def stories(request: HttpRequest) -> HttpResponse:
+    return render(request, "store/coming_soon.html", {"page_title": "Stories"})
+
+
+def category_index(request: HttpRequest) -> HttpResponse:
+    from .categories import CATEGORIES
+    return render(request, "store/category_index.html", {"categories": CATEGORIES})
+
+
+def category_detail(request: HttpRequest, category_slug: str) -> HttpResponse:
+    from django.db.models import Q
+    from django.http import Http404
+    from .categories import CATEGORY_BY_SLUG
+    
+    category = CATEGORY_BY_SLUG.get(category_slug)
+    if not category:
+        raise Http404("Category not found")
+    
+    q = Q()
+    for kw in category["keywords"]:
+        q |= Q(name__icontains=kw) | Q(slug__icontains=kw)
+    
+    products = Product.objects.filter(q).order_by("name")
+    return render(request, "store/category_detail.html", {"category": category, "products": products})
+
+
+def search(request: HttpRequest) -> HttpResponse:
+    """Smart product search with redirect for specific matches."""
+    from django.db.models import Q
+    from django.utils.text import slugify
+    
+    q = (request.GET.get("q") or "").strip()
+    if not q:
+        return redirect("store:product_list")
+    
+    base = Product.objects.all()
+    
+    # Exact match by name or slug → direct to product
+    exact = base.filter(Q(name__iexact=q) | Q(slug__iexact=slugify(q))).first()
+    if exact:
+        return redirect("store:product_detail", slug=exact.slug)
+    
+    # Token AND match on name OR description
+    tokens = q.lower().split()
+    qs = base
+    for t in tokens:
+        qs = qs.filter(Q(name__icontains=t) | Q(description__icontains=t))
+    
+    # Multi-word query with single result → direct to product
+    if len(tokens) > 1 and qs.count() == 1:
+        return redirect("store:product_detail", slug=qs.first().slug)
+    
+    return render(request, "store/product_list.html", {
+        "products": qs.order_by("name"),
+        "search_query": q,
+    })
+
+
+# ============================================================================
+# Account Views
+# ============================================================================
+
+@login_required
+def profile(request: HttpRequest) -> HttpResponse:
+    """User profile page."""
+    profile_obj, _ = Profile.objects.get_or_create(user=request.user)
+    orders = Order.objects.filter(user=request.user).order_by('-created_at')[:5]
+    
+    if request.method == 'POST':
+        # Update profile
+        profile_obj.phone = request.POST.get('phone', '')
+        profile_obj.shipping_name = request.POST.get('shipping_name', '')
+        profile_obj.shipping_street = request.POST.get('shipping_street', '')
+        profile_obj.shipping_city = request.POST.get('shipping_city', '')
+        profile_obj.shipping_postcode = request.POST.get('shipping_postcode', '')
+        profile_obj.save()
+        return redirect('store:profile')
+    
+    return render(request, "store/profile.html", {
+        "profile": profile_obj,
+        "orders": orders,
+    })
+
+
+# ============================================================================
+# Cart Views
+# ============================================================================
+
+def cart_detail(request: HttpRequest) -> HttpResponse:
+    """Cart page (fallback for non-JS users)."""
+    lines, total_cents = cart.get_lines_and_total(request)
+    return render(
+        request,
+        "store/cart.html",
+        {
+            "lines": lines,
+            "total_cents": total_cents,
+            "total_formatted": shipping.format_cents_as_euro(total_cents),
+        },
+    )
+
+
+@require_POST
+def cart_add(request: HttpRequest, product_id: int) -> HttpResponse:
+    """Add product to cart."""
+    product = get_object_or_404(Product, id=product_id)
+    
+    # Block out-of-stock products
+    if not product.is_active:
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse({"error": "This product is out of stock."}, status=400)
+        return redirect("store:product_detail", slug=product.slug)
+    
+    qty = int(request.POST.get("qty", "1"))
+    cart.add(request, product_id, qty=qty)
+    
+    # Return JSON if AJAX request
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return cart_data_json(request)
+    
+    return redirect("store:cart_detail")
+
+
+@require_POST
+def cart_update(request: HttpRequest, product_id: int) -> HttpResponse:
+    """Update product quantity in cart."""
+    product = get_object_or_404(Product, id=product_id)
+    
+    # Block out-of-stock products
+    if not product.is_active:
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse({"error": "This product is out of stock."}, status=400)
+        return redirect("store:cart_detail")
+    
+    qty = int(request.POST.get("qty", "1"))
+    cart.set_qty(request, product_id, qty=qty)
+    
+    # Return JSON if AJAX request
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return cart_data_json(request)
+    
+    return redirect("store:cart_detail")
+
+
+@require_POST
+def cart_remove(request: HttpRequest, product_id: int) -> HttpResponse:
+    """Remove product from cart."""
+    cart.remove(request, product_id)
+    
+    # Return JSON if AJAX request
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return cart_data_json(request)
+    
+    return redirect("store:cart_detail")
+
+
+# ============================================================================
+# Cart API (for drawer AJAX)
+# ============================================================================
+
+@require_GET
+def cart_data(request: HttpRequest) -> JsonResponse:
+    """Return cart data as JSON for the drawer."""
+    return cart_data_json(request)
+
+
+def cart_data_json(request: HttpRequest) -> JsonResponse:
+    """Helper to build cart JSON response."""
+    lines, subtotal_cents = cart.get_lines_and_total(request)
+    
+    # Calculate total weight
+    total_weight = sum(
+        line.product.weight_grams * line.quantity 
+        for line in lines
+    )
+    
+    # Check free shipping progress
+    free_shipping_remaining = shipping.get_free_shipping_remaining(subtotal_cents)
+    
+    items = []
+    for line in lines:
+        items.append({
+            "id": line.product.id,
+            "name": line.product.name,
+            "slug": line.product.slug,
+            "price_cents": line.product.price_cents,
+            "price_formatted": shipping.format_cents_as_euro(line.product.price_cents),
+            "quantity": line.quantity,
+            "line_total_cents": line.line_total_cents,
+            "line_total_formatted": shipping.format_cents_as_euro(line.line_total_cents),
+            "image_url": line.product.image_url,
+            "weight_grams": line.product.weight_grams,
+        })
+    
+    return JsonResponse({
+        "items": items,
+        "item_count": sum(line.quantity for line in lines),
+        "subtotal_cents": subtotal_cents,
+        "subtotal_formatted": shipping.format_cents_as_euro(subtotal_cents),
+        "total_weight_grams": total_weight,
+        "free_shipping_remaining_cents": free_shipping_remaining,
+        "free_shipping_remaining_formatted": (
+            shipping.format_cents_as_euro(free_shipping_remaining) 
+            if free_shipping_remaining else None
+        ),
+        "free_shipping_threshold_cents": shipping.FREE_SHIPPING_THRESHOLD_CENTS,
+    })
+
+
+@require_POST
+def estimate_shipping(request: HttpRequest) -> JsonResponse:
+    """Calculate shipping cost based on postcode."""
+    try:
+        data = json.loads(request.body)
+        postcode = data.get("postcode", "")
+    except json.JSONDecodeError:
+        postcode = request.POST.get("postcode", "")
+    
+    lines, subtotal_cents = cart.get_lines_and_total(request)
+    
+    # Calculate total weight
+    total_weight = sum(
+        line.product.weight_grams * line.quantity 
+        for line in lines
+    )
+    
+    try:
+        shipping_cents, description = shipping.calculate_shipping_cost(
+            total_weight, subtotal_cents, postcode
+        )
+        
+        total_cents = subtotal_cents + shipping_cents
+        
+        return JsonResponse({
+            "success": True,
+            "postcode": shipping.normalize_postcode(postcode),
+            "shipping_cents": shipping_cents,
+            "shipping_formatted": shipping.format_cents_as_euro(shipping_cents),
+            "shipping_description": description,
+            "subtotal_cents": subtotal_cents,
+            "subtotal_formatted": shipping.format_cents_as_euro(subtotal_cents),
+            "total_cents": total_cents,
+            "total_formatted": shipping.format_cents_as_euro(total_cents),
+        })
+    except ValueError as e:
+        return JsonResponse({
+            "success": False,
+            "error": str(e),
+        }, status=400)
+
+
+# ============================================================================
+# Checkout Views
+# ============================================================================
+
+def checkout(request: HttpRequest) -> HttpResponse:
+    """Checkout page with shipping form and payment."""
+    from django.conf import settings as django_settings
+    from django.contrib import messages
+    
+    lines, subtotal_cents = cart.get_lines_and_total(request)
+    
+    if not lines:
+        return redirect("store:home")
+    
+    # Block checkout if any items are out of stock
+    if any(not line.product.is_active for line in lines):
+        messages.error(request, "Some items in your cart are no longer available.")
+        return redirect("store:cart_detail")
+    
+    # Calculate total weight for shipping
+    total_weight = sum(
+        line.product.weight_grams * line.quantity 
+        for line in lines
+    )
+    
+    # Get profile for prefilling if logged in
+    profile_data = None
+    is_member = False
+    if request.user.is_authenticated:
+        profile_obj, _ = Profile.objects.get_or_create(user=request.user)
+        is_member = profile_obj.is_member
+        profile_data = {
+            "email": request.user.email,
+            "phone": profile_obj.phone,
+            "shipping_name": profile_obj.shipping_name,
+            "shipping_street": profile_obj.shipping_street,
+            "shipping_city": profile_obj.shipping_city,
+            "shipping_postcode": profile_obj.shipping_postcode,
+        }
+    
+    return render(request, "store/checkout.html", {
+        "lines": lines,
+        "subtotal_cents": subtotal_cents,
+        "subtotal_formatted": shipping.format_cents_as_euro(subtotal_cents),
+        "total_weight_grams": total_weight,
+        "free_shipping_threshold": shipping.FREE_SHIPPING_THRESHOLD_CENTS,
+        "stripe_public_key": getattr(django_settings, 'STRIPE_PUBLIC_KEY', ''),
+        "profile": profile_data,
+        "is_member": is_member,
+    })
+
+
+@require_POST
+def init_payment_intent(request: HttpRequest) -> JsonResponse:
+    """Create PaymentIntent early (no Order yet) so Payment Element can mount."""
+    import stripe
+    from django.conf import settings as django_settings
+    
+    stripe_secret = django_settings.STRIPE_SECRET_KEY
+    if not stripe_secret:
+        return JsonResponse({"error": "Stripe secret key not configured"}, status=500)
+    
+    stripe.api_key = stripe_secret
+    
+    lines, subtotal_cents = cart.get_lines_and_total(request)
+    if not lines:
+        return JsonResponse({"error": "Cart is empty"}, status=400)
+    
+    # Use subtotal as initial amount (shipping added later)
+    if subtotal_cents <= 0:
+        return JsonResponse({"error": "Invalid cart total"}, status=400)
+    
+    # Calculate member discount
+    MEMBER_DISCOUNT_PERCENT = 10
+    discount_cents = 0
+    is_member = False
+    
+    try:
+        customer_id = None
+        customer_session_secret = None
+        
+        # For logged-in users, create/get Stripe Customer for saved payment methods
+        if request.user.is_authenticated:
+            profile_obj, _ = Profile.objects.get_or_create(user=request.user)
+            is_member = profile_obj.is_member
+            
+            # Apply member discount
+            if is_member:
+                discount_cents = subtotal_cents * MEMBER_DISCOUNT_PERCENT // 100
+            
+            # Get or create Stripe Customer
+            if profile_obj.stripe_customer_id:
+                customer_id = profile_obj.stripe_customer_id
+            else:
+                customer = stripe.Customer.create(
+                    email=request.user.email,
+                    metadata={"user_id": str(request.user.id)},
+                )
+                profile_obj.stripe_customer_id = customer.id
+                profile_obj.save(update_fields=["stripe_customer_id"])
+                customer_id = customer.id
+            
+            # Create CustomerSession for saved payment methods display
+            customer_session = stripe.CustomerSession.create(
+                customer=customer_id,
+                components={"payment_element": {"enabled": True}},
+            )
+            customer_session_secret = customer_session.client_secret
+        
+        # Create PaymentIntent (with customer if logged in)
+        intent_params = {
+            "amount": subtotal_cents - discount_cents,
+            "currency": "eur",
+            "automatic_payment_methods": {"enabled": True},
+        }
+        if customer_id:
+            intent_params["customer"] = customer_id
+            intent_params["setup_future_usage"] = "off_session"  # Allow saving payment method
+        
+        intent = stripe.PaymentIntent.create(**intent_params)
+        
+        # Store PI ID and discount in session for later use
+        request.session["pending_payment_intent_id"] = intent.id
+        request.session["pending_subtotal_cents"] = subtotal_cents
+        request.session["pending_discount_cents"] = discount_cents
+        
+        response_data = {
+            "clientSecret": intent.client_secret,
+            "paymentIntentId": intent.id,
+            "discountCents": discount_cents,
+            "isMember": is_member,
+        }
+        if customer_session_secret:
+            response_data["customerSessionClientSecret"] = customer_session_secret
+        
+        return JsonResponse(response_data)
+    except stripe.error.StripeError as e:
+        return JsonResponse({"error": f"Stripe error: {str(e)}"}, status=500)
+
+
+@require_POST
+def update_payment_intent(request: HttpRequest) -> JsonResponse:
+    """Update PaymentIntent amount when shipping cost changes."""
+    import stripe
+    from django.conf import settings as django_settings
+    
+    stripe_secret = django_settings.STRIPE_SECRET_KEY
+    if not stripe_secret:
+        return JsonResponse({"error": "Stripe secret key not configured"}, status=500)
+    
+    stripe.api_key = stripe_secret
+    
+    pi_id = request.session.get("pending_payment_intent_id")
+    if not pi_id:
+        return JsonResponse({"error": "No payment intent found"}, status=400)
+    
+    try:
+        data = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Invalid request"}, status=400)
+    
+    postcode = data.get("postcode", "")
+    lines, subtotal_cents = cart.get_lines_and_total(request)
+    
+    if not lines:
+        return JsonResponse({"error": "Cart is empty"}, status=400)
+    
+    # Calculate shipping
+    total_weight = sum(line.product.weight_grams * line.quantity for line in lines)
+    try:
+        shipping_cents, _ = shipping.calculate_shipping_cost(total_weight, subtotal_cents, postcode)
+    except ValueError:
+        shipping_cents = 0
+    
+    # Get discount from session (calculated in init_payment_intent)
+    discount_cents = request.session.get("pending_discount_cents", 0)
+    
+    total_cents = subtotal_cents - discount_cents + shipping_cents
+    
+    try:
+        stripe.PaymentIntent.modify(pi_id, amount=total_cents)
+        request.session["pending_total_cents"] = total_cents
+        request.session["pending_shipping_cents"] = shipping_cents
+        
+        return JsonResponse({"success": True, "total_cents": total_cents})
+    except stripe.error.StripeError as e:
+        return JsonResponse({"error": f"Stripe error: {str(e)}"}, status=500)
+
+
+@require_POST
+def create_order(request: HttpRequest) -> JsonResponse:
+    """Create Order and attach to existing PaymentIntent."""
+    import stripe
+    from django.conf import settings as django_settings
+    
+    stripe_secret = django_settings.STRIPE_SECRET_KEY
+    if not stripe_secret:
+        return JsonResponse({"error": "Stripe secret key not configured"}, status=500)
+    
+    stripe.api_key = stripe_secret
+    
+    pi_id = request.session.get("pending_payment_intent_id")
+    if not pi_id:
+        return JsonResponse({"error": "No payment intent found"}, status=400)
+    
+    try:
+        data = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Invalid request"}, status=400)
+    
+    lines, subtotal_cents = cart.get_lines_and_total(request)
+    if not lines:
+        return JsonResponse({"error": "Cart is empty"}, status=400)
+    
+    # Extract customer/shipping data
+    email = data.get("email", "")
+    phone = data.get("phone", "")
+    shipping_name = data.get("shipping_name", "")
+    shipping_street = data.get("shipping_street", "")
+    shipping_city = data.get("shipping_city", "")
+    postcode = data.get("postcode", "")
+    
+    # Calculate shipping
+    total_weight = sum(line.product.weight_grams * line.quantity for line in lines)
+    try:
+        shipping_cents, _ = shipping.calculate_shipping_cost(total_weight, subtotal_cents, postcode)
+    except ValueError:
+        shipping_cents = 0
+    
+    # Calculate member discount (10% off subtotal)
+    MEMBER_DISCOUNT_PERCENT = 10
+    discount_cents = 0
+    if request.user.is_authenticated:
+        profile_obj = Profile.objects.filter(user=request.user).first()
+        if profile_obj and profile_obj.is_member:
+            discount_cents = subtotal_cents * MEMBER_DISCOUNT_PERCENT // 100
+    
+    total_cents = subtotal_cents - discount_cents + shipping_cents
+    if total_cents <= 0:
+        return JsonResponse({"error": "Invalid order total"}, status=400)
+    
+    try:
+        # Create Order (PENDING status)
+        order = Order.objects.create(
+            user=request.user if request.user.is_authenticated else None,
+            email=email,
+            phone=phone,
+            shipping_name=shipping_name,
+            shipping_street=shipping_street,
+            shipping_city=shipping_city,
+            shipping_postcode=postcode,
+            subtotal_cents=subtotal_cents,
+            discount_cents=discount_cents,
+            shipping_cents=shipping_cents,
+            total_cents=total_cents,
+            stripe_payment_intent_id=pi_id,
+        )
+        
+        # Create OrderItems (snapshot)
+        for line in lines:
+            OrderItem.objects.create(
+                order=order,
+                product=line.product,
+                product_name=line.product.name,
+                unit_price_cents=line.product.price_cents,
+                weight_grams=line.product.weight_grams,
+                quantity=line.quantity,
+                line_total_cents=line.line_total_cents,
+            )
+        
+        # Update PaymentIntent with order_id metadata
+        stripe.PaymentIntent.modify(pi_id, metadata={"order_id": str(order.id)})
+        
+        # Clear session payment data
+        for key in ["pending_payment_intent_id", "pending_subtotal_cents", "pending_total_cents", "pending_shipping_cents"]:
+            request.session.pop(key, None)
+        
+        return JsonResponse({"orderId": order.id})
+    except stripe.error.StripeError as e:
+        return JsonResponse({"error": f"Stripe error: {str(e)}"}, status=500)
+    except Exception as e:
+        return JsonResponse({"error": f"Server error: {str(e)}"}, status=500)
+
+
+def checkout_success(request: HttpRequest) -> HttpResponse:
+    """Order confirmation page - only clears cart if payment confirmed."""
+    payment_intent = request.GET.get("payment_intent", "")
+    
+    order = None
+    if payment_intent:
+        order = Order.objects.filter(stripe_payment_intent_id=payment_intent).first()
+    
+    # Only clear cart if order is PAID
+    if order and order.status == Order.Status.PAID:
+        cart.clear(request)
+        return render(request, "store/checkout_success.html", {"order": order, "paid": True})
+    
+    # Payment may still be processing (webhook hasn't fired yet)
+    # Check with Stripe directly as fallback
+    if order and order.status == Order.Status.PENDING:
+        import stripe
+        from django.conf import settings as django_settings
+        stripe.api_key = django_settings.STRIPE_SECRET_KEY
+        
+        try:
+            intent = stripe.PaymentIntent.retrieve(payment_intent)
+            if intent.status == "succeeded":
+                order.status = Order.Status.PAID
+                order.save(update_fields=["status"])
+                cart.clear(request)
+                return render(request, "store/checkout_success.html", {"order": order, "paid": True})
+            elif intent.status in ("requires_payment_method", "canceled"):
+                order.status = Order.Status.FAILED
+                order.save(update_fields=["status"])
+                return render(request, "store/checkout_success.html", {"order": order, "failed": True})
+        except Exception:
+            pass
+    
+    # Check if already failed
+    if order and order.status == Order.Status.FAILED:
+        return render(request, "store/checkout_success.html", {"order": order, "failed": True})
+    
+    # Show pending state
+    return render(request, "store/checkout_success.html", {"order": order, "paid": False})
+
+
+@csrf_exempt
+@require_POST
+def stripe_webhook(request: HttpRequest) -> HttpResponse:
+    """Handle Stripe webhook events."""
+    import stripe
+    from django.conf import settings as django_settings
+    
+    payload = request.body
+    sig_header = request.META.get("HTTP_STRIPE_SIGNATURE", "")
+    webhook_secret = getattr(django_settings, "STRIPE_WEBHOOK_SECRET", "")
+    
+    if not webhook_secret:
+        return HttpResponse("Webhook secret not configured", status=500)
+    
+    try:
+        event = stripe.Webhook.construct_event(payload, sig_header, webhook_secret)
+    except ValueError:
+        return HttpResponse("Invalid payload", status=400)
+    except stripe.error.SignatureVerificationError:
+        return HttpResponse("Invalid signature", status=400)
+    
+    # Handle payment events
+    if event["type"] == "payment_intent.succeeded":
+        pi = event["data"]["object"]
+        order_id = pi.get("metadata", {}).get("order_id")
+        if order_id:
+            Order.objects.filter(id=order_id, status=Order.Status.PENDING).update(status=Order.Status.PAID)
+    
+    elif event["type"] == "payment_intent.payment_failed":
+        pi = event["data"]["object"]
+        order_id = pi.get("metadata", {}).get("order_id")
+        if order_id:
+            Order.objects.filter(id=order_id, status=Order.Status.PENDING).update(status=Order.Status.FAILED)
+    
+    return HttpResponse("OK", status=200)

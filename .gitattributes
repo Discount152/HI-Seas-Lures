@@ -1,0 +1,10 @@
+# Normalize line endings to CRLF (Windows). Stops CRLF conversion warnings on commit.
+* text=auto eol=crlf
+
+# Binary files: leave as-is
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
