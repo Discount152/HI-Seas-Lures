@@ -1,10 +1,11 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Start the myshop Django dev environment (prereqs, containers, server, browser).
+  Start the myshop Django dev environment (prereqs, containers, server, browser). Optionally start Next.js backoffice.
 .DESCRIPTION
   Compose-first: if a compose file exists, always start it (unless -SkipContainers).
   Ensures repo root, config, Postgres readiness (parsed port), migrations, then server and browser.
+  By default, also starts the Next.js backoffice (localhost:3000) if .\backoffice exists. Use -NoBackoffice to skip.
 .PARAMETER UseSqliteDefault
   When DATABASE_URL is missing/empty, set it to sqlite:///db.sqlite3 (otherwise script stops with options).
 .PARAMETER SkipContainers
@@ -25,6 +26,8 @@
   Restart containers (compose down then up) before starting server.
 .PARAMETER NoDetach
   Run the Django server in the current window (default: new window).
+.PARAMETER NoBackoffice
+  Do not start the Next.js backoffice app. By default it starts when .\backoffice exists.
 #>
 [CmdletBinding()]
 param(
@@ -37,7 +40,8 @@ param(
     [switch]$NoMigrate,
     [switch]$Install,
     [switch]$Force,
-    [switch]$NoDetach
+    [switch]$NoDetach,
+    [switch]$NoBackoffice
 )
 
 Set-StrictMode -Version Latest
@@ -50,6 +54,9 @@ $LogFile      = Join-Path $LogDir "startup.log"
 $StateFile    = Join-Path $RepoRoot ".start_project_state.json"
 $DefaultPort  = 8000
 $BaseUrl      = "http://127.0.0.1"
+$BackofficeDir = "backoffice"
+$BackofficePort = 3000
+$BackofficeUrl  = "http://localhost:3000"
 $ComposeGenerated = "compose.generated.yml"
 $ComposeProjectName = "myshop-dev"
 $script:ContainersStarted = $false
@@ -638,6 +645,21 @@ if ($NoDetach) {
             Write-Log "Server responded with HTTP $status."
         }
     }
+    $backofficePid = $null
+    if (-not $NoBackoffice) {
+        $boPath = Join-Path $RepoRoot $BackofficeDir
+        if (Test-Path $boPath) {
+            Write-Log "Starting Next.js backoffice at $BackofficeUrl ..."
+            $boCmd = "Set-Location '$boPath'; pnpm dev"
+            $boProc = Start-Process powershell -ArgumentList "-NoExit", "-Command", $boCmd -PassThru
+            if ($boProc -and $boProc.Id) {
+                $backofficePid = $boProc.Id
+                Write-Log "Backoffice running in new window (PID $backofficePid). Visit $BackofficeUrl"
+            }
+        } else {
+            Write-Log "Backoffice folder not found ($BackofficeDir). Run .\setup_backoffice.ps1 first. Skipping backoffice."
+        }
+    }
     if ($proc -and $proc.Id) {
         $stateObj = @{
             ProjectName       = $ComposeProjectName
@@ -646,6 +668,7 @@ if ($NoDetach) {
             ServerPid         = $proc.Id
             Port              = $script:ServerPort
             ServerStarted     = ($null -ne $status)
+            BackofficePid     = $backofficePid
         }
         $stateObj | ConvertTo-Json | Set-Content -Path $StateFile -Encoding UTF8
     }
@@ -654,7 +677,8 @@ if ($NoDetach) {
     Write-Host ""
     Write-Log "--- Summary ---"
     Write-Log "URL: $url"
+    if ($backofficePid) { Write-Log "Backoffice: $BackofficeUrl (PID $backofficePid)" }
     if ($script:ContainersStarted) { Write-Log "Containers: started with $($script:ComposeFileUsed)" }
     Write-Log "Server: running in new window (PID $($proc.Id)). Use .\stop_project.ps1 to stop server and containers."
-    Write-Log "Stop: .\stop_project.ps1 (stops Django process and containers)."
+    Write-Log "Stop: .\stop_project.ps1 (stops Django and backoffice if started, plus containers)."
 }

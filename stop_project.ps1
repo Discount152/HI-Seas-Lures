@@ -49,6 +49,22 @@ if ($serverPid -and $serverPid -gt 0) {
     }
 }
 
+# Stop Next.js backoffice process if we have a PID
+$backofficePid = $state.BackofficePid
+if ($backofficePid -and $backofficePid -gt 0) {
+    try {
+        $boProc = Get-Process -Id $backofficePid -ErrorAction SilentlyContinue
+        if ($boProc) {
+            Stop-Process -Id $backofficePid -Force -ErrorAction SilentlyContinue
+            Write-Log "Stopped Next.js backoffice (PID $backofficePid)."
+        } else {
+            Write-Log "Backoffice process PID $backofficePid was not running."
+        }
+    } catch {
+        Write-Log "Could not stop backoffice process $backofficePid : $_"
+    }
+}
+
 # Stop compose only if we actually started containers (or state from before ContainersStarted existed)
 $composeFile = $state.ComposeFile
 $containersStarted = $state.ContainersStarted
