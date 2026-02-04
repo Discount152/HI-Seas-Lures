@@ -1,0 +1,643 @@
+import { djangoBaseUrl } from "@/lib/django";
+
+export type NetSalesResponse = {
+  net_sales_cents: number;
+  currency: "EUR";
+  breakdown?: {
+    gross_cents: number;
+    returns_cents: number;
+    discounts_cents: number;
+    allowances_cents: number;
+    shipping_costs_cents: number;
+  };
+};
+
+export type NetSalesWeekCompareResponse = {
+  currency: "EUR";
+  net_sales_cents: number;
+  previous_week_net_sales_cents: number;
+  breakdown?: {
+    current: Record<string, number>;
+    previous: Record<string, number>;
+  };
+  warning?: string;
+};
+
+export async function getNetSales(): Promise<{ status: number; data: NetSalesResponse | null }> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/metrics/net-sales/`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+
+  let data: NetSalesResponse | null = null;
+  try {
+    data = (await res.json()) as NetSalesResponse;
+  } catch {
+    data = null;
+  }
+
+  return { status: res.status, data };
+}
+
+export async function getNetSalesWeekCompare(): Promise<{
+  status: number;
+  data: NetSalesWeekCompareResponse | null;
+}> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/metrics/net-sales-week-compare/`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+
+  let data: NetSalesWeekCompareResponse | null = null;
+  try {
+    data = (await res.json()) as NetSalesWeekCompareResponse;
+  } catch {
+    data = null;
+  }
+
+  return { status: res.status, data };
+}
+
+export type FulfilledOrdersWeekCompareResponse = {
+  current_week_fulfilled_orders: number;
+  previous_week_fulfilled_orders: number;
+  warning?: string;
+};
+
+export async function getFulfilledOrdersWeekCompare(): Promise<{
+  status: number;
+  data: FulfilledOrdersWeekCompareResponse | null;
+}> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/metrics/orders-fulfilled-week-compare/`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+
+  let data: FulfilledOrdersWeekCompareResponse | null = null;
+  try {
+    data = (await res.json()) as FulfilledOrdersWeekCompareResponse;
+  } catch {
+    data = null;
+  }
+
+  return { status: res.status, data };
+}
+
+export type RevenueAnalyticsPoint = {
+  day: string; // YYYY-MM-DD
+  revenue_cents: number;
+  orders: number;
+};
+
+export type RevenueAnalyticsResponse = {
+  range: string;
+  points: RevenueAnalyticsPoint[];
+  warning?: string;
+};
+
+export async function getRevenueAnalytics(range: string): Promise<{
+  status: number;
+  data: RevenueAnalyticsResponse | null;
+}> {
+  const res = await fetch(
+    `${djangoBaseUrl()}/bo/api/metrics/revenue-analytics/?range=${encodeURIComponent(range)}`,
+    {
+      method: "GET",
+      credentials: "include",
+      headers: { Accept: "application/json" },
+    }
+  );
+
+  let data: RevenueAnalyticsResponse | null = null;
+  try {
+    data = (await res.json()) as RevenueAnalyticsResponse;
+  } catch {
+    data = null;
+  }
+
+  return { status: res.status, data };
+}
+
+export type VisitorsWeekCompareResponse = {
+  current_week_visitors: number;
+  previous_week_visitors: number;
+};
+
+export async function getVisitorsWeekCompare(): Promise<{
+  status: number;
+  data: VisitorsWeekCompareResponse | null;
+}> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/metrics/visitors-week-compare/`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+
+  let data: VisitorsWeekCompareResponse | null = null;
+  try {
+    data = (await res.json()) as VisitorsWeekCompareResponse;
+  } catch {
+    data = null;
+  }
+
+  return { status: res.status, data };
+}
+
+// =====================================================
+// ORDERS API
+// =====================================================
+
+export type OrderListItem = {
+  id: number;
+  created_at: string;
+  status: string;
+  email: string;
+  shipping_name: string;
+  shipping_postcode: string;
+  shipping_country: string;
+  items_count: number;
+  subtotal_cents: number;
+  discount_cents: number;
+  shipping_cents: number;
+  total_cents: number;
+  stripe_payment_intent_id: string;
+  user_id: number | null;
+};
+
+export type OrdersListResponse = {
+  results: OrderListItem[];
+  count: number;
+  page: number;
+  page_size: number;
+  num_pages: number;
+  has_next: boolean;
+  has_previous: boolean;
+  next: number | null;
+  previous: number | null;
+};
+
+export async function getOrdersList(params: {
+  date_from?: string;
+  date_to?: string;
+  status?: string;
+  q?: string;
+  min_total?: string;
+  max_total?: string;
+  country?: string;
+  user_type?: string;
+  ordering?: string;
+  page?: number;
+}): Promise<{ status: number; data: OrdersListResponse | null }> {
+  const searchParams = new URLSearchParams();
+  if (params.date_from) searchParams.set("date_from", params.date_from);
+  if (params.date_to) searchParams.set("date_to", params.date_to);
+  if (params.status) searchParams.set("status", params.status);
+  if (params.q) searchParams.set("q", params.q);
+  if (params.min_total) searchParams.set("min_total", params.min_total);
+  if (params.max_total) searchParams.set("max_total", params.max_total);
+  if (params.country) searchParams.set("country", params.country);
+  if (params.user_type) searchParams.set("user_type", params.user_type);
+  if (params.ordering) searchParams.set("ordering", params.ordering);
+  if (params.page) searchParams.set("page", String(params.page));
+
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/orders/?${searchParams.toString()}`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+
+  let data: OrdersListResponse | null = null;
+  try {
+    data = (await res.json()) as OrdersListResponse;
+  } catch {
+    data = null;
+  }
+
+  return { status: res.status, data };
+}
+
+export type OrderDetailResponse = {
+  id: number;
+  created_at: string;
+  updated_at: string;
+  status: string;
+  email: string;
+  phone: string;
+  shipping_name: string;
+  shipping_street: string;
+  shipping_city: string;
+  shipping_postcode: string;
+  shipping_country: string;
+  subtotal_cents: number;
+  discount_cents: number;
+  shipping_cents: number;
+  total_cents: number;
+  currency: string;
+  stripe_payment_intent_id: string;
+  user_id: number | null;
+  items: Array<{
+    id: number;
+    product_id: number;
+    product_name: string;
+    unit_price_cents: number;
+    quantity: number;
+    line_total_cents: number;
+    weight_grams: number;
+  }>;
+};
+
+export async function getOrderDetail(orderId: number): Promise<{ status: number; data: OrderDetailResponse | null }> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/orders/${orderId}/`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+
+  let data: OrderDetailResponse | null = null;
+  try {
+    data = (await res.json()) as OrderDetailResponse;
+  } catch {
+    data = null;
+  }
+
+  return { status: res.status, data };
+}
+
+export type OrdersSummaryResponse = {
+  kpis: {
+    net_merch_sales_cents: number;
+    orders_paid: number;
+    aov_cents: number;
+    discount_cents: number;
+    discount_rate: number;
+    shipping_cents: number;
+    pending: number;
+    failed: number;
+  };
+  series_daily: Array<{
+    date: string;
+    net_merch_sales_cents: number;
+    orders_paid: number;
+  }>;
+  status_breakdown: {
+    paid: number;
+    pending: number;
+    failed: number;
+  };
+  top_shipping_countries: Array<{ country: string; orders: number }>;
+  compare?: {
+    net_merch_sales_cents: number;
+    orders_paid: number;
+  };
+};
+
+export async function getOrdersSummary(params: {
+  range?: string;
+  compare?: boolean;
+  status?: string;
+}): Promise<{ status: number; data: OrdersSummaryResponse | null }> {
+  const searchParams = new URLSearchParams();
+  if (params.range) searchParams.set("range", params.range);
+  if (params.compare) searchParams.set("compare", "1");
+  if (params.status) searchParams.set("status", params.status);
+
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/pages/orders/summary/?${searchParams.toString()}`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+
+  let data: OrdersSummaryResponse | null = null;
+  try {
+    data = (await res.json()) as OrdersSummaryResponse;
+  } catch {
+    data = null;
+  }
+
+  return { status: res.status, data };
+}
+
+// =====================================================
+// PRODUCTS API
+// =====================================================
+
+export type ProductListItem = {
+  id: number;
+  name: string;
+  slug: string;
+  price_cents: number;
+  weight_grams: number;
+  is_active: boolean;
+  image_url: string;
+  created_at: string;
+  units_sold: number;
+  revenue_cents: number;
+};
+
+export type ProductsListResponse = {
+  results: ProductListItem[];
+  count: number;
+  page: number;
+  page_size: number;
+  num_pages: number;
+  has_next: boolean;
+  has_previous: boolean;
+  next: number | null;
+  previous: number | null;
+};
+
+export async function getProductsList(params: {
+  q?: string;
+  is_active?: string;
+  ordering?: string;
+  page?: number;
+  date_from?: string;
+  date_to?: string;
+}): Promise<{ status: number; data: ProductsListResponse | null }> {
+  const searchParams = new URLSearchParams();
+  if (params.q) searchParams.set("q", params.q);
+  if (params.is_active) searchParams.set("is_active", params.is_active);
+  if (params.ordering) searchParams.set("ordering", params.ordering);
+  if (params.page) searchParams.set("page", String(params.page));
+  if (params.date_from) searchParams.set("date_from", params.date_from);
+  if (params.date_to) searchParams.set("date_to", params.date_to);
+
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/products/?${searchParams.toString()}`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+
+  let data: ProductsListResponse | null = null;
+  try {
+    data = (await res.json()) as ProductsListResponse;
+  } catch {
+    data = null;
+  }
+
+  return { status: res.status, data };
+}
+
+export type ProductDetailResponse = {
+  id: number;
+  name: string;
+  slug: string;
+  description: string;
+  price_cents: number;
+  weight_grams: number;
+  is_active: boolean;
+  image_url: string;
+  created_at: string;
+  gallery_images: Array<{
+    id: number;
+    image_url: string;
+    alt_text: string;
+    sort_order: number;
+  }>;
+};
+
+export async function getProductDetail(productId: number): Promise<{ status: number; data: ProductDetailResponse | null }> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/products/${productId}/`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+
+  let data: ProductDetailResponse | null = null;
+  try {
+    data = (await res.json()) as ProductDetailResponse;
+  } catch {
+    data = null;
+  }
+
+  return { status: res.status, data };
+}
+
+export type ProductsSummaryResponse = {
+  kpis: {
+    active_products: number;
+    out_of_stock: number;
+    products_sold: number;
+    units_sold: number;
+    revenue_cents: number;
+  };
+  top_by_revenue: Array<{
+    product_id: number;
+    product_name: string;
+    revenue_cents: number;
+    units: number;
+  }>;
+  top_by_units: Array<{
+    product_id: number;
+    product_name: string;
+    units: number;
+    revenue_cents: number;
+  }>;
+  series_new_products: Array<{
+    date: string;
+    count: number;
+  }>;
+};
+
+export async function getProductsSummary(params: { range?: string }): Promise<{ status: number; data: ProductsSummaryResponse | null }> {
+  const searchParams = new URLSearchParams();
+  if (params.range) searchParams.set("range", params.range);
+
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/pages/products/summary/?${searchParams.toString()}`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+
+  let data: ProductsSummaryResponse | null = null;
+  try {
+    data = (await res.json()) as ProductsSummaryResponse;
+  } catch {
+    data = null;
+  }
+
+  return { status: res.status, data };
+}
+
+// =====================================================
+// CUSTOMERS API
+// =====================================================
+
+export type CustomerListItem = {
+  email: string;
+  email_key: string;
+  orders_count: number;
+  lifetime_spend_cents: number;
+  last_order_date: string | null;
+  user_id: number | null;
+  is_member: boolean;
+  aov_cents: number;
+};
+
+export type CustomersListResponse = {
+  results: CustomerListItem[];
+  count: number;
+  page: number;
+  page_size: number;
+  num_pages: number;
+  has_next: boolean;
+  has_previous: boolean;
+  next: number | null;
+  previous: number | null;
+};
+
+export async function getCustomersList(params: {
+  q?: string;
+  user_type?: string;
+  is_member?: string;
+  page?: number;
+  date_from?: string;
+  date_to?: string;
+}): Promise<{ status: number; data: CustomersListResponse | null }> {
+  const searchParams = new URLSearchParams();
+  if (params.q) searchParams.set("q", params.q);
+  if (params.user_type) searchParams.set("user_type", params.user_type);
+  if (params.is_member) searchParams.set("is_member", params.is_member);
+  if (params.page) searchParams.set("page", String(params.page));
+  if (params.date_from) searchParams.set("date_from", params.date_from);
+  if (params.date_to) searchParams.set("date_to", params.date_to);
+
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/customers/?${searchParams.toString()}`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+
+  let data: CustomersListResponse | null = null;
+  try {
+    data = (await res.json()) as CustomersListResponse;
+  } catch {
+    data = null;
+  }
+
+  return { status: res.status, data };
+}
+
+export type CustomerDetailResponse = {
+  email: string;
+  phone: string;
+  user_id: number | null;
+  is_member: boolean;
+  orders_count: number;
+  lifetime_spend_cents: number;
+  aov_cents: number;
+  first_order_date: string | null;
+  last_order_date: string | null;
+  order_history: Array<{
+    id: number;
+    created_at: string;
+    status: string;
+    total_cents: number;
+    shipping_name: string;
+    shipping_postcode: string;
+    shipping_country: string;
+  }>;
+  shipping_addresses: Array<{
+    name: string;
+    street: string;
+    city: string;
+    postcode: string;
+    country: string;
+  }>;
+};
+
+export async function getCustomerDetail(emailKey: string): Promise<{ status: number; data: CustomerDetailResponse | null }> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/customers/${encodeURIComponent(emailKey)}/`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+
+  let data: CustomerDetailResponse | null = null;
+  try {
+    data = (await res.json()) as CustomerDetailResponse;
+  } catch {
+    data = null;
+  }
+
+  return { status: res.status, data };
+}
+
+export type CustomersSummaryResponse = {
+  kpis: {
+    unique_customers: number;
+    new_customers: number;
+    returning_customers: number;
+    repeat_purchase_rate: number;
+    avg_orders_per_customer: number;
+  };
+};
+
+export async function getCustomersSummary(params: {
+  date_from?: string;
+  date_to?: string;
+}): Promise<{ status: number; data: CustomersSummaryResponse | null }> {
+  const searchParams = new URLSearchParams();
+  if (params.date_from) searchParams.set("date_from", params.date_from);
+  if (params.date_to) searchParams.set("date_to", params.date_to);
+
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/pages/customers/summary/?${searchParams.toString()}`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+
+  let data: CustomersSummaryResponse | null = null;
+  try {
+    data = (await res.json()) as CustomersSummaryResponse;
+  } catch {
+    data = null;
+  }
+
+  return { status: res.status, data };
+}
+
+// =====================================================
+// DISCOUNTS API
+// =====================================================
+
+export type DiscountsSummaryResponse = {
+  kpis: {
+    discounted_orders_count: number;
+    discounted_revenue_cents: number;
+    total_discount_cents: number;
+    avg_discount_per_discounted_cents: number;
+    aov_discounted_cents: number;
+    aov_non_discounted_cents: number;
+  };
+  series_daily: Array<{
+    date: string;
+    discount_cents: number;
+    discounted_orders: number;
+    total_orders: number;
+    discounted_share: number;
+  }>;
+};
+
+export async function getDiscountsSummary(params: { range?: string }): Promise<{ status: number; data: DiscountsSummaryResponse | null }> {
+  const searchParams = new URLSearchParams();
+  if (params.range) searchParams.set("range", params.range);
+
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/pages/discounts/summary/?${searchParams.toString()}`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+
+  let data: DiscountsSummaryResponse | null = null;
+  try {
+    data = (await res.json()) as DiscountsSummaryResponse;
+  } catch {
+    data = null;
+  }
+
+  return { status: res.status, data };
+}

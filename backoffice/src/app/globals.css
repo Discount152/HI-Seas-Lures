@@ -1,26 +1,45 @@
-@import "tailwindcss";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
+
+  /* Light theme palette */
+  --bg: 255 255 255;
+  --sidebar: 255 255 255;
+  --card: 248 249 250;
+  --border: 229 231 235;
+  --text: 31 41 55;
+  --muted: 107 114 128;
+
+  /* Indigo + Teal accents */
+  --accent: 99 102 241;        /* Indigo 500 */
+  --accent-hover: 129 140 248; /* Indigo 400 */
+  --accent2: 20 184 166;       /* Teal 500 */
+  --accent2-hover: 45 212 191; /* Teal 400 */
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html,
+body {
+  height: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: rgb(var(--bg));
+  color: rgb(var(--text));
+}
+
+::selection {
+  background: rgb(var(--accent) / 0.15);
+}
+
+@layer utilities {
+  .hairline {
+    border-color: rgb(var(--border));
+  }
+
+  .muted {
+    color: rgb(var(--muted));
+  }
 }

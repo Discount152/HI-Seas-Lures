@@ -1,3 +1,5 @@
+import uuid
+
 from django.contrib.auth import get_user_model
 from django.db import models
 
@@ -130,3 +132,23 @@ class ProductImage(models.Model):
 
     def __str__(self):
         return f"Image for {self.product.name}"
+
+
+class VisitorDay(models.Model):
+    """
+    One row per anonymous visitor per local calendar day.
+    Used to compute unique visitors over a week via DISTINCT(visitor_id).
+    """
+    visitor_id = models.UUIDField(db_index=True)
+    day = models.DateField(db_index=True)
+    hits = models.PositiveIntegerField(default=1)
+    first_seen_at = models.DateTimeField(auto_now_add=True)
+    last_seen_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["visitor_id", "day"], name="uniq_visitorday_visitor_day"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.visitor_id} @ {self.day}"

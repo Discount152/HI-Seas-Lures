@@ -1,0 +1,772 @@
+================================================================================
+MYSHOP BACKOFFICE - COMPLETE CODE COMPILATION
+================================================================================
+This document contains all the code for the backoffice dashboard page.
+All files are organized by their file paths for easy reference.
+
+================================================================================
+1. MAIN DASHBOARD PAGE
+================================================================================
+File: src/app/(bo)/dashboard/page.tsx
+
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+
+export default function DashboardPage() {
+  return (
+    <div className="space-y-6">
+      {/* Row 1: Three Equal Small KPI Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {/* Card 1: Total Sales */}
+        <Card>
+          <div className="absolute top-3 right-3 text-xs font-medium text-gray-400">[1]</div>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <CardTitle>Total Sales</CardTitle>
+              <div className="h-8 w-8 rounded bg-orange-100 flex items-center justify-center">
+                <span className="text-orange-600 text-xs">$</span>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-gray-900">$983,410</div>
+            <div className="mt-2 flex items-center gap-1 text-sm">
+              <span className="text-green-600">+3.34%</span>
+              <span className="text-gray-500">vs last week</span>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Card 2: Total Orders */}
+        <Card>
+          <div className="absolute top-3 right-3 text-xs font-medium text-gray-400">[2]</div>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <CardTitle>Total Orders</CardTitle>
+              <div className="h-8 w-8 rounded bg-gray-100 flex items-center justify-center">
+                <svg className="h-4 w-4 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+                </svg>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-gray-900">58,375</div>
+            <div className="mt-2 flex items-center gap-1 text-sm">
+              <span className="text-red-600">-2.89%</span>
+              <span className="text-gray-500">vs last week</span>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Card 3: Total Visitors */}
+        <Card>
+          <div className="absolute top-3 right-3 text-xs font-medium text-gray-400">[3]</div>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <CardTitle>Total Visitors</CardTitle>
+              <div className="h-8 w-8 rounded bg-gray-100 flex items-center justify-center">
+                <svg className="h-4 w-4 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                </svg>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-gray-900">237,782</div>
+            <div className="mt-2 flex items-center gap-1 text-sm">
+              <span className="text-green-600">+8.02%</span>
+              <span className="text-gray-500">vs last week</span>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Row 2: Mixed Sizes */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Card 4: Revenue Analytics (Large, spans 6 columns) */}
+        <Card className="lg:col-span-6">
+          <div className="absolute top-3 right-3 text-xs font-medium text-gray-400">[4]</div>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <CardTitle>Revenue Analytics</CardTitle>
+              <select className="text-xs border border-gray-300 rounded px-2 py-1 bg-white text-gray-700">
+                <option>Last 8 Days</option>
+              </select>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="h-64 flex items-center justify-center text-gray-400">
+              Line chart placeholder (Revenue vs Order)
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Card 5: Monthly Target (Medium, 3 columns) */}
+        <Card className="lg:col-span-3">
+          <div className="absolute top-3 right-3 text-xs font-medium text-gray-400">[5]</div>
+          <CardHeader>
+            <CardTitle>Monthly Target</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-col items-center">
+              <div className="h-32 w-32 rounded-full border-8 border-gray-200 border-t-indigo-500 flex items-center justify-center">
+                <div className="text-center">
+                  <div className="text-2xl font-bold text-gray-900">85%</div>
+                </div>
+              </div>
+              <div className="mt-4 text-sm text-gray-600 text-center">
+                +8.02% from last month
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Card 6: Top Categories (Medium, 3 columns) */}
+        <Card className="lg:col-span-3">
+          <div className="absolute top-3 right-3 text-xs font-medium text-gray-400">[6]</div>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <CardTitle>Top Categories</CardTitle>
+              <button className="text-xs text-indigo-600 hover:text-indigo-700">See All</button>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-col items-center">
+              <div className="h-32 w-32 rounded-full border-8 border-gray-200 border-t-indigo-500 flex items-center justify-center">
+                <div className="text-center">
+                  <div className="text-sm font-medium text-gray-900">Total Sales</div>
+                  <div className="text-lg font-bold text-gray-900">$3,400,000</div>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Row 3: Mixed Sizes */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Card 7: Active User (Medium, ~4 columns) */}
+        <Card className="lg:col-span-4">
+          <div className="absolute top-3 right-3 text-xs font-medium text-gray-400">[7]</div>
+          <CardHeader>
+            <CardTitle>Active User</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-gray-900">2,758 Users</div>
+            <div className="mt-2 text-sm text-green-600">+8.02% from last month</div>
+            <div className="mt-4 space-y-3">
+              <div>
+                <div className="flex justify-between text-sm mb-1">
+                  <span className="text-gray-600">United States</span>
+                  <span className="text-gray-900 font-medium">36%</span>
+                </div>
+                <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
+                  <div className="h-full bg-indigo-500" style={{ width: "36%" }}></div>
+                </div>
+              </div>
+              <div>
+                <div className="flex justify-between text-sm mb-1">
+                  <span className="text-gray-600">United Kingdom</span>
+                  <span className="text-gray-900 font-medium">24%</span>
+                </div>
+                <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
+                  <div className="h-full bg-indigo-500" style={{ width: "24%" }}></div>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Card 8: Conversion Rate (Large, spans ~5 columns) */}
+        <Card className="lg:col-span-5">
+          <div className="absolute top-3 right-3 text-xs font-medium text-gray-400">[8]</div>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <CardTitle>Conversion Rate</CardTitle>
+              <select className="text-xs border border-gray-300 rounded px-2 py-1 bg-white text-gray-700">
+                <option>This Week</option>
+              </select>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-gray-600">Product Views</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium text-gray-900">25,000</span>
+                  <span className="text-xs text-green-600">+9%</span>
+                </div>
+              </div>
+              <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
+                <div className="h-full bg-indigo-500" style={{ width: "100%" }}></div>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-gray-600">Add to Cart</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium text-gray-900">18,500</span>
+                  <span className="text-xs text-green-600">+5%</span>
+                </div>
+              </div>
+              <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
+                <div className="h-full bg-indigo-500" style={{ width: "74%" }}></div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Card 9: Traffic Sources (Small, ~3 columns) */}
+        <Card className="lg:col-span-3">
+          <div className="absolute top-3 right-3 text-xs font-medium text-gray-400">[9]</div>
+          <CardHeader>
+            <CardTitle>Traffic Sources</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3">
+              <div>
+                <div className="flex justify-between text-sm mb-1">
+                  <span className="text-gray-600">Direct Traffic</span>
+                  <span className="text-gray-900 font-medium">40%</span>
+                </div>
+                <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
+                  <div className="h-full bg-indigo-500" style={{ width: "40%" }}></div>
+                </div>
+              </div>
+              <div>
+                <div className="flex justify-between text-sm mb-1">
+                  <span className="text-gray-600">Organic Search</span>
+                  <span className="text-gray-900 font-medium">30%</span>
+                </div>
+                <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
+                  <div className="h-full bg-indigo-500" style={{ width: "30%" }}></div>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+
+================================================================================
+2. LAYOUT WRAPPER (Shell Component)
+================================================================================
+File: src/components/bo/Shell.tsx
+
+"use client";
+
+import { useState } from "react";
+import Sidebar from "@/components/bo/Sidebar";
+import Topbar from "@/components/bo/Topbar";
+
+export default function Shell({ children }: { children: React.ReactNode }) {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  return (
+    <div className="min-h-screen bg-white">
+      {/* Fixed Sidebar */}
+      <Sidebar open={sidebarOpen} setOpen={setSidebarOpen} collapsed={false} />
+
+      {/* Main content area - offset for fixed sidebar */}
+      <div className="lg:ml-64 flex flex-col min-h-screen">
+        <Topbar sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} />
+        <main className="flex-1 p-6 bg-white">
+          {children}
+        </main>
+      </div>
+
+      {/* Mobile overlay */}
+      {sidebarOpen && (
+        <div className="lg:hidden fixed inset-0 z-30 bg-black/50" onClick={() => setSidebarOpen(false)} aria-hidden />
+      )}
+    </div>
+  );
+}
+
+
+================================================================================
+3. SIDEBAR COMPONENT
+================================================================================
+File: src/components/bo/Sidebar.tsx
+
+"use client";
+
+import { usePathname } from "next/navigation";
+import { NAV } from "@/lib/routes";
+import { Button } from "@/components/ui/Button";
+import NavItem from "@/components/bo/NavItem";
+import { cn } from "@/lib/cn";
+
+export default function Sidebar({
+  open,
+  setOpen,
+  collapsed,
+}: {
+  open: boolean;
+  setOpen: (v: boolean) => void;
+  collapsed: boolean;
+}) {
+  const pathname = usePathname();
+
+  return (
+    <aside className={cn("bg-white h-screen fixed w-64 z-40", open ? "block" : "hidden lg:block")}>
+      {/* MyShop Branding */}
+      <div className="px-6 py-5">
+        <div className="flex items-center gap-3">
+          <div className="h-8 w-8 rounded bg-gradient-to-br from-indigo-500 to-teal-500 flex-shrink-0"></div>
+          <span className={cn("text-lg font-semibold text-gray-900", collapsed && "hidden lg:block lg:w-0 lg:overflow-hidden lg:opacity-0")}>
+            MyShop
+          </span>
+        </div>
+      </div>
+
+      {/* Navigation */}
+      <nav className="px-3 py-4 space-y-1">
+        {NAV.map(({ href, label, icon }) => (
+          <NavItem
+            key={href}
+            href={href}
+            label={label}
+            icon={icon}
+            active={pathname === href}
+            collapsed={collapsed}
+            onNavigate={() => setOpen(false)}
+          />
+        ))}
+      </nav>
+
+      {/* Mobile close button */}
+      {open && (
+        <div className="lg:hidden px-3 py-4 border-t border-gray-200">
+          <Button variant="ghost" size="sm" className="w-full" onClick={() => setOpen(false)}>
+            Close
+          </Button>
+        </div>
+      )}
+    </aside>
+  );
+}
+
+
+================================================================================
+4. TOPBAR COMPONENT
+================================================================================
+File: src/components/bo/Topbar.tsx
+
+"use client";
+
+import { usePathname } from "next/navigation";
+import { Menu, Search, MessageSquare, Bell, LogOut, User, Wrench } from "lucide-react";
+import { cn } from "@/lib/cn";
+import { Dropdown, DropdownItem } from "@/components/ui/Dropdown";
+import { djangoBaseUrl } from "@/lib/django";
+import { SHOW_EMERGENCY_ADMIN } from "@/lib/flags";
+import { useMe } from "@/components/bo/me-context";
+
+export default function Topbar({
+  sidebarOpen,
+  setSidebarOpen,
+}: {
+  sidebarOpen: boolean;
+  setSidebarOpen: (v: boolean) => void;
+}) {
+  const pathname = usePathname();
+  const me = useMe();
+
+  const logoutUrl = `${djangoBaseUrl()}/accounts/logout/`;
+  const loginUrl = `${djangoBaseUrl()}/accounts/login/`;
+  const adminUrl = `${djangoBaseUrl()}/admin/`;
+
+  const displayName = (me.name?.trim() || me.email?.trim() || "Staff").toString();
+  const initials = displayName
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((s) => s[0]?.toUpperCase())
+    .join("");
+
+  const showEmergencyAdmin = SHOW_EMERGENCY_ADMIN && me.can_emergency_admin;
+
+  return (
+    <header className="sticky top-0 z-40 bg-white">
+      <div className="h-16 flex items-center justify-between gap-4 px-6">
+        {/* Left side: Mobile menu button */}
+        <div className="flex items-center">
+          <button
+            type="button"
+            className="lg:hidden p-2 rounded-lg hover:bg-gray-100 text-gray-600"
+            onClick={() => setSidebarOpen(!sidebarOpen)}
+            aria-label="Toggle sidebar"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Right side: Search bar + Icons + User dropdown */}
+        <div className="flex items-center gap-3">
+          {/* Search bar */}
+          <div className="w-48 max-w-xs">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+              <input
+                type="text"
+                className="w-full pl-10 pr-4 py-2 bg-gray-100 border-0 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"
+              />
+            </div>
+          </div>
+
+          {/* Message icon */}
+          <button className="p-2 rounded-lg hover:bg-gray-100 text-gray-600">
+            <MessageSquare className="h-5 w-5" />
+          </button>
+
+          {/* Notification icon */}
+          <button className="p-2 rounded-lg hover:bg-gray-100 text-gray-600 relative">
+            <Bell className="h-5 w-5" />
+            <span className="absolute top-1.5 right-1.5 h-2 w-2 bg-red-500 rounded-full"></span>
+          </button>
+
+          {/* User dropdown */}
+          <Dropdown
+            align="right"
+            button={({ toggle }) => (
+              <button
+                type="button"
+                onClick={toggle}
+                className="flex items-center gap-3 px-2 py-1.5 rounded-lg hover:bg-gray-100"
+              >
+                <div className="h-8 w-8 rounded-full bg-gradient-to-br from-indigo-500 to-teal-500 flex items-center justify-center text-xs font-semibold text-white">
+                  {initials || "S"}
+                </div>
+                <div className="hidden sm:block text-left">
+                  <div className="text-sm font-medium text-gray-900">{displayName}</div>
+                  <div className="text-xs text-gray-500">Admin</div>
+                </div>
+                <svg className="h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+            )}
+          >
+            {({ close }) => (
+              <>
+                <DropdownItem href={loginUrl} onClick={close}>
+                  <User className="h-4 w-4 text-gray-400" />
+                  Django login
+                </DropdownItem>
+
+                {showEmergencyAdmin && (
+                  <DropdownItem href={adminUrl} onClick={close}>
+                    <Wrench className="h-4 w-4 text-gray-400" />
+                    Emergency Admin
+                  </DropdownItem>
+                )}
+
+                <DropdownItem href={logoutUrl} onClick={close} danger>
+                  <LogOut className="h-4 w-4 text-red-500" />
+                  Logout
+                </DropdownItem>
+              </>
+            )}
+          </Dropdown>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+
+================================================================================
+5. NAVIGATION ITEM COMPONENT
+================================================================================
+File: src/components/bo/NavItem.tsx
+
+"use client";
+
+import Link from "next/link";
+import { cn } from "@/lib/cn";
+
+export type NavItemProps = {
+  href: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  active?: boolean;
+  collapsed?: boolean;
+  onNavigate?: () => void;
+};
+
+export default function NavItem({ href, label, icon: Icon, active, collapsed, onNavigate }: NavItemProps) {
+  return (
+    <Link
+      href={href}
+      onClick={onNavigate}
+      title={label}
+      className={cn(
+        "relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition",
+        "text-gray-700 hover:bg-indigo-500 hover:text-white",
+        active && "bg-teal-500 text-white",
+        !active && !collapsed && "group"
+      )}
+    >
+      <Icon className={cn("h-5 w-5 flex-shrink-0", active ? "text-white" : "text-gray-600 group-hover:text-white")} />
+
+      <span
+        className={cn(
+          collapsed && "hidden lg:inline-block lg:w-0 lg:overflow-hidden lg:opacity-0"
+        )}
+      >
+        {label}
+      </span>
+
+      {collapsed ? <span className="sr-only">{label}</span> : null}
+    </Link>
+  );
+}
+
+
+================================================================================
+6. CARD COMPONENT
+================================================================================
+File: src/components/ui/Card.tsx
+
+import * as React from "react";
+import { cn } from "@/lib/cn";
+
+export function Card(props: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      {...props}
+      className={cn(
+        "bg-gray-50 rounded-lg border border-gray-200 shadow-sm relative overflow-hidden",
+        props.className
+      )}
+    />
+  );
+}
+
+export function CardHeader(props: React.HTMLAttributes<HTMLDivElement>) {
+  return <div {...props} className={cn("px-5 pt-5", props.className)} />;
+}
+
+export function CardTitle(props: React.HTMLAttributes<HTMLDivElement>) {
+  return <div {...props} className={cn("text-sm font-semibold text-gray-900", props.className)} />;
+}
+
+export function CardDescription(props: React.HTMLAttributes<HTMLDivElement>) {
+  return <div {...props} className={cn("mt-1 text-xs text-gray-500", props.className)} />;
+}
+
+export function CardContent(props: React.HTMLAttributes<HTMLDivElement>) {
+  return <div {...props} className={cn("px-5 pb-5", props.className)} />;
+}
+
+
+================================================================================
+7. BUTTON COMPONENT
+================================================================================
+File: src/components/ui/Button.tsx
+
+import * as React from "react";
+import { cn } from "@/lib/cn";
+
+type Variant = "primary" | "secondary" | "ghost" | "danger";
+type Size = "sm" | "md";
+
+export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: Variant;
+  size?: Size;
+};
+
+const variants: Record<Variant, string> = {
+  primary:
+    "text-white border border-indigo-600 " +
+    "bg-gradient-to-b from-indigo-500 to-teal-500 " +
+    "hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2",
+  secondary:
+    "bg-gray-100 text-gray-700 hover:bg-gray-200 border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2",
+  ghost:
+    "bg-transparent text-gray-700 hover:bg-gray-100 border border-transparent focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2",
+  danger:
+    "bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2",
+};
+
+const sizes: Record<Size, string> = {
+  sm: "px-3 py-1.5 text-xs rounded-lg",
+  md: "px-4 py-2 text-sm rounded-lg",
+};
+
+export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
+  ({ className, variant = "secondary", size = "md", ...props }, ref) => (
+    <button
+      ref={ref}
+      className={cn(
+        "inline-flex items-center justify-center gap-2 font-medium transition disabled:opacity-60 disabled:cursor-not-allowed",
+        variants[variant],
+        sizes[size],
+        className,
+      )}
+      {...props}
+    />
+  ),
+);
+Button.displayName = "Button";
+
+
+================================================================================
+8. GLOBAL STYLES
+================================================================================
+File: src/app/globals.css
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+
+  /* Light theme palette */
+  --bg: 255 255 255;
+  --sidebar: 255 255 255;
+  --card: 248 249 250;
+  --border: 229 231 235;
+  --text: 31 41 55;
+  --muted: 107 114 128;
+
+  /* Indigo + Teal accents */
+  --accent: 99 102 241;        /* Indigo 500 */
+  --accent-hover: 129 140 248; /* Indigo 400 */
+  --accent2: 20 184 166;       /* Teal 500 */
+  --accent2-hover: 45 212 191; /* Teal 400 */
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: rgb(var(--bg));
+  color: rgb(var(--text));
+}
+
+::selection {
+  background: rgb(var(--accent) / 0.15);
+}
+
+@layer utilities {
+  .hairline {
+    border-color: rgb(var(--border));
+  }
+
+  .muted {
+    color: rgb(var(--muted));
+  }
+}
+
+
+================================================================================
+9. LAYOUT FILE
+================================================================================
+File: src/app/(bo)/layout.tsx
+
+import Shell from "@/components/bo/Shell";
+import MeGate from "@/components/bo/MeGate";
+
+export default function BackofficeLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <MeGate>
+      <Shell>{children}</Shell>
+    </MeGate>
+  );
+}
+
+
+================================================================================
+10. ROUTES CONFIGURATION
+================================================================================
+File: src/lib/routes.ts
+
+import { LayoutDashboard, Package, Settings, ShoppingBag } from "lucide-react";
+
+export const NAV = [
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/orders", label: "Orders", icon: ShoppingBag },
+  { href: "/products", label: "Products", icon: Package },
+  { href: "/settings", label: "Settings", icon: Settings },
+] as const;
+
+export function titleForPath(pathname: string): string {
+  return NAV.find((n) => n.href === pathname)?.label ?? "Backoffice";
+}
+
+export function crumbForPath(pathname: string): { label: string; href: string }[] {
+  const hit = NAV.find((n) => n.href === pathname);
+
+  // Unknown route: just point to dashboard
+  if (!hit) return [{ label: "Backoffice", href: "/dashboard" }];
+
+  // Avoid duplicate `/dashboard` crumbs
+  if (hit.href === "/dashboard") return [{ label: "Backoffice", href: "/dashboard" }];
+
+  return [
+    { label: "Backoffice", href: "/dashboard" },
+    { label: hit.label, href: hit.href },
+  ];
+}
+
+
+================================================================================
+11. UTILITY FUNCTION (cn)
+================================================================================
+File: src/lib/cn.ts
+
+import clsx, { type ClassValue } from "clsx";
+
+export function cn(...inputs: ClassValue[]) {
+  return clsx(inputs);
+}
+
+
+================================================================================
+DEPENDENCIES REQUIRED
+================================================================================
+The following npm packages are required (from package.json):
+
+Dependencies:
+- clsx: ^2.1.1
+- lucide-react: ^0.563.0
+- next: 16.1.6
+- react: 19.2.3
+- react-dom: 19.2.3
+
+DevDependencies:
+- tailwindcss: ^3.4.19
+- autoprefixer: ^10.4.24
+- postcss: ^8.5.6
+- typescript: ^5
+
+Additional files needed (not included here but referenced):
+- src/components/ui/Dropdown.tsx (for Topbar dropdown)
+- src/components/bo/MeGate.tsx (for authentication)
+- src/components/bo/me-context.tsx (for user context)
+- src/lib/django.ts (for Django base URL)
+- src/lib/flags.ts (for feature flags)
+
+
+================================================================================
+KEY FEATURES
+================================================================================
+- Light-themed admin dashboard
+- Fixed left sidebar (256px wide) with "MyShop" branding
+- Topbar with search bar, chat icon, notification icon, and user dropdown
+- 9 dashboard cards with reference numbers [1]-[9]
+- Responsive grid layout with varying card sizes
+- Indigo hover states and Teal selected states for navigation
+- No divider lines between sections (clean, seamless design)
+
+
+================================================================================
+END OF COMPILATION
+================================================================================

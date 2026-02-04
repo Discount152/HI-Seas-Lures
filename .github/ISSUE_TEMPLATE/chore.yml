@@ -1,0 +1,11 @@
+name: "Chore"
+description: "Maintenance / refactor / non-feature work."
+title: "Chore: "
+labels: ["chore"]
+body:
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+    validations:
+      required: true

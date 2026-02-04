@@ -1,0 +1,26 @@
+name: "Sprint Task"
+description: "A scoped sprint task with clear DoD."
+title: "BO-XXX: "
+labels: ["backoffice"]
+body:
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Why are we doing this?
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: What is included (and excluded)?
+    validations:
+      required: true
+  - type: textarea
+    id: dod
+    attributes:
+      label: Definition of Done
+      description: Testable acceptance criteria.
+    validations:
+      required: true

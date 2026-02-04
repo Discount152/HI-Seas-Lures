@@ -1,0 +1,640 @@
+================================================================================
+MYSHOP BACKOFFICE - CHANGELOG (Last 24 Hours)
+Date: January 31, 2026
+================================================================================
+
+OVERVIEW
+--------
+This document covers all changes made to the MyShop backoffice system in the
+last 24 hours, including:
+- Revenue Analytics implementation (Card [4])
+- Complete Orders, Products, Customers, and Discounts pages
+- Real-time updates, bulk actions, and advanced filtering
+- Backend API endpoints and frontend components
+
+================================================================================
+1. REVENUE ANALYTICS (Card [4]) - COMPLETED
+================================================================================
+
+BACKEND (Django)
+----------------
+File: bo/views.py
+
+Added helper functions:
+- _month_add(d: date, months: int) -> date
+  Handles month arithmetic with edge cases (e.g., Jan 31 + 1 month = Feb 28/29)
+
+- _start_of_local_day(d: date) -> datetime
+  Converts a local date to datetime at 00:00:00 in the current timezone
+
+- _parse_revenue_range(today_local: date, range_key: str) -> tuple[date, date]
+  Parses range keys: "7d", "14d", "this_month", "3m", "6m", "12m"
+  Returns (start_date, end_date_inclusive) as local dates
+
+- _detect_total_cents_field(Order) -> str | None
+  Detects which field contains the order total in cents
+  Candidates: total_cents, amount_total_cents, grand_total_cents, etc.
+
+New endpoint:
+- revenue_analytics(request)
+  GET /bo/api/metrics/revenue-analytics/?range=7d
+  Returns daily revenue (sum of total_cents) and orders (count) for selected range
+  Range options: 7d, 14d, this_month, 3m, 6m, 12m
+  Uses TruncDate with tzinfo parameter for timezone-aware day grouping
+  Returns: { range: string, points: [{ day: "YYYY-MM-DD", revenue_cents: int, orders: int }] }
+
+API Route:
+- Added to bo/api_urls.py: path("metrics/revenue-analytics/", revenue_analytics, ...)
+
+FRONTEND (Next.js)
+------------------
+File: backoffice/src/lib/metrics.ts
+
+Added types and functions:
+- RevenueAnalyticsPoint type
+- RevenueAnalyticsResponse type (includes optional warning field)
+- getRevenueAnalytics(range: string) function
+
+File: backoffice/src/components/bo/KpiRevenueAnalytics.tsx (NEW)
+
+Component features:
+- Range selector dropdown (7d, 14d, 14 Days, This Month, Past 3/6/12 Months)
+- Dual-line SVG chart (revenue in indigo, orders in teal)
+- Loading, error, warning, and empty states
+- Uses md:col-span-6 to match dashboard grid
+- Displays backend warnings when present
+- Polyline helper function for chart rendering
+
+File: backoffice/src/app/(bo)/dashboard/page.tsx
+
+Changes:
+- Replaced Card [4] placeholder with <KpiRevenueAnalytics />
+- Card [4] now displays live revenue and orders data with interactive range selection
+
+================================================================================
+2. ORDERS PAGE - COMPLETE IMPLEMENTATION
+================================================================================
+
+BACKEND (Django)
+----------------
+File: bo/views.py
+
+Utility functions added:
+- _parse_date_range(request, default_days: int = 30) -> tuple[datetime | None, datetime | None]
+  Parses date_from and date_to query params (ISO date format YYYY-MM-DD)
+  - date_from: start of day (00:00:00) in local timezone
+  - date_to: end of day (23:59:59.999) inclusive in local timezone
+  Defaults to last 30 days if not provided
+
+- _paginate_queryset(qs, request, page_size: int = 50)
+  Paginates queryset and returns page data with count, has_next, has_previous, etc.
+
+- _normalize_email(email: str) -> str
+  Normalizes email for use as a key (lowercase, strip)
+
+New endpoints:
+
+1. orders_list(request)
+   GET /bo/api/orders/
+   Query parameters:
+   - date_from, date_to (ISO dates YYYY-MM-DD)
+   - status (PENDING, PAID, FAILED)
+   - q (search: order id, email, name, postcode)
+   - min_total, max_total (amount range in euros, converted to cents)
+   - country (shipping_country filter, uppercase)
+   - user_type (guest, registered)
+   - ordering (created_at, -created_at, total_cents, -total_cents, status, -status)
+   - page (pagination, default 1)
+   
+   Returns paginated list with:
+   - id, created_at, status, email
+   - shipping_name, shipping_postcode, shipping_country
+   - items_count (sum of quantities)
+   - subtotal_cents, discount_cents, shipping_cents, total_cents
+   - stripe_payment_intent_id, user_id
+
+2. order_detail(request, order_id: int)
+   GET /bo/api/orders/<order_id>/
+   Returns full order details including:
+   - All order fields
+   - Items array with product details (snapshot fields)
+   - Uses prefetch_related for performance
+
+3. orders_summary(request)
+   GET /bo/api/pages/orders/summary/?range=7d&compare=1&status=paid
+   Returns KPIs and chart data:
+   - KPIs: net_merch_sales_cents, orders_paid, aov_cents, discount_cents,
+     discount_rate, shipping_cents, pending, failed
+   - series_daily: daily net merchandise sales and orders paid
+   - status_breakdown: counts by status
+   - top_shipping_countries: top 10 countries by order count
+   - compare: optional previous period data if compare=1
+   
+   Metric definitions:
+   - Net Merchandise Sales = subtotal_cents - discount_cents (excludes shipping)
+   - AOV = Net Merchandise Sales / orders_paid
+   - Discount Rate = discount_cents / subtotal_cents
+
+API Routes:
+- path("orders/", orders_list, name="bo_api_orders_list")
+- path("orders/<int:order_id>/", order_detail, name="bo_api_order_detail")
+- path("pages/orders/summary/", orders_summary, name="bo_api_orders_summary")
+
+FRONTEND (Next.js)
+------------------
+File: backoffice/src/lib/metrics.ts
+
+Added types and functions:
+- OrderListItem, OrdersListResponse types
+- OrderDetailResponse type
+- OrdersSummaryResponse type
+- getOrdersList(params) function
+- getOrderDetail(orderId) function
+- getOrdersSummary(params) function
+
+File: backoffice/src/lib/filters.ts (NEW)
+
+Filter preset management (localStorage-based):
+- FilterPreset type
+- saveFilterPreset(preset) function
+- loadFilterPresets() function
+- deleteFilterPreset(id) function
+
+File: backoffice/src/components/bo/OrderDetailDrawer.tsx (NEW)
+
+Drawer component for order details:
+- Side panel drawer (fixed right, max-w-2xl)
+- Displays order summary, customer info, shipping address, items list
+- Stripe payment intent ID with copy button
+- Timeline (created/updated dates)
+- Loading and error states
+
+File: backoffice/src/app/(bo)/orders/page.tsx (COMPLETE REWRITE)
+
+Features implemented:
+1. Filtering:
+   - Date range (date_from, date_to)
+   - Status filter (All, Paid, Pending, Failed)
+   - Search (order ID, email, name, postcode)
+   - Country filter
+   - User type (All, Registered, Guest)
+   - Sorting dropdown
+
+2. KPIs Row:
+   - Net Merchandise Sales (with compare if enabled)
+   - Orders Paid (with compare)
+   - AOV with discount rate
+   - Status Breakdown (paid/pending/failed counts)
+
+3. Charts:
+   - Sales Over Time (daily net merchandise sales)
+   - Orders Over Time (daily order count)
+   - Range selector (7d, 14d, 30d)
+   - Compare toggle
+
+4. Orders Table:
+   - Checkbox column for bulk selection
+   - Order ID, Email, Shipping info
+   - Items count, Total
+   - Status pills (color-coded)
+   - Created date
+   - Click row to open detail drawer
+   - Pagination controls
+
+5. Real-time Updates:
+   - Polling every 30 seconds
+   - Automatically pauses when browser tab is hidden
+   - Refreshes both orders list and summary
+
+6. Bulk Actions:
+   - UI for selecting multiple orders
+   - "Mark Paid" and "Mark Pending" buttons
+   - Clear selection button
+   - Note: Backend endpoint for bulk status update not yet implemented
+
+7. Advanced Filters:
+   - Save Preset button (saves current filter state to localStorage)
+   - Load Preset dropdown (loads saved presets)
+   - Delete preset option
+   - Presets persist across page reloads
+
+8. Export:
+   - Export button (UI ready, CSV export not yet implemented)
+
+================================================================================
+3. PRODUCTS PAGE - COMPLETE IMPLEMENTATION
+================================================================================
+
+BACKEND (Django)
+----------------
+File: bo/views.py
+
+New endpoints:
+
+1. products_list(request)
+   GET /bo/api/products/
+   Query parameters:
+   - q (search: name, slug)
+   - is_active (true, false)
+   - ordering (name, -name, price_cents, -price_cents, created_at, -created_at)
+   - page (pagination)
+   - date_from, date_to (for performance metrics calculation)
+   
+   Returns paginated list with:
+   - id, name, slug, price_cents, weight_grams
+   - is_active, image_url, created_at
+   - units_sold (sum of quantities from paid orders in date range)
+   - revenue_cents (sum of line_total_cents from paid orders in date range)
+
+2. product_detail(request, product_id: int)
+   GET /bo/api/products/<product_id>/
+   Returns full product details including:
+   - All product fields
+   - gallery_images array (prefetched)
+
+3. products_summary(request)
+   GET /bo/api/pages/products/summary/?range=30d
+   Returns:
+   - KPIs: active_products, out_of_stock, products_sold, units_sold, revenue_cents
+   - top_by_revenue: top 10 products by revenue (product_id, name, revenue, units)
+   - top_by_units: top 10 products by units sold
+   - series_new_products: daily count of new products added
+
+API Routes:
+- path("products/", products_list, name="bo_api_products_list")
+- path("products/<int:product_id>/", product_detail, name="bo_api_product_detail")
+- path("pages/products/summary/", products_summary, name="bo_api_products_summary")
+
+FRONTEND (Next.js)
+------------------
+File: backoffice/src/lib/metrics.ts
+
+Added types and functions:
+- ProductListItem, ProductsListResponse types
+- ProductDetailResponse type
+- ProductsSummaryResponse type
+- getProductsList(params) function
+- getProductDetail(productId) function
+- getProductsSummary(params) function
+
+File: backoffice/src/app/(bo)/products/page.tsx (COMPLETE REWRITE)
+
+Features implemented:
+1. Filtering:
+   - Search (name, slug)
+   - Active status filter (All, Active, Out of Stock)
+   - Sorting dropdown
+
+2. KPIs Row:
+   - Active Products count
+   - Out of Stock count
+   - Products Sold (distinct products in paid orders)
+   - Units Sold (total quantity)
+   - Revenue from products
+
+3. Charts/Panels:
+   - Top Products by Revenue (list of top 5)
+   - New Products Over Time (line chart)
+
+4. Products Table:
+   - Image thumbnail column
+   - Name, Price, Weight
+   - Status pill (Active/Out of Stock)
+   - Units Sold (for date range)
+   - Revenue (for date range)
+   - Pagination controls
+
+================================================================================
+4. CUSTOMERS PAGE - COMPLETE IMPLEMENTATION
+================================================================================
+
+BACKEND (Django)
+----------------
+File: bo/views.py
+
+New endpoints:
+
+1. customers_list(request)
+   GET /bo/api/customers/
+   Query parameters:
+   - q (search: email, name)
+   - user_type (guest, registered)
+   - is_member (true, false)
+   - page (pagination)
+   - date_from, date_to (for filtering orders in range)
+   
+   Groups orders by normalized email and aggregates:
+   - email, email_key (normalized)
+   - orders_count (lifetime, all paid orders)
+   - lifetime_spend_cents (sum of all paid orders)
+   - last_order_date
+   - user_id, is_member (from Profile if registered)
+   - aov_cents (lifetime_spend / orders_count)
+
+2. customer_detail(request, email_key: str)
+   GET /bo/api/customers/<email_key>/
+   email_key is URL-decoded and normalized before lookup
+   Returns:
+   - Customer info (email, phone, user_id, is_member)
+   - orders_count, lifetime_spend_cents, aov_cents
+   - first_order_date, last_order_date
+   - order_history array (all orders)
+   - shipping_addresses array (unique addresses used)
+
+3. customers_summary(request)
+   GET /bo/api/pages/customers/summary/?date_from=&date_to=
+   Returns KPIs:
+   - unique_customers (distinct emails in range)
+   - new_customers (first order in range)
+   - returning_customers (had orders before + in range)
+   - repeat_purchase_rate (customers with ≥2 paid orders total)
+   - avg_orders_per_customer (in range)
+
+API Routes:
+- path("customers/", customers_list, name="bo_api_customers_list")
+- path("customers/<str:email_key>/", customer_detail, name="bo_api_customer_detail")
+- path("pages/customers/summary/", customers_summary, name="bo_api_customers_summary")
+
+FRONTEND (Next.js)
+------------------
+File: backoffice/src/lib/metrics.ts
+
+Added types and functions:
+- CustomerListItem, CustomersListResponse types
+- CustomerDetailResponse type
+- CustomersSummaryResponse type
+- getCustomersList(params) function
+- getCustomerDetail(emailKey) function
+- getCustomersSummary(params) function
+
+File: backoffice/src/app/(bo)/customers/page.tsx (COMPLETE REWRITE)
+
+Features implemented:
+1. Filtering:
+   - Search (email, name)
+   - User Type (All, Registered, Guest)
+   - Member filter (All, Members, Non-Members)
+
+2. KPIs Row:
+   - Unique Customers
+   - New Customers
+   - Returning Customers
+   - Repeat Purchase Rate (%)
+   - Avg Orders per Customer
+
+3. Customers Table:
+   - Email
+   - Orders count (lifetime)
+   - Lifetime Spend
+   - AOV
+   - Last Order Date
+   - Type (Registered/Guest, Member indicator)
+   - Pagination controls
+
+================================================================================
+5. DISCOUNTS PAGE - COMPLETE IMPLEMENTATION
+================================================================================
+
+BACKEND (Django)
+----------------
+File: bo/views.py
+
+New endpoint:
+
+discounts_summary(request)
+GET /bo/api/pages/discounts/summary/?range=30d
+Returns discount impact analytics (no Discount model yet, uses Order.discount_cents):
+
+KPIs:
+- discounted_orders_count (orders with discount_cents > 0)
+- discounted_revenue_cents (sum of totals for discounted orders)
+- total_discount_cents (sum of all discount_cents)
+- avg_discount_per_discounted_cents
+- aov_discounted_cents (AOV for discounted orders)
+- aov_non_discounted_cents (AOV for non-discounted orders)
+
+series_daily:
+- Daily discount_cents
+- Daily discounted_orders count
+- Daily total_orders count
+- Daily discounted_share (percentage)
+
+API Route:
+- path("pages/discounts/summary/", discounts_summary, name="bo_api_discounts_summary")
+
+FRONTEND (Next.js)
+------------------
+File: backoffice/src/lib/metrics.ts
+
+Added types and functions:
+- DiscountsSummaryResponse type
+- getDiscountsSummary(params) function
+
+File: backoffice/src/app/(bo)/discounts/page.tsx (COMPLETE REWRITE)
+
+Features implemented:
+1. KPIs Row:
+   - Discounted Orders count
+   - Total Discount Amount
+   - Avg Discount per Discounted Order
+   - Discounted Revenue
+   - AOV Discounted vs AOV Non-Discounted
+
+2. Charts:
+   - Discount Amount Over Time (line chart)
+   - Discounted Orders Share Over Time (line chart, percentage)
+   - Range selector (7d, 14d, 30d)
+
+Note: This page shows "discount impact" analytics. A full Discount/Coupon model
+system would be Phase 2.
+
+================================================================================
+6. TECHNICAL IMPLEMENTATION DETAILS
+================================================================================
+
+DATE RANGE HANDLING
+-------------------
+- Format: ISO date strings (YYYY-MM-DD)
+- date_from: Parsed to start of day (00:00:00) in server's local timezone
+- date_to: Parsed to end of day (23:59:59.999) inclusive in server's local timezone
+- Default: Last 30 days if not provided
+- Implementation: _parse_date_range() helper in bo/views.py
+
+PAGINATION
+----------
+- Default page size: 50 items
+- Returns: count, page, page_size, num_pages, has_next, has_previous, next, previous
+- Implementation: _paginate_queryset() helper using Django Paginator
+
+SORTING
+-------
+Orders:
+- Allowed: created_at, -created_at, total_cents, -total_cents, status, -status
+- Default: -created_at (newest first)
+
+Products:
+- Allowed: name, -name, price_cents, -price_cents, created_at, -created_at
+- Default: -created_at
+
+CUSTOMER EMAIL NORMALIZATION
+----------------------------
+- Email keys are normalized (lowercase, trimmed) for consistent grouping
+- Customer detail endpoint accepts URL-encoded email_key
+- Uses urllib.parse.unquote for URL decoding
+- Case-insensitive lookup with email__iexact
+
+REAL-TIME UPDATES (Orders Page)
+--------------------------------
+- Polling interval: 30 seconds
+- Automatically pauses when browser tab is hidden (document.hidden check)
+- Refreshes both orders list and summary data
+- Uses AbortController pattern for cleanup
+
+BULK ACTIONS (Orders Page)
+--------------------------
+- UI implemented: checkbox selection, bulk action buttons
+- Backend endpoint not yet implemented (marked as TODO)
+- Actions: Mark Paid, Mark Pending
+- Clear selection button
+
+ADVANCED FILTERS (Orders Page)
+------------------------------
+- Filter presets saved to localStorage
+- Save Preset: Prompts for name, saves current filter state
+- Load Preset: Dropdown shows all saved presets
+- Delete Preset: X button next to each preset
+- Presets persist across page reloads
+
+EXPORT FUNCTIONALITY
+--------------------
+- Export button UI present on Orders page
+- CSV export not yet implemented (marked as TODO)
+
+================================================================================
+7. FILES CREATED/MODIFIED
+================================================================================
+
+NEW FILES CREATED:
+------------------
+Django:
+- None (all additions to existing files)
+
+Next.js:
+- backoffice/src/lib/filters.ts
+- backoffice/src/components/bo/OrderDetailDrawer.tsx
+- backoffice/src/components/bo/KpiRevenueAnalytics.tsx
+
+MODIFIED FILES:
+---------------
+Django:
+- bo/views.py (added ~800 lines: utilities, 8 new endpoints)
+- bo/api_urls.py (added 8 new routes)
+
+Next.js:
+- backoffice/src/lib/metrics.ts (added ~400 lines: types and fetch functions)
+- backoffice/src/app/(bo)/dashboard/page.tsx (replaced Card [4] placeholder)
+- backoffice/src/app/(bo)/orders/page.tsx (complete rewrite, ~500 lines)
+- backoffice/src/app/(bo)/products/page.tsx (complete rewrite, ~250 lines)
+- backoffice/src/app/(bo)/customers/page.tsx (complete rewrite, ~200 lines)
+- backoffice/src/app/(bo)/discounts/page.tsx (complete rewrite, ~150 lines)
+
+================================================================================
+8. API ENDPOINTS SUMMARY
+================================================================================
+
+AUTHENTICATION:
+- GET /bo/api/me/ (existing)
+
+METRICS (Dashboard KPIs):
+- GET /bo/api/metrics/net-sales/ (existing)
+- GET /bo/api/metrics/net-sales-week-compare/ (existing)
+- GET /bo/api/metrics/orders-fulfilled-week-compare/ (existing)
+- GET /bo/api/metrics/visitors-week-compare/ (existing)
+- GET /bo/api/metrics/revenue-analytics/?range=7d (NEW)
+
+ORDERS:
+- GET /bo/api/orders/?date_from=&date_to=&status=&q=&min_total=&max_total=&country=&user_type=&ordering=&page= (NEW)
+- GET /bo/api/orders/<order_id>/ (NEW)
+- GET /bo/api/pages/orders/summary/?range=7d&compare=1&status=paid (NEW)
+
+PRODUCTS:
+- GET /bo/api/products/?q=&is_active=&ordering=&page=&date_from=&date_to= (NEW)
+- GET /bo/api/products/<product_id>/ (NEW)
+- GET /bo/api/pages/products/summary/?range=30d (NEW)
+
+CUSTOMERS:
+- GET /bo/api/customers/?q=&user_type=&is_member=&page=&date_from=&date_to= (NEW)
+- GET /bo/api/customers/<email_key>/ (NEW, email_key is URL-encoded normalized email)
+- GET /bo/api/pages/customers/summary/?date_from=&date_to= (NEW)
+
+DISCOUNTS:
+- GET /bo/api/pages/discounts/summary/?range=30d (NEW)
+
+================================================================================
+9. METRIC DEFINITIONS
+================================================================================
+
+NET MERCHANDISE SALES (Orders Page):
+- Formula: subtotal_cents - discount_cents
+- Excludes shipping costs
+- Used as primary "sales" metric
+
+GROSS REVENUE:
+- Formula: SUM(Order.total_cents) for status=PAID
+
+MERCHANDISE REVENUE (ex shipping):
+- Formula: SUM(Order.total_cents - Order.shipping_cents)
+
+AOV (Average Order Value):
+- Formula: Net Merchandise Sales / COUNT(orders) (paid only)
+
+DISCOUNT RATE:
+- Formula: discount_cents / subtotal_cents
+
+================================================================================
+10. KNOWN LIMITATIONS / TODOs
+================================================================================
+
+BACKEND:
+- Bulk status update endpoint not implemented (Orders page UI ready)
+- CSV export endpoint not implemented (Orders page UI ready)
+- No Discount/Coupon model yet (Discounts page shows impact only)
+- No fulfillment fields yet (shipped_at, tracking_number, etc.)
+- No refund/return tracking yet
+
+FRONTEND:
+- Customer detail page/view not implemented (only list view)
+- Product edit functionality not implemented (read-only)
+- Order fulfillment actions not implemented
+- Export CSV functionality not implemented (UI ready)
+
+================================================================================
+11. TESTING NOTES
+================================================================================
+
+To test the new pages:
+
+1. Start Django: poetry run python manage.py runserver
+2. Start Next.js: cd backoffice && pnpm dev
+3. Navigate to http://localhost:3000/orders (or /products, /customers, /discounts)
+4. Ensure you're logged in as a staff user
+
+Test scenarios:
+- Filter by date range, status, search
+- Test pagination
+- Test sorting
+- Test real-time polling (Orders page - wait 30 seconds)
+- Save and load filter presets (Orders page)
+- Select multiple orders and try bulk actions (Orders page)
+- Click order row to open detail drawer
+- Test all range selectors on summary pages
+
+================================================================================
+12. BREAKING CHANGES
+================================================================================
+
+None - all changes are additive. Existing functionality remains intact.
+
+================================================================================
+END OF CHANGELOG
+================================================================================
