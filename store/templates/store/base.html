@@ -200,6 +200,9 @@
   <footer class="mt-10 border-t" style="border-color: var(--border);">
     <div class="max-w-6xl mx-auto px-4 py-8 flex flex-col md:flex-row gap-4 md:items-center md:justify-between">
       <div class="text-sm muted">© {% now "Y" %} MyShop. Built with Django.</div>
+      {% if docs_url %}
+      <a href="{{ docs_url }}" target="_blank" rel="noopener noreferrer" class="text-sm muted hover:underline">Docs</a>
+      {% endif %}
     </div>
   </footer>
 
