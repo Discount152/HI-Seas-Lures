@@ -20,6 +20,14 @@ from .views import (
     customer_detail,
     customers_summary,
     discounts_summary,
+    inventory_lookup,
+    inventory_movements,
+    inventory_movement_detail,
+    inventory_levels_list,
+    inventory_summary,
+    inventory_labels_pdf,
+    dashboard_recent_orders,
+    dashboard_recent_activity,
 )
 
 urlpatterns = [
@@ -47,4 +55,14 @@ urlpatterns = [
     path("pages/customers/summary/", customers_summary, name="bo_api_customers_summary"),
     # Discounts
     path("pages/discounts/summary/", discounts_summary, name="bo_api_discounts_summary"),
+    # Inventory
+    path("inventory/lookup/", inventory_lookup, name="bo_api_inventory_lookup"),
+    path("inventory/movements/", inventory_movements, name="bo_api_inventory_movements"),
+    path("inventory/movements/<uuid:movement_id>/", inventory_movement_detail, name="bo_api_inventory_movement_detail"),
+    path("inventory/levels/", inventory_levels_list, name="bo_api_inventory_levels_list"),
+    path("inventory/summary/", inventory_summary, name="bo_api_inventory_summary"),
+    path("inventory/labels.pdf", inventory_labels_pdf, name="bo_api_inventory_labels_pdf"),
+    # Dashboard
+    path("pages/dashboard/recent-orders/", dashboard_recent_orders, name="bo_api_dashboard_recent_orders"),
+    path("pages/dashboard/recent-activity/", dashboard_recent_activity, name="bo_api_dashboard_recent_activity"),
 ]

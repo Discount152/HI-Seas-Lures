@@ -1,5 +1,9 @@
 # MyShop Docs
 
+## Wiki.js project page
+
+- [MyShop Project Page](wiki/MyShop-Project-Page.md) — overview for Wiki.js (copy or sync into your Wiki.js instance).
+
 ## Runbooks
 
 - [Local dev / Backoffice](runbooks/backoffice-dev.md)
@@ -14,6 +18,7 @@
 
 - [Sprint 0/1 - Backoffice foundation](sprints/sprint-0-1-plan.md)
 - [Sprint 0/1 - Suggested issues](sprints/sprint-0-1-issues.md)
+- [Inventory / QR Phase 1](sprints/inventory-phase1-plan.md) — SKU aliases, scan workflow, undo, PDF labels
 
 ## Process
 

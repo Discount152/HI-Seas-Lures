@@ -631,6 +631,8 @@ def checkout_success(request: HttpRequest) -> HttpResponse:
             if intent.status == "succeeded":
                 order.status = Order.Status.PAID
                 order.save(update_fields=["status"])
+                from store.inventory import apply_order_paid_inventory
+                apply_order_paid_inventory(order)
                 cart.clear(request)
                 return render(request, "store/checkout_success.html", {"order": order, "paid": True})
             elif intent.status in ("requires_payment_method", "canceled"):
@@ -674,7 +676,12 @@ def stripe_webhook(request: HttpRequest) -> HttpResponse:
         pi = event["data"]["object"]
         order_id = pi.get("metadata", {}).get("order_id")
         if order_id:
-            Order.objects.filter(id=order_id, status=Order.Status.PENDING).update(status=Order.Status.PAID)
+            from django.db import transaction
+            from store.inventory import apply_order_paid_inventory
+            with transaction.atomic():
+                updated = Order.objects.filter(id=order_id, status=Order.Status.PENDING).update(status=Order.Status.PAID)
+                if updated:
+                    apply_order_paid_inventory(int(order_id))
     
     elif event["type"] == "payment_intent.payment_failed":
         pi = event["data"]["object"]

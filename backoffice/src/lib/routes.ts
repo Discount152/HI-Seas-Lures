@@ -1,9 +1,10 @@
-import { LayoutDashboard, Package, Percent, Settings, ShoppingBag, Users } from "lucide-react";
+import { LayoutDashboard, Package, Percent, Settings, ShoppingBag, Users, Warehouse } from "lucide-react";
 
 export const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/orders", label: "Orders", icon: ShoppingBag },
   { href: "/products", label: "Products", icon: Package },
+  { href: "/inventory", label: "Inventory", icon: Warehouse },
   { href: "/customers", label: "Customers", icon: Users },
   { href: "/discounts", label: "Discounts", icon: Percent },
   { href: "/settings", label: "Settings", icon: Settings },

@@ -6,11 +6,13 @@ from functools import wraps
 import csv
 import json
 
+import uuid
+
 from django.core.paginator import Paginator
-from django.db import models, transaction
+from django.db import IntegrityError, models, transaction
 from django.db.models import Count, F, Q, Sum, Value
 from django.db.models.functions import Coalesce, TruncDate
-from django.http import JsonResponse, StreamingHttpResponse
+from django.http import HttpResponse, JsonResponse, StreamingHttpResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
@@ -215,6 +217,13 @@ def api_root(request):
             },
             "discounts": {
                 "summary": "/bo/api/pages/discounts/summary/",
+            },
+            "inventory": {
+                "lookup": "/bo/api/inventory/lookup/",
+                "movements": "/bo/api/inventory/movements/",
+                "movement_detail": "/bo/api/inventory/movements/<uuid:movement_id>/",
+                "levels": "/bo/api/inventory/levels/",
+                "summary": "/bo/api/inventory/summary/",
             },
         },
     })
@@ -1132,16 +1141,11 @@ def product_detail(request, product_id: int):
 @require_staff_api
 def product_update(request, product_id: int):
     """
-    Update product fields: price_cents, weight_grams, description, is_active.
-    
-    Body: {
-        "price_cents": 1999,  # optional
-        "weight_grams": 500,  # optional
-        "description": "...",  # optional
-        "is_active": true,    # optional
-    }
+    Update product fields: price_cents, weight_grams, description, is_active, sku.
+    When sku is changed from a non-empty value, the old SKU is saved as a ProductSkuAlias
+    so printed labels continue to resolve.
     """
-    from store.models import Product
+    from store.models import Product, ProductSkuAlias
     
     try:
         product = Product.objects.get(id=product_id)
@@ -1155,6 +1159,16 @@ def product_update(request, product_id: int):
     
     # Update allowed fields
     updated_fields = []
+    old_sku_for_alias = None  # If sku is changed and had a value, create alias
+    
+    if "sku" in data:
+        raw = data["sku"]
+        new_sku = (raw.strip().upper() if raw is not None and str(raw).strip() else None) or None
+        if product.sku != new_sku:
+            if product.sku:
+                old_sku_for_alias = product.sku
+            product.sku = new_sku
+            updated_fields.append("sku")
     
     if "price_cents" in data:
         try:
@@ -1187,16 +1201,29 @@ def product_update(request, product_id: int):
     if not updated_fields:
         return JsonResponse({"detail": "no fields to update", "code": "no_fields"}, status=400)
     
-    # Save with only updated fields
-    product.save(update_fields=updated_fields)
+    # Validate product (SKU format etc.) when sku is in updated_fields
+    if "sku" in updated_fields:
+        try:
+            product.full_clean()
+        except Exception as e:
+            if hasattr(e, "message_dict"):
+                return JsonResponse({"detail": str(e.message_dict), "code": "invalid_sku"}, status=400)
+            return JsonResponse({"detail": str(e), "code": "invalid_sku"}, status=400)
     
-    # Log the change (audit trail)
-    # In future, you might want to create a ProductChange model
+    with transaction.atomic():
+        product.save(update_fields=updated_fields)
+        # Create alias for old SKU so printed labels keep working
+        if old_sku_for_alias:
+            ProductSkuAlias.objects.get_or_create(
+                sku=old_sku_for_alias,
+                defaults={"product": product, "is_active": True},
+            )
     
     return JsonResponse({
         "id": product.id,
         "name": product.name,
         "slug": product.slug,
+        "sku": product.sku,
         "description": product.description,
         "price_cents": product.price_cents,
         "weight_grams": product.weight_grams,
@@ -1694,11 +1721,10 @@ def orders_bulk_status(request):
                 order.status = status
                 order.save(update_fields=["status"])
                 updated += 1
-                
-                # Log the change (audit trail)
-                # In future, you might want to create an OrderStatusChange model
-                # For now, we'll rely on updated_at timestamp
-                
+                # Decrement inventory when order becomes PAID (idempotent per order item)
+                if status == Order.Status.PAID and old_status != Order.Status.PAID:
+                    from store.inventory import apply_order_paid_inventory
+                    apply_order_paid_inventory(order)
             except Exception as e:
                 errors.append({"order_id": order.id, "reason": str(e)})
                 failed += 1
@@ -1806,3 +1832,708 @@ def orders_export_csv(request):
     response = StreamingHttpResponse(generate_csv(), content_type="text/csv")
     response["Content-Disposition"] = 'attachment; filename="orders_export.csv"'
     return response
+
+
+# =====================================================
+# INVENTORY ENDPOINTS
+# =====================================================
+
+@require_GET
+@require_staff_api
+def inventory_lookup(request):
+    """
+    Lookup product and stock level by SKU or product_id.
+    
+    Query params:
+        sku: Product SKU (optional)
+        product_id: Product ID (optional)
+        location_id: Location identifier (default: "main")
+    
+    Returns product details + current StockLevel for the location.
+    """
+    from store.inventory import resolve_product
+    from store.models import Product, StockLevel
+    
+    sku = request.GET.get("sku", "").strip()
+    product_id_str = request.GET.get("product_id", "").strip()
+    location_id = request.GET.get("location_id", "main").strip()
+    
+    # Validate: at least one of sku or product_id
+    if not sku and not product_id_str:
+        return JsonResponse(
+            {"detail": "Either sku or product_id must be provided", "code": "invalid_payload"},
+            status=400
+        )
+    
+    # Resolve product
+    try:
+        product_id = int(product_id_str) if product_id_str else None
+        product = resolve_product(sku=sku if sku else None, product_id=product_id)
+    except Product.DoesNotExist:
+        return JsonResponse(
+            {"detail": "Product not found", "code": "product_not_found"},
+            status=404
+        )
+    except ValueError as e:
+        return JsonResponse(
+            {"detail": str(e), "code": "invalid_payload"},
+            status=400
+        )
+    
+    # Get or create stock level
+    stock_level, created = StockLevel.objects.get_or_create(
+        product=product,
+        location_id=location_id,
+        defaults={"quantity": 0}
+    )
+    
+    return JsonResponse({
+        "product": {
+            "id": product.id,
+            "name": product.name,
+            "slug": product.slug,
+            "sku": product.sku,
+            "price_cents": product.price_cents,
+            "is_active": product.is_active,
+        },
+        "stock_level": {
+            "quantity": stock_level.quantity,
+            "available_quantity": stock_level.available_quantity,
+            "reserved_quantity": stock_level.reserved_quantity,
+            "reorder_point": stock_level.reorder_point,
+            "reorder_quantity": stock_level.reorder_quantity,
+            "last_movement_at": stock_level.last_movement_at.isoformat() if stock_level.last_movement_at else None,
+            "location_id": stock_level.location_id,
+        },
+        "location_id": location_id,
+    })
+
+
+@require_http_methods(["GET", "POST"])
+@require_staff_api
+def inventory_movements(request):
+    """
+    GET: List stock movements (ledger) with filtering and pagination.
+    POST: Create a stock movement.
+    """
+    if request.method == "GET":
+        return inventory_movements_list(request)
+    else:
+        return inventory_movements_create(request)
+
+
+@transaction.atomic
+def inventory_movements_create(request):
+    """
+    Create a stock movement.
+    
+    Body: {
+        "sku": "PROD-123",  // or "product_id": 123
+        "movement_type": "cycle_count",  // or "adjustment", "sale", etc.
+        "counted_quantity": 50,  // for cycle_count
+        "quantity_delta": -5,  // for other types
+        "location_id": "main",
+        "reference_type": "order",
+        "reference_id": "12345",
+        "notes": "...",
+        "movement_id": "uuid-optional"
+    }
+    
+    Returns: movement + updated stock_level snapshot
+    Status: 201 Created or 200 OK (idempotent replay)
+    """
+    from store.inventory import create_stock_movement, resolve_product
+    from store.models import Product, StockMovement
+    
+    try:
+        data = json.loads(request.body)
+    except (json.JSONDecodeError, ValueError):
+        return JsonResponse(
+            {"detail": "invalid JSON", "code": "invalid_json"},
+            status=400
+        )
+    
+    # Extract fields
+    sku = data.get("sku", "").strip() if data.get("sku") else None
+    product_id = data.get("product_id")
+    movement_type = data.get("movement_type", "").strip()
+    quantity_delta = data.get("quantity_delta")
+    counted_quantity = data.get("counted_quantity")
+    location_id = data.get("location_id", "main").strip()
+    reference_type = data.get("reference_type", "").strip() or None
+    reference_id = data.get("reference_id", "").strip() or None
+    notes = data.get("notes", "").strip()
+    movement_id_str = data.get("movement_id", "").strip() or None
+    
+    # Validate: at least one of sku or product_id
+    if not sku and not product_id:
+        return JsonResponse(
+            {"detail": "Either sku or product_id must be provided", "code": "invalid_payload"},
+            status=400
+        )
+    
+    # Resolve product
+    try:
+        product_id_int = int(product_id) if product_id else None
+        product = resolve_product(sku=sku, product_id=product_id_int)
+    except Product.DoesNotExist:
+        return JsonResponse(
+            {"detail": "Product not found", "code": "product_not_found"},
+            status=404
+        )
+    except ValueError as e:
+        return JsonResponse(
+            {"detail": str(e), "code": "invalid_payload"},
+            status=400
+        )
+    
+    # Parse movement_id if provided
+    movement_id = None
+    if movement_id_str:
+        try:
+            movement_id = uuid.UUID(movement_id_str)
+        except (ValueError, TypeError):
+            return JsonResponse(
+                {"detail": "Invalid movement_id format", "code": "invalid_movement_id"},
+                status=400
+            )
+    
+    # Check if this is an idempotent replay
+    is_idempotent = False
+    if movement_id:
+        existing = StockMovement.objects.filter(movement_id=movement_id).first()
+        if existing:
+            is_idempotent = True
+    
+    # Create movement
+    try:
+        result = create_stock_movement(
+            product=product,
+            movement_type=movement_type,
+            quantity_delta=quantity_delta,
+            counted_quantity=counted_quantity,
+            location_id=location_id,
+            reference_type=reference_type,
+            reference_id=reference_id,
+            user=request.user if request.user.is_authenticated else None,
+            notes=notes,
+            movement_id=movement_id,
+        )
+    except ValueError as e:
+        return JsonResponse(
+            {"detail": str(e), "code": "invalid_payload"},
+            status=400
+        )
+    except IntegrityError as e:
+        return JsonResponse(
+            {"detail": "Database constraint violation", "code": "integrity_error"},
+            status=400
+        )
+    
+    # Serialize response
+    movement = result.movement
+    level = result.stock_level
+    
+    response_data = {
+        "movement": {
+            "movement_id": str(movement.movement_id),
+            "product_id": movement.product_id,
+            "movement_type": movement.movement_type,
+            "quantity_delta": movement.quantity_delta,
+            "quantity_before": movement.quantity_before,
+            "quantity_after": movement.quantity_after,
+            "reference_type": movement.reference_type,
+            "reference_id": movement.reference_id,
+            "user_id": movement.user_id,
+            "notes": movement.notes,
+            "created_at": movement.created_at.isoformat(),
+            "location_id": movement.location_id,
+        },
+        "stock_level": {
+            "quantity": level.quantity,
+            "available_quantity": level.available_quantity,
+            "reserved_quantity": level.reserved_quantity,
+            "last_movement_at": level.last_movement_at.isoformat() if level.last_movement_at else None,
+            "location_id": level.location_id,
+        },
+    }
+    
+    if is_idempotent:
+        response_data["code"] = "idempotent_replay"
+        return JsonResponse(response_data, status=200)
+    else:
+        return JsonResponse(response_data, status=201)
+
+
+@require_GET
+@require_staff_api
+def inventory_movement_detail(request, movement_id: str):
+    """Get single movement detail by movement_id UUID."""
+    from store.models import StockMovement
+    
+    try:
+        movement_uuid = uuid.UUID(movement_id)
+    except (ValueError, TypeError):
+        return JsonResponse(
+            {"detail": "Invalid movement_id format", "code": "invalid_movement_id"},
+            status=400
+        )
+    
+    try:
+        movement = StockMovement.objects.select_related("product", "user", "stock_level").get(movement_id=movement_uuid)
+    except StockMovement.DoesNotExist:
+        return JsonResponse(
+            {"detail": "Movement not found", "code": "not_found"},
+            status=404
+        )
+    
+    return JsonResponse({
+        "movement_id": str(movement.movement_id),
+        "product": {
+            "id": movement.product.id,
+            "name": movement.product.name,
+            "sku": movement.product.sku,
+        },
+        "movement_type": movement.movement_type,
+        "quantity_delta": movement.quantity_delta,
+        "quantity_before": movement.quantity_before,
+        "quantity_after": movement.quantity_after,
+        "location_id": movement.location_id,
+        "reference_type": movement.reference_type,
+        "reference_id": movement.reference_id,
+        "user": {
+            "id": movement.user.id,
+            "email": movement.user.email,
+        } if movement.user else None,
+        "notes": movement.notes,
+        "created_at": movement.created_at.isoformat(),
+        "stock_level": {
+            "id": movement.stock_level.id,
+            "quantity": movement.stock_level.quantity,
+            "location_id": movement.stock_level.location_id,
+        } if movement.stock_level else None,
+    })
+
+
+@require_GET
+@require_staff_api
+def inventory_levels_list(request):
+    """List stock levels with filtering and pagination."""
+    from store.models import StockLevel, Product
+    
+    qs = StockLevel.objects.select_related("product").all()
+    
+    # Search (product name, slug, SKU)
+    q = request.GET.get("q", "").strip()
+    if q:
+        qs = qs.filter(
+            Q(product__name__icontains=q)
+            | Q(product__slug__icontains=q)
+            | Q(product__sku__icontains=q)
+        )
+    
+    # Location filter
+    location_id = request.GET.get("location_id", "").strip()
+    if location_id:
+        qs = qs.filter(location_id=location_id)
+    
+    # Product active filter
+    is_active = request.GET.get("is_active", "").strip()
+    if is_active == "true":
+        qs = qs.filter(product__is_active=True)
+    elif is_active == "false":
+        qs = qs.filter(product__is_active=False)
+    
+    # Low stock filter
+    low_stock = request.GET.get("low_stock", "").strip()
+    if low_stock == "1":
+        qs = qs.filter(reorder_point__isnull=False).filter(quantity__lte=F("reorder_point"))
+    
+    # Negative stock filter
+    negative = request.GET.get("negative", "").strip()
+    if negative == "1":
+        qs = qs.filter(quantity__lt=0)
+    
+    # Sorting
+    ordering = request.GET.get("ordering", "-last_movement_at")
+    allowed_orders = [
+        "quantity", "-quantity",
+        "last_movement_at", "-last_movement_at",
+        "product__name", "-product__name",
+    ]
+    if ordering in allowed_orders:
+        qs = qs.order_by(ordering)
+    else:
+        qs = qs.order_by("-last_movement_at")
+    
+    # Paginate
+    page_data = _paginate_queryset(qs, request, page_size=50)
+    
+    # Serialize results
+    results = []
+    for level in page_data["results"]:
+        results.append({
+            "id": level.id,
+            "product": {
+                "id": level.product.id,
+                "name": level.product.name,
+                "slug": level.product.slug,
+                "sku": level.product.sku,
+                "is_active": level.product.is_active,
+            },
+            "location_id": level.location_id,
+            "quantity": level.quantity,
+            "available_quantity": level.available_quantity,
+            "reserved_quantity": level.reserved_quantity,
+            "reorder_point": level.reorder_point,
+            "reorder_quantity": level.reorder_quantity,
+            "last_movement_at": level.last_movement_at.isoformat() if level.last_movement_at else None,
+            "is_low_stock": level.is_low_stock,
+        })
+    
+    return JsonResponse({
+        **page_data,
+        "results": results,
+    })
+
+
+@require_GET
+@require_staff_api
+def inventory_movements_list(request):
+    """List stock movements (ledger) with filtering and pagination."""
+    from store.models import StockMovement, Product
+    
+    qs = StockMovement.objects.select_related("product", "user", "stock_level").all()
+    
+    # Product filter (by ID or SKU)
+    product_id_str = request.GET.get("product_id", "").strip()
+    sku = request.GET.get("sku", "").strip()
+    if product_id_str:
+        try:
+            product_id = int(product_id_str)
+            qs = qs.filter(product_id=product_id)
+        except ValueError:
+            pass
+    elif sku:
+        qs = qs.filter(product__sku=sku)
+    
+    # Movement type filter
+    movement_type = request.GET.get("movement_type", "").strip()
+    if movement_type:
+        qs = qs.filter(movement_type=movement_type)
+    
+    # Location filter
+    location_id = request.GET.get("location_id", "").strip()
+    if location_id:
+        qs = qs.filter(location_id=location_id)
+    
+    # Reference filter
+    reference_type = request.GET.get("reference_type", "").strip()
+    reference_id = request.GET.get("reference_id", "").strip()
+    if reference_type:
+        qs = qs.filter(reference_type=reference_type)
+    if reference_id:
+        qs = qs.filter(reference_id=reference_id)
+    
+    # Date range filter
+    start_dt, end_dt = _parse_date_range(request, default_days=30)
+    qs = qs.filter(created_at__gte=start_dt, created_at__lte=end_dt)
+    
+    # User filter
+    user_id_str = request.GET.get("user_id", "").strip()
+    if user_id_str:
+        try:
+            user_id = int(user_id_str)
+            qs = qs.filter(user_id=user_id)
+        except ValueError:
+            pass
+    
+    # Sorting (already ordered by -created_at in model Meta, but allow override)
+    ordering = request.GET.get("ordering", "-created_at")
+    allowed_orders = ["created_at", "-created_at", "quantity_delta", "-quantity_delta"]
+    if ordering in allowed_orders:
+        qs = qs.order_by(ordering)
+    else:
+        qs = qs.order_by("-created_at")
+    
+    # Paginate
+    page_data = _paginate_queryset(qs, request, page_size=50)
+    
+    # Serialize results
+    results = []
+    for movement in page_data["results"]:
+        results.append({
+            "movement_id": str(movement.movement_id),
+            "product": {
+                "id": movement.product.id,
+                "name": movement.product.name,
+                "sku": movement.product.sku,
+            },
+            "movement_type": movement.movement_type,
+            "quantity_delta": movement.quantity_delta,
+            "quantity_before": movement.quantity_before,
+            "quantity_after": movement.quantity_after,
+            "location_id": movement.location_id,
+            "reference_type": movement.reference_type,
+            "reference_id": movement.reference_id,
+            "user": {
+                "id": movement.user.id,
+                "email": movement.user.email,
+            } if movement.user else None,
+            "notes": movement.notes,
+            "created_at": movement.created_at.isoformat(),
+        })
+    
+    return JsonResponse({
+        **page_data,
+        "results": results,
+    })
+
+
+@require_GET
+@require_staff_api
+def inventory_summary(request):
+    """Inventory dashboard summary: KPIs and metrics."""
+    from store.models import StockLevel, StockMovement
+    
+    location_id = request.GET.get("location_id", "main").strip()
+    
+    # Base queryset for location
+    levels_qs = StockLevel.objects.filter(location_id=location_id)
+    movements_qs = StockMovement.objects.filter(location_id=location_id)
+    
+    # Low stock count (quantity <= reorder_point where reorder_point is set)
+    low_stock_count = levels_qs.filter(
+        reorder_point__isnull=False
+    ).filter(quantity__lte=F("reorder_point")).count()
+    
+    # Negative stock count
+    negative_stock_count = levels_qs.filter(quantity__lt=0).count()
+    
+    # Movements in last 24 hours
+    last_24h = timezone.now() - timedelta(hours=24)
+    movements_last_24h = movements_qs.filter(created_at__gte=last_24h).count()
+    
+    # Top moved products (by movement count in last 7 days)
+    last_7d = timezone.now() - timedelta(days=7)
+    top_moved = (
+        movements_qs.filter(created_at__gte=last_7d)
+        .values("product_id", "product__name", "product__sku")
+        .annotate(movement_count=Count("id"))
+        .order_by("-movement_count")[:10]
+    )
+    
+    top_moved_products = [
+        {
+            "product_id": r["product_id"],
+            "product_name": r["product__name"],
+            "product_sku": r["product__sku"],
+            "movement_count": r["movement_count"],
+        }
+        for r in top_moved
+    ]
+    
+    return JsonResponse({
+        "location_id": location_id,
+        "low_stock_count": low_stock_count,
+        "negative_stock_count": negative_stock_count,
+        "movements_last_24h": movements_last_24h,
+        "top_moved_products": top_moved_products,
+    })
+
+
+@require_GET
+@require_staff_api
+def inventory_labels_pdf(request):
+    """
+    Generate a PDF of product labels (name, SKU, QR code).
+    QR payload: MB|<SKU> so scanner parser recognizes it.
+
+    Query params:
+        product_ids: comma-separated product IDs (optional)
+        low_stock: 1 to include only products at or below reorder_point (optional)
+        location_id: for low_stock filter (default main)
+    At least one of product_ids or low_stock must be provided.
+    Products without SKU are skipped.
+    """
+    import io
+
+    import qrcode
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.units import mm
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+
+    from store.models import Product, StockLevel
+
+    product_ids_str = request.GET.get("product_ids", "").strip()
+    low_stock = request.GET.get("low_stock", "").strip() == "1"
+    location_id = request.GET.get("location_id", "main").strip()
+
+    if not product_ids_str and not low_stock:
+        return JsonResponse(
+            {"detail": "Provide product_ids and/or low_stock=1", "code": "invalid_params"},
+            status=400,
+        )
+
+    product_ids = []
+    if product_ids_str:
+        for s in product_ids_str.split(","):
+            s = s.strip()
+            if s.isdigit():
+                product_ids.append(int(s))
+
+    qs = Product.objects.filter(is_active=True).exclude(sku__isnull=True).exclude(sku="")
+    if product_ids:
+        qs = qs.filter(id__in=product_ids)
+    if low_stock:
+        low_ids = (
+            StockLevel.objects.filter(location_id=location_id, reorder_point__isnull=False)
+            .filter(quantity__lte=F("reorder_point"))
+            .values_list("product_id", flat=True)
+        )
+        if product_ids:
+            qs = qs.filter(id__in=low_ids)
+        else:
+            qs = qs.filter(id__in=low_ids)
+    products = list(qs.order_by("name").distinct())
+
+    if not products:
+        return JsonResponse(
+            {"detail": "No products found for the given filters", "code": "no_products"},
+            status=404,
+        )
+
+    # Build PDF
+    buffer = io.BytesIO()
+    page_w, page_h = A4
+    margin = 15 * mm
+    label_w = 70 * mm
+    label_h = 45 * mm
+    gap = 4 * mm
+    cols = 2
+    qr_size = 25 * mm
+
+    c = canvas.Canvas(buffer, pagesize=A4)
+    y = page_h - margin
+    col = 0
+
+    for product in products:
+        sku = (product.sku or "").strip()
+        if not sku:
+            continue
+
+        if col == 0:
+            x = margin
+        else:
+            x = margin + label_w + gap
+
+        # QR code: payload MB|SKU
+        qr_payload = f"MB|{sku}"
+        qr = qrcode.QRCode(box_size=4, border=1)
+        qr.add_data(qr_payload)
+        qr.make(fit=True)
+        qr_img = qr.make_image(fill_color="black", back_color="white")
+        qr_io = io.BytesIO()
+        qr_img.save(qr_io, format="PNG")
+        qr_io.seek(0)
+        c.drawImage(ImageReader(qr_io), x, y - qr_size, width=qr_size, height=qr_size)
+
+        # Product name (below QR, truncated)
+        name_text = (product.name[:24] + "…") if len(product.name) > 24 else product.name
+        c.setFont("Helvetica", 8)
+        c.drawString(x, y - qr_size - 4 * mm, name_text)
+        c.setFont("Helvetica", 10)
+        c.drawString(x, y - qr_size - 8 * mm, sku)
+
+        col += 1
+        if col >= cols:
+            col = 0
+            y -= label_h + gap
+            if y < margin + label_h:
+                c.showPage()
+                y = page_h - margin
+
+    c.save()
+    buffer.seek(0)
+    response = HttpResponse(buffer.getvalue(), content_type="application/pdf")
+    response["Content-Disposition"] = 'attachment; filename="inventory-labels.pdf"'
+    return response
+
+
+@require_GET
+@require_staff_api
+def dashboard_recent_orders(request):
+    """
+    Last N orders for dashboard Recent Orders card.
+    Returns id, created_at, status, shipping_name, total_cents, items_count, first_item_product_name.
+    """
+    Order = _order_model()
+    limit = min(int(request.GET.get("limit", "10") or "10"), 50)
+    qs = (
+        Order.objects.prefetch_related("items")
+        .order_by("-created_at")[:limit]
+    )
+    results = []
+    for order in qs:
+        first_item = order.items.first()
+        first_product_name = first_item.product_name if first_item else None
+        items_count = sum(item.quantity for item in order.items.all())
+        results.append({
+            "id": order.id,
+            "created_at": order.created_at.isoformat(),
+            "status": order.status,
+            "shipping_name": order.shipping_name,
+            "email": order.email,
+            "total_cents": order.total_cents,
+            "items_count": items_count,
+            "first_item_product_name": first_product_name,
+        })
+    return JsonResponse({"results": results})
+
+
+@require_GET
+@require_staff_api
+def dashboard_recent_activity(request):
+    """
+    Recent activity feed for dashboard: paid orders and low-stock alerts.
+    Each item: { "type": "order_paid"|"low_stock", "at": "ISO8601", "description": "...", "order_id"?: int, "product_id"?: int }.
+    """
+    Order = _order_model()
+    from store.models import StockLevel
+
+    limit = min(int(request.GET.get("limit", "15") or "15"), 30)
+    activities = []
+
+    # Recent paid orders: "X purchased N items totaling €Y"
+    for order in Order.objects.filter(status=Order.Status.PAID).order_by("-created_at")[:10]:
+        items_count = sum(item.quantity for item in order.items.all())
+        total_fmt = f"€{order.total_cents / 100:.2f}"
+        activities.append({
+            "type": "order_paid",
+            "at": order.created_at.isoformat(),
+            "description": f"{order.shipping_name} purchased {items_count} item{'s' if items_count != 1 else ''} totaling {total_fmt}.",
+            "order_id": order.id,
+        })
+
+    # Low stock: "Product name stock is below X units"
+    low_stock = (
+        StockLevel.objects.filter(reorder_point__isnull=False)
+        .filter(quantity__lte=F("reorder_point"))
+        .select_related("product")
+        .order_by("quantity")[:10]
+    )
+    for level in low_stock:
+        at = level.last_movement_at or getattr(level, "updated_at", None) or timezone.now()
+        at_iso = at.isoformat() if hasattr(at, "isoformat") else str(at)
+        activities.append({
+            "type": "low_stock",
+            "at": at_iso,
+            "description": f"\"{level.product.name}\" stock is below {level.reorder_point} units.",
+            "product_id": level.product_id,
+        })
+
+    # Sort by at descending and take top limit
+    activities.sort(key=lambda a: a["at"], reverse=True)
+    activities = activities[:limit]
+    return JsonResponse({"results": activities})

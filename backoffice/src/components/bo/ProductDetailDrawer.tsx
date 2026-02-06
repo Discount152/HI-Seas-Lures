@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import StatusPill from "@/components/ui/StatusPill";
 import { getProductDetail, updateProduct, type ProductDetailResponse } from "@/lib/metrics";
+import { djangoMediaUrl } from "@/lib/django";
 import { cn } from "@/lib/cn";
 
 export function ProductDetailDrawer({
@@ -231,7 +232,7 @@ export function ProductDetailDrawer({
                       {product.gallery_images.map((img) => (
                         <div key={img.id} className="relative aspect-square rounded-lg overflow-hidden border border-gray-200">
                           <img
-                            src={img.image_url}
+                            src={djangoMediaUrl(img.image_url)}
                             alt={img.alt_text || product.name}
                             className="w-full h-full object-cover"
                           />

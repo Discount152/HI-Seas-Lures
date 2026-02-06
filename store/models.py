@@ -1,6 +1,8 @@
 import uuid
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
 from django.db import models
 
 User = get_user_model()
@@ -30,6 +32,20 @@ class Profile(models.Model):
 class Product(models.Model):
     name = models.CharField(max_length=200)
     slug = models.SlugField(max_length=220, unique=True)
+    sku = models.CharField(
+        max_length=50,
+        unique=True,
+        null=True,
+        blank=True,
+        validators=[
+            RegexValidator(
+                r'^[A-Z0-9_-]+$',
+                message='SKU must contain only uppercase letters, numbers, dashes, and underscores.'
+            )
+        ],
+        help_text="Stock Keeping Unit (SKU) - uppercase alphanumeric, dashes, underscores only",
+        verbose_name="SKU",
+    )
     description = models.TextField(blank=True)
     price_cents = models.PositiveIntegerField()
     weight_grams = models.PositiveIntegerField(
@@ -47,6 +63,14 @@ class Product(models.Model):
     # Consider splitting into is_published + stock_quantity later.
     created_at = models.DateTimeField(auto_now_add=True)
 
+    def clean(self):
+        """Normalize SKU: strip whitespace, uppercase, convert empty string to None."""
+        if self.sku is not None:
+            self.sku = self.sku.strip().upper()
+            if self.sku == "":
+                self.sku = None
+        super().clean()
+
     def __str__(self) -> str:
         return self.name
     
@@ -61,6 +85,155 @@ class Product(models.Model):
     def price_formatted(self) -> str:
         """Return price formatted as Euro currency."""
         return f"€{self.price_cents / 100:.2f}"
+
+
+class ProductSkuAlias(models.Model):
+    """
+    Legacy SKU strings that still resolve to a product (e.g. after SKU edit).
+    Keeps printed QR labels working when SKU is changed.
+    """
+    sku = models.CharField(max_length=50, unique=True, db_index=True)
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.CASCADE,
+        related_name="sku_aliases"
+    )
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Product SKU Alias"
+        verbose_name_plural = "Product SKU Aliases"
+
+    def __str__(self) -> str:
+        return f"{self.sku} → {self.product.name}"
+
+
+class StockLevel(models.Model):
+    """
+    Cached stock quantity per product and location.
+    This is the "source of truth" for current inventory levels.
+    """
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.PROTECT,
+        related_name="stock_levels"
+    )
+    location_id = models.CharField(max_length=50, default="main")
+    quantity = models.IntegerField(default=0)
+    reserved_quantity = models.PositiveIntegerField(default=0)
+    reorder_point = models.PositiveIntegerField(null=True, blank=True)
+    reorder_quantity = models.PositiveIntegerField(null=True, blank=True)
+    last_movement_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["product", "location_id"],
+                name="uniq_stocklevel_product_location"
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["quantity"], name="stocklevel_quantity_idx"),
+            models.Index(fields=["last_movement_at"], name="stocklevel_last_mov_idx"),
+        ]
+        verbose_name = "Stock Level"
+        verbose_name_plural = "Stock Levels"
+
+    @property
+    def available_quantity(self) -> int:
+        """Return available quantity (on-hand minus reserved)."""
+        return self.quantity - self.reserved_quantity
+
+    @property
+    def is_low_stock(self) -> bool:
+        """Return True if quantity is at or below reorder point."""
+        if self.reorder_point is None:
+            return False
+        return self.quantity <= self.reorder_point
+
+    def __str__(self) -> str:
+        return f"{self.product.name} @ {self.location_id}: {self.quantity}"
+
+
+class StockMovement(models.Model):
+    """
+    Audit trail of all stock changes.
+    Every inventory movement creates a record here.
+    """
+    class MovementType(models.TextChoices):
+        ADJUSTMENT = "adjustment", "Manual Adjustment"
+        SALE = "sale", "Sale"
+        CYCLE_COUNT = "cycle_count", "Cycle Count"
+        RECEIPT = "receipt", "Stock Received"
+        RETURN = "return", "Return/Refund"
+        TRANSFER = "transfer", "Transfer"
+        DAMAGE = "damage", "Damaged/Lost"
+
+    movement_id = models.UUIDField(unique=True, editable=False, default=uuid.uuid4)
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.PROTECT,
+        related_name="stock_movements"
+    )
+    stock_level = models.ForeignKey(
+        StockLevel,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="movements"
+    )
+    location_id = models.CharField(max_length=50, default="main")
+    movement_type = models.CharField(max_length=20, choices=MovementType.choices)
+    quantity_delta = models.IntegerField()
+    quantity_before = models.IntegerField()
+    quantity_after = models.IntegerField()
+    reference_type = models.CharField(max_length=50, null=True, blank=True)
+    reference_id = models.CharField(max_length=255, null=True, blank=True)
+    user = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="stock_movements"
+    )
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        # Note: CheckConstraint is defined in migration 0009_add_inventory_models.py
+        # to avoid issues with F() expressions in model Meta
+        indexes = [
+            models.Index(fields=["product", "created_at"], name="stockmovement_prod_created_idx"),
+            models.Index(fields=["movement_type", "created_at"], name="stockmovement_type_created_idx"),
+            models.Index(fields=["reference_type", "reference_id"], name="stockmovement_reference_idx"),
+        ]
+        ordering = ["-created_at"]
+        verbose_name = "Stock Movement"
+        verbose_name_plural = "Stock Movements"
+
+    def clean(self):
+        """Validate location consistency and quantity math."""
+        # Validate location consistency if stock_level is provided
+        if self.stock_level and self.location_id != self.stock_level.location_id:
+            raise ValidationError(
+                {"location_id": "location_id must match stock_level.location_id"}
+            )
+        
+        # Validate quantity math
+        if self.quantity_after != self.quantity_before + self.quantity_delta:
+            raise ValidationError(
+                {"quantity_after": "quantity_after must equal quantity_before + quantity_delta"}
+            )
+        
+        super().clean()
+
+    def __str__(self) -> str:
+        sku = self.product.sku or f"PROD-{self.product.id}"
+        delta_sign = "+" if self.quantity_delta >= 0 else ""
+        return f"{self.get_movement_type_display()}: {delta_sign}{self.quantity_delta} units ({sku})"
 
 
 class Order(models.Model):

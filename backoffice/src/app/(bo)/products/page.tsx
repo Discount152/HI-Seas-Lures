@@ -9,6 +9,7 @@ import StatusPill from "@/components/ui/StatusPill";
 import { DataTable, TBody, THead, TD, TH, TR } from "@/components/ui/Table";
 import { ProductDetailDrawer } from "@/components/bo/ProductDetailDrawer";
 import { getProductsList, getProductsSummary, type ProductListItem, type ProductsSummaryResponse } from "@/lib/metrics";
+import { djangoMediaUrl } from "@/lib/django";
 
 function formatCents(cents: number) {
   return `€${(cents / 100).toFixed(2)}`;
@@ -154,114 +155,113 @@ export default function ProductsPage() {
         </CardContent>
       </Card>
 
-      {/* KPIs */}
-      {summary && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">Active Products</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-gray-900">{summary.kpis.active_products}</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">Out of Stock</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-gray-900">{summary.kpis.out_of_stock}</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">Products Sold</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-gray-900">{summary.kpis.products_sold}</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">Units Sold</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-gray-900">{summary.kpis.units_sold.toLocaleString()}</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">Revenue</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-gray-900">{formatCents(summary.kpis.revenue_cents)}</div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+      {/* KPIs - always show section; use summary when available */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm">Active Products</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-gray-900">{summary?.kpis?.active_products ?? "—"}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm">Out of Stock</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-gray-900">{summary?.kpis?.out_of_stock ?? "—"}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm">Products Sold</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-gray-900">{summary?.kpis?.products_sold ?? "—"}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm">Units Sold</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-gray-900">{(summary?.kpis?.units_sold ?? 0).toLocaleString()}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm">Revenue</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-gray-900">{summary?.kpis?.revenue_cents != null ? formatCents(summary.kpis.revenue_cents) : "—"}</div>
+          </CardContent>
+        </Card>
+      </div>
 
-      {/* Charts */}
-      {summary && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle>Top Products by Revenue</CardTitle>
-                <select
-                  value={range}
-                  onChange={(e) => setRange(e.target.value)}
-                  className="text-xs border border-gray-300 rounded px-2 py-1 bg-white"
-                >
-                  <option value="7d">7 Days</option>
-                  <option value="14d">14 Days</option>
-                  <option value="30d">30 Days</option>
-                </select>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-2">
-                {summary.top_by_revenue.slice(0, 5).map((p) => (
-                  <div key={p.product_id} className="flex justify-between text-sm">
-                    <span className="text-gray-700">{p.product_name}</span>
-                    <span className="font-medium">{formatCents(p.revenue_cents)}</span>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>New Products Over Time</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="h-64 flex items-center justify-center">
-                {chartData ? (
-                  <svg viewBox={`0 0 ${chartData.width} ${chartData.height}`} className="w-full h-[200px]">
-                    <line
-                      x1={chartData.pad}
-                      y1={chartData.height - chartData.pad}
-                      x2={chartData.width - chartData.pad}
-                      y2={chartData.height - chartData.pad}
-                      stroke="rgb(229 231 235)"
-                      strokeWidth="1"
-                    />
-                    <polyline
-                      points={chartData.line}
-                      fill="none"
-                      stroke="rgb(var(--accent))"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                ) : (
-                  <span className="text-gray-400">No data</span>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+      {/* Charts - always show section */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <CardTitle>Top Products by Revenue</CardTitle>
+              <select
+                value={range}
+                onChange={(e) => setRange(e.target.value)}
+                className="text-xs border border-gray-300 rounded px-2 py-1 bg-white"
+              >
+                <option value="7d">7 Days</option>
+                <option value="14d">14 Days</option>
+                <option value="30d">30 Days</option>
+              </select>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {(summary?.top_by_revenue ?? []).slice(0, 5).map((p) => (
+                <div key={p.product_id} className="flex justify-between text-sm">
+                  <span className="text-gray-700">{p.product_name}</span>
+                  <span className="font-medium">{formatCents(p.revenue_cents)}</span>
+                </div>
+              ))}
+              {(!summary?.top_by_revenue || summary.top_by_revenue.length === 0) && (
+                <span className="text-gray-400 text-sm">No data</span>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>New Products Over Time</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="h-64 flex items-center justify-center">
+              {chartData ? (
+                <svg viewBox={`0 0 ${chartData.width} ${chartData.height}`} className="w-full h-[200px]">
+                  <line
+                    x1={chartData.pad}
+                    y1={chartData.height - chartData.pad}
+                    x2={chartData.width - chartData.pad}
+                    y2={chartData.height - chartData.pad}
+                    stroke="rgb(229 231 235)"
+                    strokeWidth="1"
+                  />
+                  <polyline
+                    points={chartData.line}
+                    fill="none"
+                    stroke="rgb(var(--accent))"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              ) : (
+                <span className="text-gray-400">No data</span>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
 
       {/* Products Table */}
       <Card>
@@ -289,10 +289,10 @@ export default function ProductsPage() {
                 </THead>
                 <TBody>
                   {products.map((product) => (
-                    <TR key={product.id}>
+                    <TR key={product.id} onClick={() => setSelectedProductId(product.id)}>
                       <TD>
                         {product.image_url ? (
-                          <img src={product.image_url} alt={product.name} className="w-10 h-10 object-cover rounded" />
+                          <img src={djangoMediaUrl(product.image_url)} alt={product.name} className="w-10 h-10 object-cover rounded" />
                         ) : (
                           <div className="w-10 h-10 bg-gray-200 rounded" />
                         )}

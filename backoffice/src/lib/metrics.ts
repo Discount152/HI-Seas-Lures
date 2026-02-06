@@ -754,3 +754,72 @@ export async function getDiscountsSummary(params: { range?: string }): Promise<{
 
   return { status: res.status, data };
 }
+
+// =====================================================
+// DASHBOARD (recent orders, recent activity)
+// =====================================================
+
+export type DashboardRecentOrderItem = {
+  id: number;
+  created_at: string;
+  status: string;
+  shipping_name: string;
+  email: string;
+  total_cents: number;
+  items_count: number;
+  first_item_product_name: string | null;
+};
+
+export type DashboardRecentOrdersResponse = {
+  results: DashboardRecentOrderItem[];
+};
+
+export type DashboardActivityItem = {
+  type: "order_paid" | "low_stock";
+  at: string;
+  description: string;
+  order_id?: number;
+  product_id?: number;
+};
+
+export type DashboardRecentActivityResponse = {
+  results: DashboardActivityItem[];
+};
+
+export async function getDashboardRecentOrders(params?: { limit?: number }): Promise<{
+  status: number;
+  data: DashboardRecentOrdersResponse | null;
+}> {
+  const searchParams = new URLSearchParams();
+  if (params?.limit) searchParams.set("limit", String(params.limit));
+  const res = await fetch(
+    `${djangoBaseUrl()}/bo/api/pages/dashboard/recent-orders/?${searchParams.toString()}`,
+    { method: "GET", credentials: "include", headers: { Accept: "application/json" } }
+  );
+  let data: DashboardRecentOrdersResponse | null = null;
+  try {
+    data = (await res.json()) as DashboardRecentOrdersResponse;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export async function getDashboardRecentActivity(params?: { limit?: number }): Promise<{
+  status: number;
+  data: DashboardRecentActivityResponse | null;
+}> {
+  const searchParams = new URLSearchParams();
+  if (params?.limit) searchParams.set("limit", String(params.limit));
+  const res = await fetch(
+    `${djangoBaseUrl()}/bo/api/pages/dashboard/recent-activity/?${searchParams.toString()}`,
+    { method: "GET", credentials: "include", headers: { Accept: "application/json" } }
+  );
+  let data: DashboardRecentActivityResponse | null = null;
+  try {
+    data = (await res.json()) as DashboardRecentActivityResponse;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}

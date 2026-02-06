@@ -3,6 +3,7 @@ import KpiNetSales from "@/components/bo/KpiNetSales";
 import KpiFulfilledOrdersThisWeek from "@/components/bo/KpiFulfilledOrdersThisWeek";
 import KpiVisitorsThisWeek from "@/components/bo/KpiVisitorsThisWeek";
 import KpiRevenueAnalytics from "@/components/bo/KpiRevenueAnalytics";
+import DashboardRecentSection from "@/components/bo/DashboardRecentSection";
 
 export default function DashboardPage() {
   return (
@@ -170,6 +171,9 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Row 4: Recent Orders + Recent Activity */}
+      <DashboardRecentSection />
     </div>
   );
 }
