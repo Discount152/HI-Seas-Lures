@@ -1,4 +1,4 @@
-import { djangoBaseUrl } from "@/lib/django";
+import { djangoBaseUrl, getCsrfToken } from "@/lib/django";
 
 export type NetSalesResponse = {
   net_sales_cents: number;
@@ -272,7 +272,7 @@ export type OrdersSummaryResponse = {
     orders_paid: number;
     aov_cents: number;
     discount_cents: number;
-    discount_rate: number;
+    discount_rate_bps: number; // basis points (825 = 8.25%)
     shipping_cents: number;
     pending: number;
     failed: number;
@@ -416,6 +416,37 @@ export async function getProductDetail(productId: number): Promise<{ status: num
   return { status: res.status, data };
 }
 
+export async function updateProduct(
+  productId: number,
+  updates: {
+    price_cents?: number;
+    weight_grams?: number;
+    description?: string;
+    is_active?: boolean;
+  }
+): Promise<{ status: number; data: ProductDetailResponse | null }> {
+  const csrfToken = getCsrfToken();
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/products/${productId}/update/`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      ...(csrfToken && { "X-CSRFToken": csrfToken }),
+    },
+    body: JSON.stringify(updates),
+  });
+
+  let data: ProductDetailResponse | null = null;
+  try {
+    data = (await res.json()) as ProductDetailResponse;
+  } catch {
+    data = null;
+  }
+
+  return { status: res.status, data };
+}
+
 export type ProductsSummaryResponse = {
   kpis: {
     active_products: number;
@@ -469,8 +500,8 @@ export async function getProductsSummary(params: { range?: string }): Promise<{ 
 export type CustomerListItem = {
   email: string;
   email_key: string;
-  orders_count: number;
-  lifetime_spend_cents: number;
+  lifetime_orders_count: number; // Lifetime total (date range filters who appears, but totals are lifetime)
+  lifetime_spend_cents: number; // Lifetime total
   last_order_date: string | null;
   user_id: number | null;
   is_member: boolean;
@@ -526,7 +557,7 @@ export type CustomerDetailResponse = {
   phone: string;
   user_id: number | null;
   is_member: boolean;
-  orders_count: number;
+  lifetime_orders_count: number;
   lifetime_spend_cents: number;
   aov_cents: number;
   first_order_date: string | null;
@@ -598,6 +629,88 @@ export async function getCustomersSummary(params: {
   }
 
   return { status: res.status, data };
+}
+
+export type BulkStatusUpdateResponse = {
+  updated: number;
+  failed: number;
+  errors: Array<{
+    order_id: number;
+    reason: string;
+  }>;
+};
+
+export async function bulkUpdateOrderStatus(
+  orderIds: number[],
+  status: "paid" | "pending" | "failed"
+): Promise<{ status: number; data: BulkStatusUpdateResponse | null }> {
+  const csrfToken = getCsrfToken();
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/orders/bulk-status/`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      ...(csrfToken && { "X-CSRFToken": csrfToken }),
+    },
+    body: JSON.stringify({
+      order_ids: orderIds,
+      status: status,
+    }),
+  });
+
+  let data: BulkStatusUpdateResponse | null = null;
+  try {
+    data = (await res.json()) as BulkStatusUpdateResponse;
+  } catch {
+    data = null;
+  }
+
+  return { status: res.status, data };
+}
+
+export async function exportOrdersCSV(params: {
+  date_from?: string;
+  date_to?: string;
+  status?: string;
+  q?: string;
+  min_total?: string;
+  max_total?: string;
+  country?: string;
+  user_type?: string;
+  ordering?: string;
+}): Promise<void> {
+  const searchParams = new URLSearchParams();
+  if (params.date_from) searchParams.set("date_from", params.date_from);
+  if (params.date_to) searchParams.set("date_to", params.date_to);
+  if (params.status) searchParams.set("status", params.status);
+  if (params.q) searchParams.set("q", params.q);
+  if (params.min_total) searchParams.set("min_total", params.min_total);
+  if (params.max_total) searchParams.set("max_total", params.max_total);
+  if (params.country) searchParams.set("country", params.country);
+  if (params.user_type) searchParams.set("user_type", params.user_type);
+  if (params.ordering) searchParams.set("ordering", params.ordering);
+
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/orders/export.csv?${searchParams.toString()}`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "text/csv" },
+  });
+
+  if (!res.ok) {
+    throw new Error(`Export failed: ${res.status} ${res.statusText}`);
+  }
+
+  // Download the CSV file
+  const blob = await res.blob();
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `orders-export-${new Date().toISOString().split("T")[0]}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.URL.revokeObjectURL(url);
 }
 
 // =====================================================

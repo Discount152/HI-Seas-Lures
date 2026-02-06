@@ -180,4 +180,15 @@ CSRF_TRUSTED_ORIGINS = [
     "http://localhost:3001",
     "http://127.0.0.1:3001",
 ]
+
+# Session cookie settings for cross-origin backoffice access
+SESSION_COOKIE_SAMESITE = "Lax"  # Allows cookies to be sent with cross-site requests
+SESSION_COOKIE_SECURE = False  # Set to True in production with HTTPS
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_AGE = 86400  # 24 hours
+
+# CSRF cookie settings
+CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SECURE = False  # Set to True in production with HTTPS
+CSRF_COOKIE_HTTPONLY = False  # Must be False for JavaScript to read CSRF token
 # --- End Backoffice allowlist ---

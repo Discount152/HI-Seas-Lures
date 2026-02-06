@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import StatusPill from "@/components/ui/StatusPill";
 import { DataTable, TBody, THead, TD, TH, TR } from "@/components/ui/Table";
+import { ProductDetailDrawer } from "@/components/bo/ProductDetailDrawer";
 import { getProductsList, getProductsSummary, type ProductListItem, type ProductsSummaryResponse } from "@/lib/metrics";
 
 function formatCents(cents: number) {
@@ -38,6 +39,7 @@ export default function ProductsPage() {
   const [isLoadingSummary, setIsLoadingSummary] = useState(true);
   const [error, setError] = useState(false);
   const [range, setRange] = useState("30d");
+  const [selectedProductId, setSelectedProductId] = useState<number | null>(null);
 
   const fetchProducts = async () => {
     setIsLoading(true);
@@ -342,6 +344,17 @@ export default function ProductsPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* Product Detail Drawer */}
+      <ProductDetailDrawer
+        productId={selectedProductId}
+        isOpen={selectedProductId !== null}
+        onClose={() => setSelectedProductId(null)}
+        onUpdate={() => {
+          fetchProducts();
+          fetchSummary();
+        }}
+      />
     </div>
   );
 }

@@ -1,13 +1,33 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
+from functools import wraps
+
+import csv
+import json
 
 from django.core.paginator import Paginator
-from django.db.models import Count, F, Q, Sum
-from django.db.models.functions import TruncDate
-from django.http import JsonResponse
+from django.db import models, transaction
+from django.db.models import Count, F, Q, Sum, Value
+from django.db.models.functions import Coalesce, TruncDate
+from django.http import JsonResponse, StreamingHttpResponse
 from django.utils import timezone
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
+
+
+def require_staff_api(view_func):
+    """
+    Decorator for API endpoints that require staff authentication.
+    Returns 401 if unauthenticated, 403 if authenticated but not staff.
+    """
+    @wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return JsonResponse({"detail": "unauthenticated", "code": "unauthenticated"}, status=401)
+        if not getattr(request.user, "is_staff", False):
+            return JsonResponse({"detail": "forbidden", "code": "forbidden"}, status=403)
+        return view_func(request, *args, **kwargs)
+    return wrapper
 
 
 def _order_model():
@@ -158,6 +178,50 @@ def _display_name(user) -> str:
 
 
 @require_GET
+@require_staff_api
+def api_root(request):
+    """
+    API root endpoint - returns available API endpoints.
+    """
+    return JsonResponse({
+        "name": "MyShop Backoffice API",
+        "version": "0.3.1",
+        "endpoints": {
+            "me": "/bo/api/me/",
+            "metrics": {
+                "net_sales": "/bo/api/metrics/net-sales/",
+                "net_sales_week_compare": "/bo/api/metrics/net-sales-week-compare/",
+                "orders_fulfilled_week_compare": "/bo/api/metrics/orders-fulfilled-week-compare/",
+                "visitors_week_compare": "/bo/api/metrics/visitors-week-compare/",
+                "revenue_analytics": "/bo/api/metrics/revenue-analytics/",
+            },
+            "orders": {
+                "list": "/bo/api/orders/",
+                "detail": "/bo/api/orders/<id>/",
+                "bulk_status": "/bo/api/orders/bulk-status/",
+                "export": "/bo/api/orders/export.csv",
+                "summary": "/bo/api/pages/orders/summary/",
+            },
+            "products": {
+                "list": "/bo/api/products/",
+                "detail": "/bo/api/products/<id>/",
+                "update": "/bo/api/products/<id>/update/",
+                "summary": "/bo/api/pages/products/summary/",
+            },
+            "customers": {
+                "list": "/bo/api/customers/",
+                "detail": "/bo/api/customers/<email_key>/",
+                "summary": "/bo/api/pages/customers/summary/",
+            },
+            "discounts": {
+                "summary": "/bo/api/pages/discounts/summary/",
+            },
+        },
+    })
+
+
+@require_GET
+@require_staff_api
 def me(request):
     """
     Staff-gated identity endpoint for Next.js backoffice.
@@ -206,6 +270,7 @@ def me(request):
 
 
 @require_GET
+@require_staff_api
 def net_sales(request):
     """
     Net sales = gross sales - returns - discounts - allowances - shipping costs.
@@ -215,10 +280,6 @@ def net_sales(request):
     - net = subtotal_cents - discount_cents - shipping_cents
     - returns and allowances are 0 (fields don't exist in Order model)
     """
-    if not request.user.is_authenticated:
-        return JsonResponse({"detail": "unauthenticated"}, status=401)
-    if not request.user.is_staff:
-        return JsonResponse({"detail": "forbidden"}, status=403)
 
     try:
         Order = _order_model()
@@ -270,6 +331,7 @@ def net_sales(request):
 
 
 @require_GET
+@require_staff_api
 def net_sales_week_compare(request):
     """
     Calendar week comparison (Sunday → Saturday).
@@ -279,10 +341,6 @@ def net_sales_week_compare(request):
     - current week: [start_of_current_week, now)
     - previous week: [start_of_previous_week, start_of_current_week)
     """
-    if not request.user.is_authenticated:
-        return JsonResponse({"detail": "unauthenticated"}, status=401)
-    if not request.user.is_staff:
-        return JsonResponse({"detail": "forbidden"}, status=403)
 
     try:
         Order = _order_model()
@@ -389,6 +447,7 @@ def _fulfilled_queryset(Order, qs):
 
 
 @require_GET
+@require_staff_api
 def fulfilled_orders_week_compare(request):
     """
     Calendar week comparison (Sunday → Saturday) for fulfilled orders.
@@ -398,10 +457,6 @@ def fulfilled_orders_week_compare(request):
     - current week: [start_of_current_week, now)
     - previous week: [start_of_previous_week, start_of_current_week)
     """
-    if not request.user.is_authenticated:
-        return JsonResponse({"detail": "unauthenticated"}, status=401)
-    if not request.user.is_staff:
-        return JsonResponse({"detail": "forbidden"}, status=403)
 
     try:
         Order = _order_model()
@@ -529,6 +584,7 @@ def _detect_total_cents_field(Order) -> str | None:
 
 
 @require_GET
+@require_staff_api
 def revenue_analytics(request):
     """
     Card [4] data:
@@ -537,11 +593,6 @@ def revenue_analytics(request):
       7d (default), 14d, this_month, 3m, 6m, 12m
     - End is "now" (refresh-only behavior).
     """
-    user = getattr(request, "user", None)
-    if not user or not user.is_authenticated:
-        return JsonResponse({"detail": "unauthenticated"}, status=401)
-    if not getattr(user, "is_staff", False):
-        return JsonResponse({"detail": "forbidden"}, status=403)
 
     range_key = (request.GET.get("range") or "7d").strip()
     now = timezone.now()
@@ -675,10 +726,9 @@ def _normalize_email(email: str) -> str:
 # =====================================================
 
 @require_GET
+@require_staff_api
 def orders_list(request):
     """List orders with filtering, pagination, sorting."""
-    if not request.user.is_authenticated or not request.user.is_staff:
-        return JsonResponse({"detail": "forbidden"}, status=403)
     
     Order = _order_model()
     qs = Order.objects.all()
@@ -730,9 +780,16 @@ def orders_list(request):
     elif user_type == "registered":
         qs = qs.filter(user__isnull=False)
     
-    # Sorting
+    # Annotate items_count to avoid N+1
+    # Sum on reverse FK automatically groups by Order.id
+    # Coalesce handles None (when order has no items)
+    qs = qs.annotate(
+        items_count=Coalesce(Sum("items__quantity"), Value(0), output_field=models.IntegerField())
+    )
+    
+    # Sorting (after annotation)
     ordering = request.GET.get("ordering", "-created_at")
-    allowed_orders = ["created_at", "-created_at", "total_cents", "-total_cents", "status", "-status"]
+    allowed_orders = ["created_at", "-created_at", "total_cents", "-total_cents", "status", "-status", "items_count", "-items_count"]
     if ordering in allowed_orders:
         qs = qs.order_by(ordering)
     else:
@@ -744,7 +801,6 @@ def orders_list(request):
     # Serialize results
     results = []
     for order in page_data["results"]:
-        items_count = sum(item.quantity for item in order.items.all())
         results.append({
             "id": order.id,
             "created_at": order.created_at.isoformat(),
@@ -753,7 +809,7 @@ def orders_list(request):
             "shipping_name": order.shipping_name,
             "shipping_postcode": order.shipping_postcode,
             "shipping_country": order.shipping_country,
-            "items_count": items_count,
+            "items_count": int(order.items_count),
             "subtotal_cents": order.subtotal_cents,
             "discount_cents": order.discount_cents,
             "shipping_cents": order.shipping_cents,
@@ -769,10 +825,9 @@ def orders_list(request):
 
 
 @require_GET
+@require_staff_api
 def order_detail(request, order_id: int):
     """Get single order detail."""
-    if not request.user.is_authenticated or not request.user.is_staff:
-        return JsonResponse({"detail": "forbidden"}, status=403)
     
     Order = _order_model()
     try:
@@ -816,10 +871,9 @@ def order_detail(request, order_id: int):
 
 
 @require_GET
+@require_staff_api
 def orders_summary(request):
     """Orders page summary: KPIs, charts, breakdowns."""
-    if not request.user.is_authenticated or not request.user.is_staff:
-        return JsonResponse({"detail": "forbidden"}, status=403)
     
     Order = _order_model()
     range_key = request.GET.get("range", "7d").strip()
@@ -920,7 +974,7 @@ def orders_summary(request):
             "orders_paid": orders_paid,
             "aov_cents": aov_cents,
             "discount_cents": int(discount_sum),
-            "discount_rate": round(discount_rate, 4),
+            "discount_rate_bps": int(round(discount_rate * 10000)),  # basis points (825 = 8.25%)
             "shipping_cents": int(shipping_sum),
             "pending": pending,
             "failed": failed,
@@ -957,10 +1011,9 @@ def orders_summary(request):
 # =====================================================
 
 @require_GET
+@require_staff_api
 def products_list(request):
     """List products with filtering, pagination, sorting."""
-    if not request.user.is_authenticated or not request.user.is_staff:
-        return JsonResponse({"detail": "forbidden"}, status=403)
     
     from store.models import Product
     
@@ -986,26 +1039,45 @@ def products_list(request):
     else:
         qs = qs.order_by("-created_at")
     
-    # Paginate
-    page_data = _paginate_queryset(qs, request, page_size=50)
-    
     # Get performance metrics for date range
     start_dt, end_dt = _parse_date_range(request, default_days=30)
     Order = _order_model()
     OrderItem = Order.items.rel.model
     
+    # Annotate products with aggregated values to avoid N+1
+    # OrderItem.product has related_name="order_items"
+    qs = qs.annotate(
+        units_sold=Coalesce(
+            Sum(
+                "order_items__quantity",
+                filter=Q(
+                    order_items__order__status=Order.Status.PAID,
+                    order_items__order__created_at__gte=start_dt,
+                    order_items__order__created_at__lte=end_dt,
+                ),
+            ),
+            Value(0),
+            output_field=models.IntegerField(),
+        ),
+        revenue_cents=Coalesce(
+            Sum(
+                "order_items__line_total_cents",
+                filter=Q(
+                    order_items__order__status=Order.Status.PAID,
+                    order_items__order__created_at__gte=start_dt,
+                    order_items__order__created_at__lte=end_dt,
+                ),
+            ),
+            Value(0),
+            output_field=models.IntegerField(),
+        ),
+    )
+    
+    # Paginate after annotation
+    page_data = _paginate_queryset(qs, request, page_size=50)
+    
     results = []
     for product in page_data["results"]:
-        # Get units sold and revenue from paid orders in range
-        items = OrderItem.objects.filter(
-            product=product,
-            order__status=Order.Status.PAID,
-            order__created_at__gte=start_dt,
-            order__created_at__lte=end_dt,
-        )
-        units_sold = sum(item.quantity for item in items)
-        revenue_cents = sum(item.line_total_cents for item in items)
-        
         results.append({
             "id": product.id,
             "name": product.name,
@@ -1015,8 +1087,8 @@ def products_list(request):
             "is_active": product.is_active,
             "image_url": product.image.url if product.image else "",
             "created_at": product.created_at.isoformat(),
-            "units_sold": units_sold,
-            "revenue_cents": revenue_cents,
+            "units_sold": int(product.units_sold),
+            "revenue_cents": int(product.revenue_cents),
         })
     
     return JsonResponse({
@@ -1026,10 +1098,9 @@ def products_list(request):
 
 
 @require_GET
+@require_staff_api
 def product_detail(request, product_id: int):
     """Get single product detail."""
-    if not request.user.is_authenticated or not request.user.is_staff:
-        return JsonResponse({"detail": "forbidden"}, status=403)
     
     from store.models import Product
     
@@ -1057,11 +1128,87 @@ def product_detail(request, product_id: int):
     })
 
 
+@require_http_methods(["PATCH"])
+@require_staff_api
+def product_update(request, product_id: int):
+    """
+    Update product fields: price_cents, weight_grams, description, is_active.
+    
+    Body: {
+        "price_cents": 1999,  # optional
+        "weight_grams": 500,  # optional
+        "description": "...",  # optional
+        "is_active": true,    # optional
+    }
+    """
+    from store.models import Product
+    
+    try:
+        product = Product.objects.get(id=product_id)
+    except Product.DoesNotExist:
+        return JsonResponse({"detail": "not found", "code": "not_found"}, status=404)
+    
+    try:
+        data = json.loads(request.body)
+    except (json.JSONDecodeError, ValueError):
+        return JsonResponse({"detail": "invalid JSON", "code": "invalid_json"}, status=400)
+    
+    # Update allowed fields
+    updated_fields = []
+    
+    if "price_cents" in data:
+        try:
+            price_cents = int(data["price_cents"])
+            if price_cents < 0:
+                return JsonResponse({"detail": "price_cents must be non-negative", "code": "invalid_price"}, status=400)
+            product.price_cents = price_cents
+            updated_fields.append("price_cents")
+        except (ValueError, TypeError):
+            return JsonResponse({"detail": "price_cents must be an integer", "code": "invalid_price"}, status=400)
+    
+    if "weight_grams" in data:
+        try:
+            weight_grams = int(data["weight_grams"])
+            if weight_grams < 0:
+                return JsonResponse({"detail": "weight_grams must be non-negative", "code": "invalid_weight"}, status=400)
+            product.weight_grams = weight_grams
+            updated_fields.append("weight_grams")
+        except (ValueError, TypeError):
+            return JsonResponse({"detail": "weight_grams must be an integer", "code": "invalid_weight"}, status=400)
+    
+    if "description" in data:
+        product.description = str(data["description"])
+        updated_fields.append("description")
+    
+    if "is_active" in data:
+        product.is_active = bool(data["is_active"])
+        updated_fields.append("is_active")
+    
+    if not updated_fields:
+        return JsonResponse({"detail": "no fields to update", "code": "no_fields"}, status=400)
+    
+    # Save with only updated fields
+    product.save(update_fields=updated_fields)
+    
+    # Log the change (audit trail)
+    # In future, you might want to create a ProductChange model
+    
+    return JsonResponse({
+        "id": product.id,
+        "name": product.name,
+        "slug": product.slug,
+        "description": product.description,
+        "price_cents": product.price_cents,
+        "weight_grams": product.weight_grams,
+        "is_active": product.is_active,
+        "updated_fields": updated_fields,
+    })
+
+
 @require_GET
+@require_staff_api
 def products_summary(request):
     """Products page summary: KPIs, charts, top products."""
-    if not request.user.is_authenticated or not request.user.is_staff:
-        return JsonResponse({"detail": "forbidden"}, status=403)
     
     from store.models import Product
     
@@ -1101,14 +1248,17 @@ def products_summary(request):
         .count()
     )
     
-    # Units sold and revenue
-    items = OrderItem.objects.filter(
+    # Units sold and revenue (aggregated, not N+1)
+    items_agg = OrderItem.objects.filter(
         order__status=Order.Status.PAID,
         order__created_at__gte=start_dt,
         order__created_at__lte=end_dt,
+    ).aggregate(
+        units_sold=Sum("quantity"),
+        revenue_cents=Sum("line_total_cents"),
     )
-    units_sold = sum(item.quantity for item in items)
-    revenue_cents = sum(item.line_total_cents for item in items)
+    units_sold = int(items_agg["units_sold"] or 0)
+    revenue_cents = int(items_agg["revenue_cents"] or 0)
     
     # Top products by revenue
     top_revenue = (
@@ -1189,10 +1339,9 @@ def products_summary(request):
 # =====================================================
 
 @require_GET
+@require_staff_api
 def customers_list(request):
     """List customers (grouped by email) with filtering, pagination."""
-    if not request.user.is_authenticated or not request.user.is_staff:
-        return JsonResponse({"detail": "forbidden"}, status=403)
     
     Order = _order_model()
     start_dt, end_dt = _parse_date_range(request, default_days=30)
@@ -1231,28 +1380,24 @@ def customers_list(request):
             customer_data[email_key] = {
                 "email": order.email,
                 "email_key": email_key,
-                "orders_count": 0,
+                "lifetime_orders_count": 0,
                 "lifetime_spend_cents": 0,
                 "last_order_date": None,
                 "user_id": order.user_id,
                 "is_member": order.user.profile.is_member if order.user and hasattr(order.user, "profile") else False,
             }
-        
-        customer_data[email_key]["orders_count"] += 1
-        customer_data[email_key]["lifetime_spend_cents"] += order.total_cents
-        if not customer_data[email_key]["last_order_date"] or order.created_at > customer_data[email_key]["last_order_date"]:
-            customer_data[email_key]["last_order_date"] = order.created_at
     
     # Get lifetime totals (all paid orders, not just date range)
+    # Note: Date range filters which customers appear, but totals shown are lifetime
     all_paid = Order.objects.filter(status=Order.Status.PAID)
     for email_key, data in customer_data.items():
         lifetime_orders = all_paid.filter(email__iexact=data["email"])
         data["lifetime_spend_cents"] = sum(o.total_cents for o in lifetime_orders)
-        data["orders_count"] = lifetime_orders.count()
+        data["lifetime_orders_count"] = lifetime_orders.count()
         last_order = lifetime_orders.order_by("-created_at").first()
         if last_order:
             data["last_order_date"] = last_order.created_at.isoformat()
-        data["aov_cents"] = int(data["lifetime_spend_cents"] / data["orders_count"]) if data["orders_count"] > 0 else 0
+        data["aov_cents"] = int(data["lifetime_spend_cents"] / data["lifetime_orders_count"]) if data["lifetime_orders_count"] > 0 else 0
     
     # Convert to list and sort
     customers = list(customer_data.values())
@@ -1278,10 +1423,9 @@ def customers_list(request):
 
 
 @require_GET
+@require_staff_api
 def customer_detail(request, email_key: str):
     """Get customer detail by normalized email key."""
-    if not request.user.is_authenticated or not request.user.is_staff:
-        return JsonResponse({"detail": "forbidden"}, status=403)
     
     Order = _order_model()
     
@@ -1332,7 +1476,7 @@ def customer_detail(request, email_key: str):
         "phone": first_order.phone or (user.profile.phone if user and hasattr(user, "profile") else ""),
         "user_id": user.id if user else None,
         "is_member": user.profile.is_member if user and hasattr(user, "profile") else False,
-        "orders_count": paid_orders.count(),
+        "lifetime_orders_count": paid_orders.count(),
         "lifetime_spend_cents": sum(o.total_cents for o in paid_orders),
         "aov_cents": int(sum(o.total_cents for o in paid_orders) / paid_orders.count()) if paid_orders.count() > 0 else 0,
         "first_order_date": orders.last().created_at.isoformat() if orders.exists() else None,
@@ -1343,6 +1487,7 @@ def customer_detail(request, email_key: str):
 
 
 @require_GET
+@require_staff_api
 def customers_summary(request):
     """Customers page summary: KPIs."""
     if not request.user.is_authenticated or not request.user.is_staff:
@@ -1407,10 +1552,9 @@ def customers_summary(request):
 # =====================================================
 
 @require_GET
+@require_staff_api
 def discounts_summary(request):
     """Discounts page summary: discount impact analytics."""
-    if not request.user.is_authenticated or not request.user.is_staff:
-        return JsonResponse({"detail": "forbidden"}, status=403)
     
     Order = _order_model()
     range_key = request.GET.get("range", "30d").strip()
@@ -1487,3 +1631,178 @@ def discounts_summary(request):
         },
         "series_daily": series_daily,
     })
+
+
+# =====================================================
+# BULK ACTIONS & EXPORT
+# =====================================================
+
+@require_POST
+@require_staff_api
+def orders_bulk_status(request):
+    """
+    Bulk update order statuses.
+    
+    Body: {
+        "order_ids": [1, 2, 3],
+        "status": "paid" | "pending" | "failed"
+    }
+    
+    Returns: {
+        "updated": 3,
+        "failed": 0,
+        "errors": []
+    }
+    """
+    try:
+        data = json.loads(request.body)
+        order_ids = data.get("order_ids", [])
+        status = data.get("status", "").strip().upper()
+    except (json.JSONDecodeError, KeyError, ValueError):
+        return JsonResponse({"detail": "invalid request body", "code": "invalid_body"}, status=400)
+    
+    if not isinstance(order_ids, list) or not order_ids:
+        return JsonResponse({"detail": "order_ids must be a non-empty list", "code": "invalid_order_ids"}, status=400)
+    
+    if status not in ["PAID", "PENDING", "FAILED"]:
+        return JsonResponse({"detail": "status must be one of: paid, pending, failed", "code": "invalid_status"}, status=400)
+    
+    Order = _order_model()
+    
+    # Validate status transitions (FAILED -> PAID needs review, but allow for now)
+    # In future, you might want to restrict: FAILED -> PAID requires manual review
+    
+    updated = 0
+    failed = 0
+    errors = []
+    
+    with transaction.atomic():
+        # Get orders that exist and are in the provided IDs
+        orders = Order.objects.filter(id__in=order_ids)
+        existing_ids = set(orders.values_list("id", flat=True))
+        
+        # Track missing IDs
+        missing_ids = set(order_ids) - existing_ids
+        for missing_id in missing_ids:
+            errors.append({"order_id": missing_id, "reason": "order not found"})
+            failed += 1
+        
+        # Update existing orders
+        for order in orders:
+            try:
+                old_status = order.status
+                order.status = status
+                order.save(update_fields=["status"])
+                updated += 1
+                
+                # Log the change (audit trail)
+                # In future, you might want to create an OrderStatusChange model
+                # For now, we'll rely on updated_at timestamp
+                
+            except Exception as e:
+                errors.append({"order_id": order.id, "reason": str(e)})
+                failed += 1
+    
+    return JsonResponse({
+        "updated": updated,
+        "failed": failed,
+        "errors": errors,
+    })
+
+
+@require_GET
+@require_staff_api
+def orders_export_csv(request):
+    """
+    Export orders as CSV with exact same filters as orders_list.
+    
+    Reuses orders_list filter logic to ensure consistency.
+    """
+    Order = _order_model()
+    qs = Order.objects.all()
+    
+    # Date range filter (same as orders_list)
+    start_dt, end_dt = _parse_date_range(request, default_days=30)
+    dt_field = _detect_order_datetime_field(Order)
+    if dt_field:
+        qs = qs.filter(**{f"{dt_field}__gte": start_dt, f"{dt_field}__lte": end_dt})
+    
+    # Status filter (same as orders_list)
+    status = request.GET.get("status", "").strip().upper()
+    if status in ["PENDING", "PAID", "FAILED"]:
+        qs = qs.filter(status=status)
+    
+    # Search (same as orders_list)
+    q = request.GET.get("q", "").strip()
+    if q:
+        qs = qs.filter(
+            Q(id__icontains=q)
+            | Q(email__icontains=q)
+            | Q(shipping_name__icontains=q)
+            | Q(shipping_postcode__icontains=q)
+        )
+    
+    # Amount range (same as orders_list)
+    min_total = request.GET.get("min_total")
+    max_total = request.GET.get("max_total")
+    if min_total:
+        try:
+            qs = qs.filter(total_cents__gte=int(float(min_total) * 100))
+        except (ValueError, TypeError):
+            pass
+    if max_total:
+        try:
+            qs = qs.filter(total_cents__lte=int(float(max_total) * 100))
+        except (ValueError, TypeError):
+            pass
+    
+    # Country filter (same as orders_list)
+    country = request.GET.get("country", "").strip().upper()
+    if country:
+        qs = qs.filter(shipping_country=country)
+    
+    # Guest vs Registered (same as orders_list)
+    user_type = request.GET.get("user_type", "").strip().lower()
+    if user_type == "guest":
+        qs = qs.filter(user__isnull=True)
+    elif user_type == "registered":
+        qs = qs.filter(user__isnull=False)
+    
+    # Sorting (same as orders_list)
+    ordering = request.GET.get("ordering", "-created_at")
+    allowed_orders = ["created_at", "-created_at", "total_cents", "-total_cents", "status", "-status"]
+    if ordering in allowed_orders:
+        qs = qs.order_by(ordering)
+    else:
+        qs = qs.order_by("-created_at")
+    
+    # Annotate items_count (same as orders_list)
+    qs = qs.annotate(
+        items_count=Coalesce(Sum("items__quantity"), Value(0), output_field=models.IntegerField())
+    )
+    
+    # Generate CSV
+    def generate_csv():
+        yield "Order ID,Created At,Status,Email,Shipping Name,Shipping Postcode,Shipping Country,Items Count,Subtotal (€),Discount (€),Shipping (€),Total (€),Stripe Payment Intent ID,User ID\n"
+        
+        for order in qs.iterator(chunk_size=100):
+            yield (
+                f"{order.id},"
+                f"{order.created_at.isoformat()},"
+                f"{order.status},"
+                f'"{order.email}",'
+                f'"{order.shipping_name}",'
+                f'"{order.shipping_postcode}",'
+                f"{order.shipping_country},"
+                f"{int(order.items_count)},"
+                f"{order.subtotal_cents / 100:.2f},"
+                f"{order.discount_cents / 100:.2f},"
+                f"{order.shipping_cents / 100:.2f},"
+                f"{order.total_cents / 100:.2f},"
+                f'"{order.stripe_payment_intent_id}",'
+                f"{order.user_id or ''}\n"
+            )
+    
+    response = StreamingHttpResponse(generate_csv(), content_type="text/csv")
+    response["Content-Disposition"] = 'attachment; filename="orders_export.csv"'
+    return response

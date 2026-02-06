@@ -1,0 +1,34 @@
+Backoffice V1: Orders/Products/Customers + bulk actions + export + drawers + CSRF + hardening
+
+## Features Added
+- Bulk order status update (POST /bo/api/orders/bulk-status/)
+- CSV export for orders (GET /bo/api/orders/export.csv)
+- Customer detail drawer with order history and addresses
+- Product detail drawer with editing (price, weight, description, is_active)
+- CSRF token handling for all POST/PATCH endpoints
+
+## Security & Hardening
+- CSRF token support: Added getCsrfToken() helper and X-CSRFToken headers
+- Explicit related_name: OrderItem.product now uses related_name="order_items"
+- Consistent Coalesce patterns: Verified safe aggregation patterns throughout
+
+## Backend Changes
+- Added orders_bulk_status endpoint with transaction.atomic()
+- Added orders_export_csv endpoint (reuses orders_list filter logic)
+- Added product_update endpoint (PATCH /bo/api/products/<id>/update/)
+- Updated products_list to use order_items__ instead of orderitem_set__
+- Added require_staff_api decorator to all /bo/api/* endpoints
+
+## Frontend Changes
+- Added bulkUpdateOrderStatus() function with CSRF token
+- Added exportOrdersCSV() function
+- Added updateProduct() function with CSRF token
+- Created CustomerDetailDrawer component
+- Created ProductDetailDrawer component
+- Updated Orders page to wire bulk actions and export
+
+## Database
+- Migration 0007: Added indexes on Order model (status, created_at, shipping_country, email, composite)
+
+## Documentation
+- Added TESTING.md with CSRF and write endpoint test guide

@@ -6,6 +6,7 @@ import PageHeader from "@/components/bo/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { DataTable, TBody, THead, TD, TH, TR } from "@/components/ui/Table";
+import { CustomerDetailDrawer } from "@/components/bo/CustomerDetailDrawer";
 import { getCustomersList, getCustomersSummary, type CustomerListItem, type CustomersSummaryResponse } from "@/lib/metrics";
 
 function formatCents(cents: number) {
@@ -21,6 +22,7 @@ export default function CustomersPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingSummary, setIsLoadingSummary] = useState(true);
   const [error, setError] = useState(false);
+  const [selectedCustomerEmailKey, setSelectedCustomerEmailKey] = useState<string | null>(null);
 
   const fetchCustomers = async () => {
     setIsLoading(true);
@@ -182,7 +184,7 @@ export default function CustomersPage() {
               <DataTable>
                 <THead>
                   <TH>Email</TH>
-                  <TH align="center" className="w-[120px]">Orders</TH>
+                  <TH align="center" className="w-[120px]">Lifetime Orders</TH>
                   <TH align="right" className="w-[140px]">Lifetime Spend</TH>
                   <TH align="right" className="w-[120px]">AOV</TH>
                   <TH className="w-[140px]">Last Order</TH>
@@ -190,9 +192,13 @@ export default function CustomersPage() {
                 </THead>
                 <TBody>
                   {customers.map((customer) => (
-                    <TR key={customer.email_key}>
+                    <TR
+                      key={customer.email_key}
+                      onClick={() => setSelectedCustomerEmailKey(customer.email_key)}
+                      className="cursor-pointer hover:bg-gray-50"
+                    >
                       <TD className="font-medium">{customer.email}</TD>
-                      <TD align="center">{customer.orders_count}</TD>
+                      <TD align="center">{customer.lifetime_orders_count}</TD>
                       <TD align="right" className="font-medium">
                         {formatCents(customer.lifetime_spend_cents)}
                       </TD>
@@ -243,6 +249,13 @@ export default function CustomersPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* Customer Detail Drawer */}
+      <CustomerDetailDrawer
+        emailKey={selectedCustomerEmailKey}
+        isOpen={selectedCustomerEmailKey !== null}
+        onClose={() => setSelectedCustomerEmailKey(null)}
+      />
     </div>
   );
 }

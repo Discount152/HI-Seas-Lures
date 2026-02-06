@@ -53,7 +53,7 @@ $LogDir       = Join-Path $RepoRoot "logs"
 $LogFile      = Join-Path $LogDir "startup.log"
 $StateFile    = Join-Path $RepoRoot ".start_project_state.json"
 $DefaultPort  = 8000
-$BaseUrl      = "http://127.0.0.1"
+$BaseUrl      = "http://localhost"
 $BackofficeDir = "backoffice"
 $BackofficePort = 3000
 $BackofficeUrl  = "http://localhost:3000"
@@ -629,12 +629,12 @@ if ($NoDetach) {
     Write-Host "In -NoDetach mode, stop server with Ctrl+C." -ForegroundColor Gray
     if (-not $NoBrowser) { Start-Process $url }
     Open-CursorIfRequested
-    & poetry run python manage.py runserver $script:ServerPort
+    & poetry run python manage.py runserver localhost:$script:ServerPort
 } else {
     Write-Host ""
     Write-Host "Starting myshop at $url" -ForegroundColor Cyan
     Write-Host "View webshop: $url" -ForegroundColor Green
-    $cmd = "Set-Location '$RepoRoot'; poetry run python manage.py runserver $script:ServerPort"
+    $cmd = "Set-Location '$RepoRoot'; poetry run python manage.py runserver localhost:$script:ServerPort"
     $proc = Start-Process powershell -ArgumentList "-NoExit", "-Command", $cmd -PassThru
     Start-Sleep -Seconds 4
     $status = Test-ServerAlive -Url $url -TimeoutSeconds 20

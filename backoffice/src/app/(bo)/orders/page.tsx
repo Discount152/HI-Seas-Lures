@@ -12,6 +12,8 @@ import { OrderDetailDrawer } from "@/components/bo/OrderDetailDrawer";
 import {
   getOrdersList,
   getOrdersSummary,
+  bulkUpdateOrderStatus,
+  exportOrdersCSV,
   type OrderListItem,
   type OrdersSummaryResponse,
 } from "@/lib/metrics";
@@ -139,13 +141,41 @@ export default function OrdersPage() {
 
   const handleBulkStatusUpdate = async (newStatus: string) => {
     if (selectedOrders.size === 0) return;
-    // TODO: Implement bulk status update endpoint
-    alert(`Bulk update ${selectedOrders.size} orders to ${newStatus} (endpoint not implemented yet)`);
+    
+    const orderIds = Array.from(selectedOrders);
+    const { status, data } = await bulkUpdateOrderStatus(orderIds, newStatus as "paid" | "pending" | "failed");
+    
+    if (status === 200 && data) {
+      if (data.failed > 0) {
+        alert(`Updated ${data.updated} orders. ${data.failed} failed:\n${data.errors.map(e => `Order ${e.order_id}: ${e.reason}`).join("\n")}`);
+      } else {
+        alert(`Successfully updated ${data.updated} orders.`);
+      }
+      // Refresh list and summary
+      setSelectedOrders(new Set());
+      fetchOrders();
+      fetchSummary();
+    } else {
+      alert(`Failed to update orders: ${data?.errors?.map(e => e.reason).join(", ") || "Unknown error"}`);
+    }
   };
 
-  const handleExport = () => {
-    // TODO: Implement CSV export
-    alert("Export to CSV (not implemented yet)");
+  const handleExport = async () => {
+    try {
+      await exportOrdersCSV({
+        date_from: filters.date_from,
+        date_to: filters.date_to,
+        status: filters.status,
+        q: filters.q,
+        min_total: filters.min_total,
+        max_total: filters.max_total,
+        country: filters.country,
+        user_type: filters.user_type,
+        ordering: filters.ordering,
+      });
+    } catch (error) {
+      alert(`Export failed: ${error instanceof Error ? error.message : "Unknown error"}`);
+    }
   };
 
   const chartData = useMemo(() => {
@@ -335,7 +365,7 @@ export default function OrdersPage() {
             <CardContent>
               <div className="text-2xl font-bold text-gray-900">{formatCents(summary.kpis.aov_cents)}</div>
               <div className="mt-1 text-xs text-gray-500">
-                Discount rate: {(summary.kpis.discount_rate * 100).toFixed(1)}%
+                Discount rate: {(summary.kpis.discount_rate_bps / 100).toFixed(2)}%
               </div>
             </CardContent>
           </Card>
