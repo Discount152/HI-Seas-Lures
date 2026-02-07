@@ -12,9 +12,6 @@ from .views import (
     orders_summary,
     orders_bulk_status,
     orders_export_csv,
-    products_list,
-    product_detail,
-    product_update,
     products_summary,
     customers_list,
     customer_detail,
@@ -28,6 +25,15 @@ from .views import (
     inventory_labels_pdf,
     dashboard_recent_orders,
     dashboard_recent_activity,
+)
+from .views_products import (
+    products_list,
+    product_detail,
+    product_archive,
+    product_unarchive,
+    product_images_upload,
+    product_image_patch,
+    product_image_delete,
 )
 
 urlpatterns = [
@@ -44,10 +50,17 @@ urlpatterns = [
     path("orders/bulk-status/", orders_bulk_status, name="bo_api_orders_bulk_status"),
     path("orders/export.csv", orders_export_csv, name="bo_api_orders_export_csv"),
     path("pages/orders/summary/", orders_summary, name="bo_api_orders_summary"),
-    # Products
+    # Products (CRUD + archive + images; CSRF required for writes)
     path("products/", products_list, name="bo_api_products_list"),
     path("products/<int:product_id>/", product_detail, name="bo_api_product_detail"),
-    path("products/<int:product_id>/update/", product_update, name="bo_api_product_update"),
+    path("products/<int:product_id>/archive/", product_archive, name="bo_api_product_archive"),
+    path("products/<int:product_id>/unarchive/", product_unarchive, name="bo_api_product_unarchive"),
+    path("products/<int:product_id>/images/", product_images_upload, name="bo_api_product_images_upload"),
+    path(
+        "products/<int:product_id>/images/<int:image_id>/",
+        product_image_patch,
+        name="bo_api_product_image_patch",
+    ),
     path("pages/products/summary/", products_summary, name="bo_api_products_summary"),
     # Customers
     path("customers/", customers_list, name="bo_api_customers_list"),

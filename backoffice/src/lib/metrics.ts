@@ -328,13 +328,18 @@ export type ProductListItem = {
   id: number;
   name: string;
   slug: string;
+  description?: string;
   price_cents: number;
   weight_grams: number;
   is_active: boolean;
-  image_url: string;
-  created_at: string;
-  units_sold: number;
-  revenue_cents: number;
+  is_archived?: boolean;
+  image_url?: string;
+  primary_image_url?: string;
+  created_at?: string;
+  updated_at?: string;
+  units_sold?: number;
+  revenue_cents?: number;
+  sku?: string | null;
 };
 
 export type ProductsListResponse = {
@@ -352,18 +357,24 @@ export type ProductsListResponse = {
 export async function getProductsList(params: {
   q?: string;
   is_active?: string;
+  archived?: string;
   ordering?: string;
   page?: number;
+  page_size?: number;
   date_from?: string;
   date_to?: string;
+  range?: string;
 }): Promise<{ status: number; data: ProductsListResponse | null }> {
   const searchParams = new URLSearchParams();
   if (params.q) searchParams.set("q", params.q);
   if (params.is_active) searchParams.set("is_active", params.is_active);
+  if (params.archived) searchParams.set("archived", params.archived);
   if (params.ordering) searchParams.set("ordering", params.ordering);
   if (params.page) searchParams.set("page", String(params.page));
+  if (params.page_size) searchParams.set("page_size", String(params.page_size));
   if (params.date_from) searchParams.set("date_from", params.date_from);
   if (params.date_to) searchParams.set("date_to", params.date_to);
+  if (params.range) searchParams.set("range", params.range);
 
   const res = await fetch(`${djangoBaseUrl()}/bo/api/products/?${searchParams.toString()}`, {
     method: "GET",
@@ -389,13 +400,24 @@ export type ProductDetailResponse = {
   price_cents: number;
   weight_grams: number;
   is_active: boolean;
-  image_url: string;
+  is_archived?: boolean;
+  image_url?: string;
+  primary_image_url?: string;
   created_at: string;
-  gallery_images: Array<{
+  updated_at?: string;
+  sku?: string | null;
+  gallery_images?: Array<{
     id: number;
     image_url: string;
     alt_text: string;
     sort_order: number;
+  }>;
+  images?: Array<{
+    id: number;
+    url: string;
+    alt_text: string;
+    sort_order: number;
+    is_primary: boolean;
   }>;
 };
 
@@ -419,14 +441,17 @@ export async function getProductDetail(productId: number): Promise<{ status: num
 export async function updateProduct(
   productId: number,
   updates: {
+    name?: string;
+    slug?: string;
     price_cents?: number;
     weight_grams?: number;
     description?: string;
     is_active?: boolean;
+    sku?: string | null;
   }
 ): Promise<{ status: number; data: ProductDetailResponse | null }> {
   const csrfToken = getCsrfToken();
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/products/${productId}/update/`, {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/products/${productId}/`, {
     method: "PATCH",
     credentials: "include",
     headers: {

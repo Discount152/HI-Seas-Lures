@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Search, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Search, RefreshCw, Plus, Loader2 } from "lucide-react";
 import PageHeader from "@/components/bo/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import StatusPill from "@/components/ui/StatusPill";
 import { DataTable, TBody, THead, TD, TH, TR } from "@/components/ui/Table";
-import { ProductDetailDrawer } from "@/components/bo/ProductDetailDrawer";
-import { getProductsList, getProductsSummary, type ProductListItem, type ProductsSummaryResponse } from "@/lib/metrics";
+import { ProductCrudPanel } from "@/components/bo/ProductCrudPanel";
+import { listProducts, patchProduct, type ProductListItem } from "@/lib/products";
+import { getProductsSummary, type ProductsSummaryResponse } from "@/lib/metrics";
 import { djangoMediaUrl } from "@/lib/django";
 
 function formatCents(cents: number) {
@@ -31,21 +32,31 @@ function polyline(values: number[], width: number, height: number, pad: number):
 }
 
 export default function ProductsPage() {
-  const [filters, setFilters] = useState<{ q?: string; is_active?: string; ordering?: string }>({});
+  const [filters, setFilters] = useState<{ q?: string; is_active?: string; archived?: string; ordering?: string }>({});
   const [products, setProducts] = useState<ProductListItem[]>([]);
   const [summary, setSummary] = useState<ProductsSummaryResponse | null>(null);
   const [page, setPage] = useState(1);
+  const [pageSize] = useState(50);
   const [totalCount, setTotalCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingSummary, setIsLoadingSummary] = useState(true);
   const [error, setError] = useState(false);
   const [range, setRange] = useState("30d");
   const [selectedProductId, setSelectedProductId] = useState<number | null>(null);
+  const [createMode, setCreateMode] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [saving, setSaving] = useState<Record<string, boolean>>({});
+  const [rowError, setRowError] = useState<Record<number, string>>({});
 
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async () => {
     setIsLoading(true);
     setError(false);
-    const { status, data } = await getProductsList({ ...filters, page });
+    const { status, data } = await listProducts({
+      ...filters,
+      page,
+      page_size: pageSize,
+      range,
+    });
     if (status === 200 && data) {
       setProducts(data.results);
       setTotalCount(data.count);
@@ -53,7 +64,56 @@ export default function ProductsPage() {
       setError(true);
     }
     setIsLoading(false);
+  }, [filters, page, pageSize, range]);
+
+  const openCreate = () => {
+    setCreateMode(true);
+    setSelectedProductId(null);
+    setPanelOpen(true);
   };
+  const openEdit = (id: number) => {
+    setCreateMode(false);
+    setSelectedProductId(id);
+    setPanelOpen(true);
+  };
+  const closePanel = () => {
+    setPanelOpen(false);
+    setCreateMode(false);
+    setSelectedProductId(null);
+  };
+
+  const handleToggle = useCallback(
+    async (productId: number, field: "is_published" | "is_limited_drop", currentValue: boolean) => {
+      const newValue = !currentValue;
+      const key = `${productId}:${field}`;
+      setSaving((s) => ({ ...s, [key]: true }));
+      setRowError((e) => ({ ...e, [productId]: "" }));
+      const prev = products.find((p) => p.id === productId);
+      setProducts((list) =>
+        list.map((p) => (p.id === productId ? { ...p, [field]: newValue } : p))
+      );
+      const { status, data, errorBody } = await patchProduct(productId, { [field]: newValue });
+      setSaving((s) => ({ ...s, [key]: false }));
+      if (status >= 200 && status < 300 && data) {
+        setProducts((list) =>
+          list.map((p) => (p.id === productId ? { ...p, ...data } : p))
+        );
+        return;
+      }
+      setProducts((list) =>
+        list.map((p) => (p.id === productId && prev ? { ...p, [field]: prev[field] } : p))
+      );
+      setRowError((e) => ({
+        ...e,
+        [productId]: errorBody?.detail || "Failed to update",
+      }));
+      if (status === 400 && errorBody?.error === "archived" && field === "is_published") {
+        setSelectedProductId(productId);
+        setPanelOpen(true);
+      }
+    },
+    [products]
+  );
 
   const fetchSummary = async () => {
     setIsLoadingSummary(true);
@@ -66,7 +126,7 @@ export default function ProductsPage() {
 
   useEffect(() => {
     fetchProducts();
-  }, [filters, page]);
+  }, [fetchProducts]);
 
   useEffect(() => {
     fetchSummary();
@@ -92,10 +152,16 @@ export default function ProductsPage() {
         title="Products"
         subtitle="Product analytics and inventory management"
         right={
-          <Button variant="secondary" size="sm" onClick={() => { fetchProducts(); fetchSummary(); }}>
-            <RefreshCw className="h-4 w-4 mr-1" />
-            Refresh
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="primary" size="sm" onClick={openCreate}>
+              <Plus className="h-4 w-4 mr-1" />
+              New Product
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => { fetchProducts(); fetchSummary(); }}>
+              <RefreshCw className="h-4 w-4 mr-1" />
+              Refresh
+            </Button>
+          </div>
         }
       />
 
@@ -135,17 +201,32 @@ export default function ProductsPage() {
               </select>
             </div>
             <div>
+              <label className="block text-xs text-gray-600 mb-1">Archived</label>
+              <select
+                value={filters.archived ?? "false"}
+                onChange={(e) => {
+                  setFilters((prev) => ({ ...prev, archived: e.target.value }));
+                  setPage(1);
+                }}
+                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white"
+              >
+                <option value="false">No (active list)</option>
+                <option value="true">Yes</option>
+              </select>
+            </div>
+            <div>
               <label className="block text-xs text-gray-600 mb-1">Sort</label>
               <select
-                value={filters.ordering || "-created_at"}
+                value={filters.ordering || "-updated_at"}
                 onChange={(e) => {
                   setFilters((prev) => ({ ...prev, ordering: e.target.value }));
                   setPage(1);
                 }}
                 className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white"
               >
-                <option value="-created_at">Newest First</option>
-                <option value="created_at">Oldest First</option>
+                <option value="-updated_at">Updated (newest)</option>
+                <option value="updated_at">Updated (oldest)</option>
+                <option value="-created_at">Created (newest)</option>
                 <option value="name">Name A-Z</option>
                 <option value="-name">Name Z-A</option>
                 <option value="-revenue_cents">Revenue High</option>
@@ -283,16 +364,23 @@ export default function ProductsPage() {
                   <TH>Name</TH>
                   <TH align="right" className="w-[110px]">Price</TH>
                   <TH align="right" className="w-[100px]">Weight</TH>
+                  <TH className="w-[100px]">Published</TH>
+                  <TH className="w-[100px]">Limited Drop</TH>
                   <TH className="w-[130px]">Status</TH>
+                  <TH className="w-[90px]">Archived</TH>
                   <TH align="right" className="w-[110px]">Units Sold</TH>
                   <TH align="right" className="w-[110px]">Revenue</TH>
                 </THead>
                 <TBody>
                   {products.map((product) => (
-                    <TR key={product.id} onClick={() => setSelectedProductId(product.id)}>
+                    <TR key={product.id} onClick={() => openEdit(product.id)}>
                       <TD>
-                        {product.image_url ? (
-                          <img src={djangoMediaUrl(product.image_url)} alt={product.name} className="w-10 h-10 object-cover rounded" />
+                        {product.primary_image_url ? (
+                          <img
+                            src={djangoMediaUrl(product.primary_image_url)}
+                            alt={product.name}
+                            className="w-10 h-10 object-cover rounded"
+                          />
                         ) : (
                           <div className="w-10 h-10 bg-gray-200 rounded" />
                         )}
@@ -303,13 +391,49 @@ export default function ProductsPage() {
                         {product.weight_grams}g
                       </TD>
                       <TD>
-                        <StatusPill tone={product.is_active ? "success" : "danger"}>
-                          {product.is_active ? "Active" : "Out of Stock"}
+                        <div onClick={(e) => e.stopPropagation()}>
+                          {saving[`${product.id}:is_published`] ? (
+                            <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
+                          ) : (
+                            <input
+                              type="checkbox"
+                              checked={product.is_published}
+                              disabled={product.is_archived}
+                              onChange={() => handleToggle(product.id, "is_published", product.is_published)}
+                              className="rounded border-gray-300"
+                            />
+                          )}
+                        </div>
+                      </TD>
+                      <TD>
+                        <div onClick={(e) => e.stopPropagation()}>
+                          {saving[`${product.id}:is_limited_drop`] ? (
+                            <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
+                          ) : (
+                            <input
+                              type="checkbox"
+                              checked={product.is_limited_drop}
+                              onChange={() => handleToggle(product.id, "is_limited_drop", product.is_limited_drop)}
+                              className="rounded border-gray-300"
+                            />
+                          )}
+                        </div>
+                      </TD>
+                      <TD>
+                        <StatusPill tone={product.is_active ? "success" : "neutral"}>
+                          {product.is_active ? "In stock" : "Out of Stock"}
                         </StatusPill>
                       </TD>
-                      <TD align="right">{product.units_sold}</TD>
+                      <TD>
+                        {product.is_archived ? (
+                          <StatusPill tone="neutral">Archived</StatusPill>
+                        ) : (
+                          <span className="text-gray-400 text-xs">—</span>
+                        )}
+                      </TD>
+                      <TD align="right">{product.units_sold ?? "—"}</TD>
                       <TD align="right" className="font-medium">
-                        {formatCents(product.revenue_cents)}
+                        {product.revenue_cents != null ? formatCents(product.revenue_cents) : "—"}
                       </TD>
                     </TR>
                   ))}
@@ -319,7 +443,7 @@ export default function ProductsPage() {
               {/* Pagination */}
               <div className="px-4 py-3 border-t border-gray-200 flex items-center justify-between">
                 <div className="text-sm text-gray-600">
-                  Page {page} of {Math.ceil(totalCount / 50)}
+                  Page {page} of {Math.max(1, Math.ceil(totalCount / pageSize))}
                 </div>
                 <div className="flex items-center gap-2">
                   <Button
@@ -334,7 +458,7 @@ export default function ProductsPage() {
                     variant="secondary"
                     size="sm"
                     onClick={() => setPage((p) => p + 1)}
-                    disabled={products.length < 50}
+                    disabled={page >= Math.ceil(totalCount / pageSize)}
                   >
                     Next
                   </Button>
@@ -345,12 +469,13 @@ export default function ProductsPage() {
         </CardContent>
       </Card>
 
-      {/* Product Detail Drawer */}
-      <ProductDetailDrawer
+      {/* Create/Edit Panel */}
+      <ProductCrudPanel
+        isOpen={panelOpen}
+        createMode={createMode}
         productId={selectedProductId}
-        isOpen={selectedProductId !== null}
-        onClose={() => setSelectedProductId(null)}
-        onUpdate={() => {
+        onClose={closePanel}
+        onSave={() => {
           fetchProducts();
           fetchSummary();
         }}

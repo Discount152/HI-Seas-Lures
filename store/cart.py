@@ -74,7 +74,7 @@ def get_lines_and_total(request) -> Tuple[List[CartLine], int]:
     total = 0
     for pid_str, qty in cart.items():
         p = products.get(int(pid_str))
-        if not p or not p.is_active:
+        if not p or not p.is_active or p.is_archived or not p.is_published:
             continue
         qty_int = int(qty)
         line = CartLine(product=p, quantity=qty_int)

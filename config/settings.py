@@ -80,6 +80,7 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'store.context_processors.categories',
                 'store.context_processors.docs_url',
+                'store.context_processors.store_ux',
             ],
         },
     },
@@ -192,3 +193,6 @@ CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SECURE = False  # Set to True in production with HTTPS
 CSRF_COOKIE_HTTPONLY = False  # Must be False for JavaScript to read CSRF token
 # --- End Backoffice allowlist ---
+
+# Storefront UX: show Limited Drop module on homepage when True
+LIMITED_DROP_ENABLED = False

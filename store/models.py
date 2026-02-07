@@ -60,8 +60,12 @@ class Product(models.Model):
     )
     is_active = models.BooleanField(default=True)
     # NOTE: MVP shortcut — is_active is used as "in stock" on the storefront.
-    # Consider splitting into is_published + stock_quantity later.
+    is_archived = models.BooleanField(default=False, db_index=True)
+    is_published = models.BooleanField(default=False, db_index=True)
+    is_limited_drop = models.BooleanField(default=False, db_index=True)
+    limited_drop_released_at = models.DateTimeField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     def clean(self):
         """Normalize SKU: strip whitespace, uppercase, convert empty string to None."""
@@ -85,6 +89,32 @@ class Product(models.Model):
     def price_formatted(self) -> str:
         """Return price formatted as Euro currency."""
         return f"€{self.price_cents / 100:.2f}"
+
+    @property
+    def primary_image_url(self) -> str:
+        """Primary image: Product.image first, then gallery is_primary, then first by sort_order."""
+        if self.image:
+            return self.image.url
+        primary = self.gallery_images.filter(is_primary=True).first()
+        if primary:
+            return primary.image.url
+        first = self.gallery_images.order_by("sort_order", "id").first()
+        if first:
+            return first.image.url
+        return ""
+
+    def save(self, *args, **kwargs):
+        from django.utils import timezone
+        if self.is_archived:
+            self.is_published = False
+        if self.pk:
+            old = Product.objects.only("is_published", "is_limited_drop", "is_archived").filter(pk=self.pk).first()
+            if old:
+                old_live = old.is_published and old.is_limited_drop and (not old.is_archived)
+                new_live = self.is_published and self.is_limited_drop and (not self.is_archived)
+                if new_live and not old_live:
+                    self.limited_drop_released_at = timezone.now()
+        super().save(*args, **kwargs)
 
 
 class ProductSkuAlias(models.Model):
@@ -298,7 +328,8 @@ class ProductImage(models.Model):
     product = models.ForeignKey(Product, related_name="gallery_images", on_delete=models.CASCADE)
     image = models.ImageField(upload_to="products/gallery/")
     alt_text = models.CharField(max_length=200, blank=True)
-    sort_order = models.PositiveIntegerField(default=0)
+    sort_order = models.PositiveIntegerField(default=0, db_index=True)
+    is_primary = models.BooleanField(default=False, db_index=True)
 
     class Meta:
         ordering = ["sort_order", "id"]

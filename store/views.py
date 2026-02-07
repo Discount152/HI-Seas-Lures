@@ -12,24 +12,36 @@ from . import shipping
 
 
 def home(request: HttpRequest) -> HttpResponse:
-    """Homepage with featured products."""
-    featured = Product.objects.all().order_by("-created_at")[:8]
-    return render(request, "store/home.html", {"featured": featured})
+    """Homepage with featured products and random limited drop for card."""
+    from django.db.models.functions import Random
+
+    featured = Product.objects.filter(is_archived=False, is_published=True).order_by("-created_at")[:8]
+    limited_qs = Product.objects.filter(
+        is_archived=False, is_published=True, is_limited_drop=True
+    )
+    limited_drop_product = limited_qs.order_by(Random()).first()
+    return render(request, "store/home.html", {
+        "featured": featured,
+        "limited_drop_product": limited_drop_product,
+    })
 
 
 def product_list(request: HttpRequest) -> HttpResponse:
     """List all products (including out-of-stock)."""
-    products = Product.objects.all().order_by("-created_at")
+    products = Product.objects.filter(is_archived=False, is_published=True).order_by("-created_at")
     return render(request, "store/product_list.html", {"products": products})
 
 
 def product_detail(request: HttpRequest, slug: str) -> HttpResponse:
     """Product detail page with gallery, breadcrumbs, and related products."""
     from django.db.models import Q
+    from django.http import Http404
     from .categories import CATEGORIES
-    
+
     product = get_object_or_404(Product, slug=slug)
-    
+    if product.is_archived or not product.is_published:
+        raise Http404("Product not available")
+
     # Build image list: Product.image first (if exists), then gallery_images
     images = []
     if product.image:
@@ -47,8 +59,8 @@ def product_detail(request: HttpRequest, slug: str) -> HttpResponse:
         if category:
             break
     
-    # Related products: same category or random if no category
-    related_q = Q(is_active=True) & ~Q(id=product.id)
+    # Related products: same category or random if no category (exclude archived/unpublished)
+    related_q = Q(is_active=True) & Q(is_archived=False) & Q(is_published=True) & ~Q(id=product.id)
     if category:
         kw_q = Q()
         for kw in category["keywords"]:
@@ -75,6 +87,46 @@ def stories(request: HttpRequest) -> HttpResponse:
     return render(request, "store/coming_soon.html", {"page_title": "Stories"})
 
 
+def shop(request: HttpRequest) -> HttpResponse:
+    """Curated shop page: All Baits with shape cards and optional ?shape= filter."""
+    shape = request.GET.get("shape", "")
+    return render(request, "store/shop.html", {"shape": shape})
+
+
+def limited(request: HttpRequest) -> HttpResponse:
+    """Limited Drops: published, not archived, limited products; sort by release date."""
+    from django.core.paginator import Paginator
+    from django.db.models import F
+
+    qs = Product.objects.filter(
+        is_archived=False, is_published=True, is_limited_drop=True
+    ).prefetch_related("gallery_images")
+    sort = (request.GET.get("sort") or "newest").strip().lower()
+    if sort == "oldest":
+        qs = qs.order_by(F("limited_drop_released_at").asc(nulls_last=True), "id")
+    else:
+        qs = qs.order_by(F("limited_drop_released_at").desc(nulls_last=True), "-id")
+
+    paginator = Paginator(qs, 12)
+    page_number = request.GET.get("page", 1)
+    page = paginator.get_page(page_number)
+    return render(request, "store/limited.html", {
+        "page": page,
+        "products": page.object_list,
+        "sort": sort if sort in ("newest", "oldest") else "newest",
+    })
+
+
+def colors(request: HttpRequest) -> HttpResponse:
+    """Stub for Color Library."""
+    return render(request, "store/coming_soon.html", {"page_title": "Color Library"})
+
+
+def bundles(request: HttpRequest) -> HttpResponse:
+    """Stub for Bundles."""
+    return render(request, "store/coming_soon.html", {"page_title": "Bundles"})
+
+
 def category_index(request: HttpRequest) -> HttpResponse:
     from .categories import CATEGORIES
     return render(request, "store/category_index.html", {"categories": CATEGORIES})
@@ -93,7 +145,7 @@ def category_detail(request: HttpRequest, category_slug: str) -> HttpResponse:
     for kw in category["keywords"]:
         q |= Q(name__icontains=kw) | Q(slug__icontains=kw)
     
-    products = Product.objects.filter(q).order_by("name")
+    products = Product.objects.filter(q, is_archived=False, is_published=True).order_by("name")
     return render(request, "store/category_detail.html", {"category": category, "products": products})
 
 
@@ -105,9 +157,9 @@ def search(request: HttpRequest) -> HttpResponse:
     q = (request.GET.get("q") or "").strip()
     if not q:
         return redirect("store:product_list")
-    
-    base = Product.objects.all()
-    
+
+    base = Product.objects.filter(is_archived=False, is_published=True)
+
     # Exact match by name or slug → direct to product
     exact = base.filter(Q(name__iexact=q) | Q(slug__iexact=slugify(q))).first()
     if exact:
@@ -177,8 +229,12 @@ def cart_detail(request: HttpRequest) -> HttpResponse:
 def cart_add(request: HttpRequest, product_id: int) -> HttpResponse:
     """Add product to cart."""
     product = get_object_or_404(Product, id=product_id)
-    
-    # Block out-of-stock products
+
+    # Block archived, unpublished, and out-of-stock products
+    if product.is_archived or not product.is_published:
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse({"error": "This product is no longer available."}, status=400)
+        return redirect("store:product_list")
     if not product.is_active:
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
             return JsonResponse({"error": "This product is out of stock."}, status=400)
@@ -198,8 +254,12 @@ def cart_add(request: HttpRequest, product_id: int) -> HttpResponse:
 def cart_update(request: HttpRequest, product_id: int) -> HttpResponse:
     """Update product quantity in cart."""
     product = get_object_or_404(Product, id=product_id)
-    
-    # Block out-of-stock products
+
+    # Block archived, unpublished, and out-of-stock products
+    if product.is_archived or not product.is_published:
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse({"error": "This product is no longer available."}, status=400)
+        return redirect("store:cart_detail")
     if not product.is_active:
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
             return JsonResponse({"error": "This product is out of stock."}, status=400)
@@ -336,7 +396,10 @@ def checkout(request: HttpRequest) -> HttpResponse:
     if not lines:
         return redirect("store:home")
     
-    # Block checkout if any items are out of stock
+    # Block checkout if any items are archived, unpublished, or out of stock
+    if any(line.product.is_archived or not line.product.is_published for line in lines):
+        messages.error(request, "Some items in your cart are no longer available.")
+        return redirect("store:cart_detail")
     if any(not line.product.is_active for line in lines):
         messages.error(request, "Some items in your cart are no longer available.")
         return redirect("store:cart_detail")

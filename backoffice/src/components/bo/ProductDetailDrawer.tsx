@@ -221,28 +221,34 @@ export function ProductDetailDrawer({
                 </CardContent>
               </Card>
 
-              {/* Gallery Images */}
-              {product.gallery_images && product.gallery_images.length > 0 && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Gallery Images ({product.gallery_images.length})</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="grid grid-cols-2 gap-4">
-                      {product.gallery_images.map((img) => (
-                        <div key={img.id} className="relative aspect-square rounded-lg overflow-hidden border border-gray-200">
-                          <img
-                            src={djangoMediaUrl(img.image_url)}
-                            alt={img.alt_text || product.name}
-                            className="w-full h-full object-cover"
-                          />
-                        </div>
-                      ))}
-                    </div>
-                    <p className="text-xs text-gray-500 mt-2">Gallery editing coming soon</p>
-                  </CardContent>
-                </Card>
-              )}
+              {/* Gallery Images (support both images[] with url and gallery_images[] with image_url) */}
+              {(() => {
+                const list = product.images?.length
+                  ? product.images.map((img) => ({ id: img.id, url: img.url, alt_text: img.alt_text }))
+                  : product.gallery_images?.map((img) => ({ id: img.id, url: img.image_url, alt_text: img.alt_text })) ?? [];
+                if (list.length === 0) return null;
+                return (
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Gallery Images ({list.length})</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="grid grid-cols-2 gap-4">
+                        {list.map((img) => (
+                          <div key={img.id} className="relative aspect-square rounded-lg overflow-hidden border border-gray-200">
+                            <img
+                              src={djangoMediaUrl(img.url)}
+                              alt={img.alt_text || product.name}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                      <p className="text-xs text-gray-500 mt-2">Gallery editing on main Products CRUD page</p>
+                    </CardContent>
+                  </Card>
+                );
+              })()}
 
               {editMode && (
                 <div className="flex items-center justify-end gap-2 pt-4 border-t border-gray-200">

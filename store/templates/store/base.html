@@ -1,3 +1,4 @@
+{% load static %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -12,6 +13,10 @@
     :root{
       --border:rgba(255,255,255,.08);
       --muted:rgba(255,255,255,.72);
+      --brand-indigo: #4F46E5;
+      --brand-teal: #2DD4BF;
+      --radius-lg: 14px;
+      --shadow-soft: 0 12px 30px rgba(0,0,0,.35);
     }
   
     body{
@@ -20,6 +25,21 @@
   
     .card{ background: rgba(15,22,35,.88); border: 1px solid var(--border); }
     .muted{ color: var(--muted); }
+    
+    .btn-grad{
+      background: linear-gradient(90deg, var(--brand-indigo), var(--brand-teal));
+      color: #0b1020;
+      border: 1px solid rgba(255,255,255,.10);
+      box-shadow: 0 10px 24px rgba(79,70,229,.22);
+    }
+    .btn-grad:hover{ opacity: .95; }
+    
+    .btn-solid{
+      background: rgba(255,255,255,.08);
+      border: 1px solid rgba(255,255,255,.14);
+      color: #fff;
+    }
+    .btn-solid:hover{ background: rgba(255,255,255,.12); }
     
     /* Cart drawer styles */
     .cart-drawer {
@@ -40,8 +60,12 @@
 </head>
 
 <body class="text-white min-h-screen">
-  <!-- Social Media Icons (hidden on small to avoid overlap) -->
+  <!-- Top utility: lang/currency stub + social (desktop) -->
   <div class="absolute top-4 right-4 z-50 hidden sm:flex items-center gap-4">
+    <div class="relative flex items-center gap-1 px-2 py-1 rounded border border-white/10 bg-black/30 text-sm muted">
+      <span>EN</span><span class="opacity-50">|</span><span>EUR</span>
+      <span class="text-xs ml-0.5 opacity-70">▾</span>
+    </div>
     <a href="#" class="text-white hover:opacity-80 transition-opacity">
       <!-- Instagram Logo Silhouette -->
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -56,30 +80,41 @@
     </a>
   </div>
 
-  <!-- Logo placeholder -->
-  <div class="w-full" style="height: 75px; background: #000000;"></div>
-  
-  <!-- Navigation bar -->
-  <nav class="w-full bg-black relative z-50 flex items-center justify-center py-4 md:py-4" style="box-shadow: 0 -1px 0 0 white, 0 1px 0 0 white;">
-    <!-- Desktop: centered nav links (hidden on mobile) -->
-    <div class="hidden md:flex absolute left-1/2 -translate-x-1/2 items-center gap-6 text-white">
+  <!-- Navigation bar (logo + nav; logo left-aligned with Hero panel via max-w-6xl px-4) -->
+  <nav class="w-full bg-black relative z-50 py-4 md:py-4" style="box-shadow: 0 -1px 0 0 white;">
+    <div class="max-w-6xl 2xl:max-w-7xl mx-auto px-4 flex items-center justify-between gap-4 w-full">
+      <!-- Logo: left edge aligned with Hero panel -->
+      <a href="/" class="flex items-center shrink-0" aria-label="Home">
+        <img src="{% static 'store/images/logo.png' %}" alt="All Seas Lures" class="h-36 md:h-48 w-auto object-contain max-w-[660px] md:max-w-[840px]" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline';" />
+        <span class="text-lg font-semibold text-white" style="display:none;">All Seas Lures</span>
+      </a>
+      <!-- Desktop: centered nav links (hidden on mobile) -->
+      <div class="hidden md:flex flex-1 justify-center items-center gap-6 text-white">
       <a href="/" class="text-white hover:opacity-80 py-3 min-h-[44px] flex items-center">Home</a>
       <div class="relative">
         <button id="shopDropdownBtn" class="inline-flex items-center gap-1 text-white hover:opacity-80 py-3 min-h-[44px] flex items-center">
           <span>Shop</span>
           <span class="text-xs">▼</span>
         </button>
-        <div id="shopDropdown" class="absolute left-0 mt-2 hidden min-w-[140px] rounded-md bg-gray-800 border border-white/10 py-2 text-sm z-[100]">
-          {% for c in nav_categories %}<a href="{% url 'store:category_detail' category_slug=c.slug %}" class="block px-4 py-3 hover:bg-white/10 min-h-[44px] flex items-center">{{ c.name }}</a>{% endfor %}
-          <hr class="my-1 border-white/10"><a href="{% url 'store:product_list' %}" class="block px-4 py-3 hover:bg-white/10 muted min-h-[44px] flex items-center">View All</a>
+        <div id="shopDropdown" class="absolute left-0 mt-2 hidden min-w-[200px] rounded-md bg-gray-800 border border-white/10 py-2 text-sm z-[100]">
+          <a href="{% url 'store:shop' %}" class="block px-4 py-3 hover:bg-white/10 min-h-[44px] flex items-center">All Baits</a>
+          <div class="px-4 py-2 text-xs uppercase tracking-wide muted">By Shape</div>
+          {% for s in shapes %}
+          <a href="{% url 'store:shop' %}?shape={{ s.slug }}#shape-{{ s.slug }}" class="block px-4 py-2 hover:bg-white/10 min-h-[44px] flex items-center pl-6">{{ s.name }}</a>
+          {% endfor %}
+          <hr class="my-1 border-white/10">
+          <a href="{% url 'store:limited' %}" class="block px-4 py-3 hover:bg-white/10 min-h-[44px] flex items-center">Limited Drops</a>
+          <a href="{% url 'store:colors' %}" class="block px-4 py-3 hover:bg-white/10 min-h-[44px] flex items-center">Color Library</a>
+          <span class="block px-4 py-3 muted cursor-not-allowed min-h-[44px] flex items-center">Bundles (Coming soon)</span>
         </div>
       </div>
-      <a href="{% url 'store:about' %}" class="text-white hover:opacity-80 py-3 min-h-[44px] flex items-center">About us</a>
+      <a href="{% url 'store:limited' %}" class="text-white hover:opacity-80 py-3 min-h-[44px] flex items-center">Limited</a>
       <a href="{% url 'store:contact' %}" class="text-white hover:opacity-80 py-3 min-h-[44px] flex items-center">Contact</a>
       <a href="{% url 'store:stories' %}" class="text-white hover:opacity-80 py-3 min-h-[44px] flex items-center">Stories</a>
-    </div>
-    <!-- Desktop: right-side icons (hidden on mobile) -->
-    <div class="hidden md:flex absolute right-6 items-center gap-2 text-white">
+      <a href="{% url 'store:about' %}" class="text-white hover:opacity-80 py-3 min-h-[44px] flex items-center muted">About us</a>
+      </div>
+      <!-- Desktop: right-side icons (hidden on mobile) -->
+      <div class="hidden md:flex items-center gap-2 text-white shrink-0">
       <div class="relative flex items-center">
         <form id="searchForm" action="{% url 'store:search' %}" method="get" class="hidden absolute right-8">
           <input id="searchInput" name="q" type="search" placeholder="Search products..." class="w-48 sm:w-64 max-w-[calc(100vw-8rem)] bg-gray-800 border border-white/10 rounded px-3 py-2 text-white text-sm" autocomplete="off">
@@ -141,20 +176,29 @@
         <span class="cart-badge-mobile absolute top-1 right-1 bg-white text-black text-xs font-bold rounded-full h-5 w-5 flex items-center justify-center hidden">0</span>
       </button>
     </div>
+    </div>
   </nav>
 
   <!-- Mobile menu panel (below logo + nav) -->
   <div id="mobileMenu" class="hidden fixed inset-0 z-40 bg-black pt-36">
     <div class="overflow-y-auto h-full px-4 pb-8 space-y-6">
+      <div class="flex items-center gap-2 py-2 border-b border-white/10 mb-2 muted text-sm">
+        <span>EN</span><span>|</span><span>EUR</span>
+      </div>
       <nav class="flex flex-col border-b border-white/10 pb-4">
         <a href="/" class="text-white py-3 min-h-[44px] flex items-center border-b border-white/5">Home</a>
-        <a href="{% url 'store:product_list' %}" class="text-white py-3 min-h-[44px] flex items-center border-b border-white/5">Shop</a>
-        {% for c in nav_categories %}
-        <a href="{% url 'store:category_detail' category_slug=c.slug %}" class="muted py-3 min-h-[44px] flex items-center border-b border-white/5 pl-4">{{ c.name }}</a>
+        <a href="{% url 'store:shop' %}" class="text-white py-3 min-h-[44px] flex items-center border-b border-white/5">All Baits</a>
+        <span class="text-xs uppercase tracking-wide muted py-2 pl-2">By Shape</span>
+        {% for s in shapes %}
+        <a href="{% url 'store:shop' %}?shape={{ s.slug }}#shape-{{ s.slug }}" class="muted py-3 min-h-[44px] flex items-center border-b border-white/5 pl-4">{{ s.name }}</a>
         {% endfor %}
-        <a href="{% url 'store:about' %}" class="text-white py-3 min-h-[44px] flex items-center border-b border-white/5">About us</a>
-        <a href="{% url 'store:contact' %}" class="text-white py-3 min-h-[44px] flex items-center border-b border-white/5">Contact</a>
+        <a href="{% url 'store:limited' %}" class="text-white py-3 min-h-[44px] flex items-center border-b border-white/5">Limited Drops</a>
+        <a href="{% url 'store:colors' %}" class="text-white py-3 min-h-[44px] flex items-center border-b border-white/5">Color Library</a>
+        <span class="muted py-3 min-h-[44px] flex items-center border-b border-white/5 pl-4">Bundles (Coming soon)</span>
+        <a href="{% url 'store:limited' %}" class="text-white py-3 min-h-[44px] flex items-center border-b border-white/5">Limited</a>
         <a href="{% url 'store:stories' %}" class="text-white py-3 min-h-[44px] flex items-center border-b border-white/5">Stories</a>
+        <a href="{% url 'store:about' %}" class="muted py-3 min-h-[44px] flex items-center border-b border-white/5">About us</a>
+        <a href="{% url 'store:contact' %}" class="text-white py-3 min-h-[44px] flex items-center border-b border-white/5">Contact</a>
       </nav>
       <div class="border-b border-white/10 pb-4">
         <form action="{% url 'store:search' %}" method="get" class="w-full">
@@ -184,7 +228,7 @@
     </div>
   </div>
 
-  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+  <main class="max-w-6xl 2xl:max-w-7xl mx-auto px-4 sm:px-6 py-8">
     {% if messages %}
     <div class="mb-6">
       {% for message in messages %}
@@ -198,7 +242,7 @@
   </main>
 
   <footer class="mt-10 border-t" style="border-color: var(--border);">
-    <div class="max-w-6xl mx-auto px-4 py-8 flex flex-col md:flex-row gap-4 md:items-center md:justify-between">
+    <div class="max-w-6xl 2xl:max-w-7xl mx-auto px-4 py-8 flex flex-col md:flex-row gap-4 md:items-center md:justify-between">
       <div class="text-sm muted">© {% now "Y" %} MyShop. Built with Django.</div>
       {% if docs_url %}
       <a href="{{ docs_url }}" target="_blank" rel="noopener noreferrer" class="text-sm muted hover:underline">Docs</a>
@@ -320,6 +364,8 @@
     setupDropdown('shopDropdownBtn', 'shopDropdown');
     // User dropdown
     setupDropdown('userDropdownBtn', 'userDropdown');
+    // Limited Drops sort dropdown (no-op when not on limited page)
+    setupDropdown('limitedSortDropdownBtn', 'limitedSortDropdown');
     
     // Mobile menu toggle
     (function(){

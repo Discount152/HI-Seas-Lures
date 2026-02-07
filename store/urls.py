@@ -6,6 +6,10 @@ app_name = "store"
 urlpatterns = [
     # Pages
     path("", views.home, name="home"),
+    path("shop/", views.shop, name="shop"),
+    path("limited/", views.limited, name="limited"),
+    path("bundles/", views.bundles, name="bundles"),
+    path("colors/", views.colors, name="colors"),
     path("products/", views.product_list, name="product_list"),
     path("products/<slug:slug>/", views.product_detail, name="product_detail"),
     path("search/", views.search, name="search"),

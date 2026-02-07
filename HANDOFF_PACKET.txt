@@ -1,0 +1,384 @@
+================================================================================
+MYSHOP — FULL HANDOFF PACKET
+================================================================================
+Generated: 2026-02-07
+Purpose: Document everything implemented from the beginning until now. No room for
+error or misunderstanding. For developers, QA, or stakeholders taking over.
+
+================================================================================
+1. PROJECT OVERVIEW
+================================================================================
+
+- Project name: myshop
+- Type: E-commerce storefront (Django) + staff backoffice (Next.js consuming Django API)
+- Architecture: Mixed (ADR 0001): Django backend as source of truth; Django templates
+  for storefront; separate Next.js app for backoffice UX. CORS/CSRF configured for
+  backoffice at http://localhost:3000 (and 3001).
+- Repo root: Contains Django project (config/), store app (store/), backoffice API (bo/),
+  and optionally a separate backoffice/ directory for the Next.js frontend (see scripts).
+
+================================================================================
+2. TECH STACK & DEPENDENCIES
+================================================================================
+
+- Python: >=3.13,<4 (Poetry)
+- Django: ^6.0.1
+- django-environ, psycopg[binary], whitenoise, stripe, Pillow
+- django-allauth (account + socialaccount, e.g. Google)
+- django-cors-headers (for /bo/api/ from Next.js)
+- reportlab, qrcode[pil] (inventory labels PDF)
+- Dev: ruff, pytest, pytest-django
+
+Package management: Poetry (pyproject.toml). requirements.txt may exist for non-Poetry use.
+
+================================================================================
+3. ENVIRONMENT & CONFIGURATION
+================================================================================
+
+- .env: Required. Copy from .env.example. Do not commit .env.
+- .env.example contains:
+  - DEBUG=1
+  - SECRET_KEY=
+  - ALLOWED_HOSTS=127.0.0.1,localhost
+  - DATABASE_URL=
+
+- settings.py (config/settings.py) also reads:
+  - STRIPE_PUBLIC_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET (default "")
+  - CORS_ALLOWED_ORIGINS: localhost:3000, 127.0.0.1:3000, 3001 variants
+  - CORS_ALLOW_CREDENTIALS = True
+  - CORS_URLS_REGEX = r"^/bo/api/.*$"
+  - CSRF_TRUSTED_ORIGINS: same origins as CORS
+  - SESSION_COOKIE_SAMESITE = "Lax", SESSION_COOKIE_AGE = 86400
+  - CSRF_COOKIE_HTTPONLY = False (so JS can read for API)
+  - LIMITED_DROP_ENABLED = False (storefront UX: show Limited Drop module on home when True)
+  - DOCS_URL (optional, for footer; default in context_processors is localhost:3001)
+
+Database: Use DATABASE_URL. Typical: sqlite:///db.sqlite3 or postgresql://user:pass@host:port/dbname.
+Migrations: store and Django built-in; run: poetry run python manage.py migrate.
+
+================================================================================
+4. URL ROUTING (config/urls.py)
+================================================================================
+
+- /admin/ — Django admin
+- /accounts/ — django-allauth (login, signup, password reset, social)
+- /bo/ — Backoffice web (currently no views; reserved)
+- /bo/api/ — Backoffice JSON API (see Section 10)
+- / — Store app (store.urls): homepage, shop, limited, products, cart, checkout, etc.
+
+Static/Media: In DEBUG, static and media served from STATIC_URL and MEDIA_URL (e.g. /static/, /media/).
+STATIC_ROOT = staticfiles, MEDIA_ROOT = media. Whitenoise for static in production.
+
+================================================================================
+5. STORE APP — MODELS (store/models.py)
+================================================================================
+
+Profile
+- OneToOne to User. Fields: phone, shipping_name, street, city, postcode, stripe_customer_id, is_member.
+- Created automatically on User creation (store.signals).
+
+Product
+- name, slug (unique), sku (optional, unique, uppercase/alphanumeric/dash/underscore via RegexValidator).
+- description, price_cents, weight_grams (default 500, for shipping).
+- image (ImageField, upload_to='products/', optional).
+- is_active (default True). MVP: used as "in stock" on storefront.
+- is_archived (default False, db_index). Archived products are hidden from storefront and cannot be published.
+- is_published (default False, db_index). Only published products appear on storefront listings/detail.
+- is_limited_drop (default False, db_index). Flag for "Limited Drop" feature.
+- limited_drop_released_at (DateTimeField, null/blank, db_index). Set when product first goes "live" as limited+published.
+- created_at, updated_at.
+- clean(): normalizes SKU (strip, upper, empty string -> None).
+- save(): (1) If is_archived, forces is_published = False. (2) When transitioning to "live" (published + limited_drop, not archived) from not live, sets limited_drop_released_at = now.
+- Properties: image_url, price_formatted, primary_image_url (Product.image else gallery is_primary else first by sort_order).
+
+ProductSkuAlias
+- sku (unique), product (FK), is_active, created_at. Used so legacy SKU strings (e.g. after SKU edit) still resolve to product for printed labels.
+
+StockLevel
+- product (FK), location_id (default "main"), quantity, reserved_quantity, reorder_point, reorder_quantity, last_movement_at, created_at, updated_at.
+- UniqueConstraint (product, location_id). Properties: available_quantity, is_low_stock.
+
+StockMovement
+- movement_id (UUID, unique), product, stock_level (nullable), location_id, movement_type (choices: adjustment, sale, cycle_count, receipt, return, transfer, damage), quantity_delta, quantity_before, quantity_after, reference_type, reference_id, user (nullable), notes, created_at.
+- clean(): validates location_id vs stock_level, and quantity_after = quantity_before + quantity_delta.
+
+Order
+- user (nullable), created_at, updated_at, status (PENDING, PAID, FAILED).
+- email, phone, shipping_name, street, city, postcode, shipping_country (default NL).
+- currency (default EUR), subtotal_cents, discount_cents, shipping_cents, total_cents.
+- stripe_payment_intent_id. Property: total_formatted.
+
+OrderItem
+- order, product, product_name, unit_price_cents, weight_grams, quantity, line_total_cents (snapshot at checkout).
+
+ProductImage
+- product (FK, related_name gallery_images), image (upload_to products/gallery/), alt_text, sort_order, is_primary. Meta ordering: sort_order, id.
+
+VisitorDay
+- visitor_id (UUID), day (date), hits, first_seen_at, last_seen_at. UniqueConstraint (visitor_id, day). Used for unique visitor metrics (e.g. week-over-week).
+
+================================================================================
+6. STORE APP — CART, SHIPPING, INVENTORY (store/cart.py, shipping.py, inventory.py)
+================================================================================
+
+Cart (store/cart.py)
+- Session key: "cart". Structure: dict mapping product_id (string) -> quantity.
+- add(request, product_id, qty), set_qty(request, product_id, qty), remove(request, product_id), clear(request).
+- get_lines_and_total(request): returns (list of CartLine, subtotal_cents). CartLine has product, quantity, line_total_cents, line_total_formatted. Products that are not is_active or are is_archived or not is_published are skipped (not included in lines).
+
+Shipping (store/shipping.py)
+- Dutch postcode validation (1234 AB). normalize_postcode(), validate_dutch_postcode().
+- SHIPPING_RATES: weight brackets (e.g. up to 2kg €4.50, 2–5kg €7.25, …).
+- FREE_SHIPPING_THRESHOLD_CENTS = 5000 (€50). get_free_shipping_remaining(subtotal_cents).
+- calculate_shipping_cost(total_weight_grams, subtotal_cents, postcode) -> (shipping_cents, description). Raises ValueError if postcode invalid.
+- format_cents_as_euro(cents).
+
+Inventory (store/inventory.py)
+- resolve_product(sku=None, product_id=None): resolve by Product.sku or ProductSkuAlias (active). Raises ValueError or Product.DoesNotExist.
+- get_or_create_stock_level(product, location_id="main") with select_for_update (concurrency-safe).
+- create_stock_movement(...): single entry point for stock mutations. Validates movement_type, quantity_delta/counted_quantity (CYCLE_COUNT uses counted_quantity), idempotency via movement_id. Updates StockLevel.quantity and last_movement_at.
+- cycle_count(): convenience wrapper for CYCLE_COUNT.
+- apply_order_paid_inventory(order, location_id="main"): decrements stock for each order item with movement_type SALE; idempotent per order item via uuid5(movement_id).
+
+================================================================================
+7. STORE APP — SIGNALS & MIDDLEWARE
+================================================================================
+
+Signals (store/signals.py)
+- post_save on User: create Profile when created=True. Imported in store.apps.StoreConfig.ready().
+
+Middleware (store/middleware.py)
+- VisitorTrackingMiddleware: for non-GET/HEAD or staff or paths under /admin/, /bo/, /static/, /media/, /stripe/, or exact /favicon.ico, /robots.txt — no tracking. Otherwise sets ms_vid cookie (UUID), records/updates VisitorDay (visitor_id, day, hits, last_seen_at). Cookie max_age 2 years, httponly, samesite Lax.
+
+================================================================================
+8. STORE APP — CONTEXT PROCESSORS (store/context_processors.py)
+================================================================================
+
+- categories: nav_categories from store.categories.CATEGORIES.
+- docs_url: docs_url from settings (DOCS_URL) or default localhost:3001.
+- store_ux: shapes (store.shapes.SHAPES), show_limited_drop (LIMITED_DROP_ENABLED), free_shipping_threshold_formatted (from shipping.FREE_SHIPPING_THRESHOLD_CENTS).
+
+Categories (store/categories.py): CATEGORIES list (slug, name, keywords); CATEGORY_BY_SLUG.
+Shapes (store/shapes.py): SHAPES list (slug, name, tagline, tags); SHAPE_BY_SLUG. Used in nav, Shop by Shape, /shop.
+
+================================================================================
+9. STORE APP — VIEWS & URLS (store/views.py, store/urls.py)
+================================================================================
+
+Pages
+- home: Featured products (published, not archived, last 8), random limited drop product for card. Template: store/home.html. Home layout: hero band (full-width section) with grid: left column = Hero card + Builder card (section id="builder", scroll-mt-24); right column = Sidebar (Limited Drop card + Shipping card). Builder card is in same left column as Hero to avoid gap under hero; #builder kept for anchor "Start the Builder".
+- product_list: All products is_archived=False, is_published=True. Template: product_list.html.
+- product_detail(slug): 404 if archived or not published. Image list: Product.image then gallery_images. Category from CATEGORIES keywords; related products by category or random. Template: product_detail.html.
+- shop: Curated shop page; ?shape= filter. Template: shop.html.
+- limited: Published, not archived, is_limited_drop; paginated 12; sort=newest|oldest (by limited_drop_released_at). Template: limited.html.
+- search: GET q. Exact match name/slug -> redirect to product_detail. Else token AND search on name/description; if multi-word and single result -> redirect to product. Else product_list with search_query.
+- about, contact, stories, colors, bundles: coming_soon.html with page_title.
+- category_index, category_detail(category_slug): category_index.html, category_detail.html (products by category keywords, published not archived).
+
+Account
+- profile (login_required): GET/POST; get_or_create Profile; last 5 orders; update phone, shipping fields. Template: profile.html.
+
+Cart (session-based)
+- cart_detail: Cart page; lines, total_cents, total_formatted. Template: cart.html.
+- cart_add(product_id): POST. Blocks archived/unpublished (redirect or JSON 400); blocks inactive (out of stock). Adds qty. Returns JSON if X-Requested-With: XMLHttpRequest else redirect.
+- cart_update(product_id): POST. Same blocks. set_qty. JSON or redirect.
+- cart_remove(product_id): POST. remove. JSON or redirect.
+- cart_data: GET. Returns cart_data_json (items, item_count, subtotal, total_weight_grams, free_shipping_remaining, free_shipping_threshold_cents).
+- estimate_shipping: POST (JSON or form). calculate_shipping_cost; returns success, postcode, shipping_cents, total_cents, etc. or error.
+
+Checkout
+- checkout: GET. Empty cart -> redirect home. Any line archived/unpublished or inactive -> message and redirect cart. Renders checkout.html with lines, subtotal, total_weight, free_shipping_threshold, stripe_public_key, profile (if logged in), is_member.
+- init_payment_intent: POST. Creates Stripe PaymentIntent (and CustomerSession if logged in). Member discount 10% off subtotal. Stores pending_payment_intent_id, pending_subtotal_cents, pending_discount_cents in session. Returns clientSecret, paymentIntentId, discountCents, isMember, optional customerSessionClientSecret.
+- update_payment_intent: POST. Body postcode. Updates PaymentIntent amount (subtotal - discount + shipping). Stores pending_total_cents, pending_shipping_cents.
+- create_order: POST. Body: email, phone, shipping_name, street, city, postcode. Creates Order (PENDING), OrderItems, updates PaymentIntent metadata order_id, clears session payment keys. Returns orderId.
+- checkout_success: GET ?payment_intent=. If order PAID, clear cart and render success. If PENDING, can check Stripe for succeeded/failed and update order status + apply_order_paid_inventory on success; clear cart on success.
+- stripe_webhook: POST, csrf_exempt. Verifies Stripe signature. payment_intent.succeeded: update order to PAID, call apply_order_paid_inventory. payment_intent.payment_failed: update order to FAILED.
+
+All cart/checkout views that accept product or cart lines enforce: no archived, must be published, must be is_active (storefront visibility and stock).
+
+================================================================================
+10. BACKOFFICE API (bo/views.py, bo/views_products.py, bo/api_urls.py)
+================================================================================
+
+Authentication: All API endpoints under /bo/api/ use @require_staff_api: 401 if not authenticated, 403 if not staff. Session + CSRF for browser/Next.js (credentials, CORS).
+
+Root: GET /bo/api/ — api_root: name, version 0.3.1, endpoints map.
+Identity: GET /bo/api/me/ — me: is_authenticated, is_staff, is_superuser, can_emergency_admin, email, name.
+
+Metrics
+- GET /bo/api/metrics/net-sales/ — net_sales: net = gross - returns - discounts - allowances - shipping (Order: subtotal_cents, discount_cents, shipping_cents). Optional ?breakdown=true.
+- GET /bo/api/metrics/net-sales-week-compare/ — current week vs previous week (Sunday–Saturday) net sales.
+- GET /bo/api/metrics/orders-fulfilled-week-compare/ — fulfilled order counts; fulfillment detected by is_fulfilled/fulfilled_at/shipped_at or status FULFILLED/SHIPPED etc., else fallback paid with warning.
+- GET /bo/api/metrics/visitors-week-compare/ — current_week_visitors, previous_week_visitors (VisitorDay distinct visitor_id).
+- GET /bo/api/metrics/revenue-analytics/ — ?range=7d|14d|this_month|3m|6m|12m. Points per day: revenue_cents, orders (paid orders).
+
+Orders
+- GET /bo/api/orders/ — list: date range, status, q, min_total, max_total, country, user_type (guest|registered), ordering, pagination. Annotates items_count.
+- GET /bo/api/orders/<id>/ — order_detail with items.
+- POST /bo/api/orders/bulk-status/ — body order_ids, status (PAID|PENDING|FAILED). On PAID transition calls apply_order_paid_inventory.
+- GET /bo/api/orders/export.csv — same filters as list, CSV stream.
+- GET /bo/api/pages/orders/summary/ — KPIs, series_daily, status_breakdown, top_shipping_countries; optional compare period.
+
+Products (bo/views_products.py)
+- GET /bo/api/products/ — list: q, is_active, archived (default false), ordering, optional date range for units_sold/revenue_cents. Returns list with primary_image_url, is_archived, is_published, is_limited_drop, limited_drop_released_at.
+- POST /bo/api/products/ — product_create: name (required), slug (optional, else slugify(name)), price_cents, weight_grams, sku, description, is_active, is_published, is_limited_drop. full_clean; 201 + product detail.
+- GET /bo/api/products/<id>/ — product_detail (full detail + images).
+- PATCH /bo/api/products/<id>/ — product_patch: name, slug, description, price_cents, weight_grams, sku, is_active, is_published, is_limited_drop. Rules: (1) If setting is_published=True and product is_archived, returns 400 "Unarchive first." (2) When is_published or is_limited_drop changed, full save() so Product.save() can set limited_drop_released_at. (3) SKU change: old SKU saved as ProductSkuAlias. (4) Duplicate slug/sku validated.
+- POST /bo/api/products/<id>/archive/ — product_archive: sets is_archived=True, is_published=False, save.
+- POST /bo/api/products/<id>/unarchive/ — product_unarchive: is_archived=False.
+- POST /bo/api/products/<id>/images/ — product_images_upload: multipart "files" or "file". Creates ProductImage(s), sort_order, first image is_primary if none. Returns images + primary_image_url.
+- PATCH /bo/api/products/<id>/images/<image_id>/ — sort_order, is_primary (clears others).
+- DELETE /bo/api/products/<id>/images/<image_id>/ — delete; if was primary, set first remaining to primary.
+- GET /bo/api/pages/products/summary/ — KPIs, top_by_revenue, top_by_units, series_new_products.
+
+Customers
+- GET /bo/api/customers/ — list by email (date range, status=PAID), q, user_type, is_member. Lifetime orders/spend per email.
+- GET /bo/api/customers/<email_key>/ — detail: order history, shipping_addresses.
+- GET /bo/api/pages/customers/summary/ — unique_customers, new/returning, repeat_purchase_rate, avg_orders_per_customer.
+
+Discounts
+- GET /bo/api/pages/discounts/summary/ — discount KPIs, series_daily.
+
+Inventory
+- GET /bo/api/inventory/lookup/ — ?sku= or ?product_id=, ?location_id=. resolve_product; get_or_create StockLevel. Returns product + stock_level.
+- GET|POST /bo/api/inventory/movements/ — list (filters: product_id, sku, movement_type, location_id, date range, user_id) or create (body: sku/product_id, movement_type, quantity_delta or counted_quantity, location_id, reference_type, reference_id, notes, movement_id). create_stock_movement; 201 or 200 idempotent.
+- GET /bo/api/inventory/movements/<uuid:movement_id>/ — movement detail.
+- GET /bo/api/inventory/levels/ — list StockLevels; filters q, location_id, is_active, low_stock, negative.
+- GET /bo/api/inventory/summary/ — low_stock_count, negative_stock_count, movements_last_24h, top_moved_products.
+- GET /bo/api/inventory/labels.pdf — PDF of product labels (name, SKU, QR with payload MB|SKU). Query: product_ids, low_stock=1, location_id.
+
+Dashboard
+- GET /bo/api/pages/dashboard/recent-orders/ — last N orders (limit param).
+- GET /bo/api/pages/dashboard/recent-activity/ — paid orders + low-stock alerts, sorted by at.
+
+Note: Legacy bo/views.py also had products_list, product_detail, product_update (PATCH) that are superseded by views_products. api_urls.py uses views_products for products (list, detail, archive, unarchive, images); the old product_update in views.py is not in api_urls — PATCH is handled by views_products.product_patch.
+
+================================================================================
+11. STOREFRONT TEMPLATES (store/templates/)
+================================================================================
+
+- store/base.html: Tailwind CDN, dark theme (black bg, card styles, btn-grad, cart-drawer styles). Nav, cart drawer, footer. Blocks: title, content.
+- store/home.html: Hero band (left: Hero card + Builder card #builder; right: Limited Drop card + Shipping card). Shop by Shape grid, Top Selling (featured), optional sections. free_shipping_threshold_formatted for sidebar.
+- store/shop.html: Shape cards, ?shape= filter.
+- store/limited.html: Paginated limited drops, sort dropdown (newest/oldest).
+- store/product_list.html, product_detail.html: Product listing and detail (gallery, breadcrumb, related).
+- store/cart.html: Cart lines, totals, free shipping progress.
+- store/checkout.html: Shipping form, Stripe Payment Element, init/update payment intent, create order (JS).
+- store/checkout_success.html: Order confirmation, clear cart only when paid.
+- store/category_index.html, category_detail.html: Category list and products.
+- store/profile.html: Profile form, recent orders.
+- store/coming_soon.html: Stub for about, contact, stories, colors, bundles.
+- store/_shape_card.html: Include for shape card.
+- account/*: allauth (login, logout, signup, password_reset, email_confirm, verification_sent).
+
+Static: store/static/store/images/ — banner-image.png, limited-drop-placeholder.png, logo.png.
+
+================================================================================
+12. DJANGO ADMIN (store/admin.py)
+================================================================================
+
+- ProfileAdmin: list_display user, is_member, shipping_city, stripe_customer_id; list_filter is_member; search user__email, shipping_name.
+- ProductAdmin: list_display name, price_cents, weight_grams, is_active, image_preview, created_at; prepopulated slug; inlines ProductImageInline; fieldsets name/slug/description/image, price/weight, is_active. Note: is_archived, is_published, is_limited_drop exist on Product but are not in admin fieldsets — primary workflow is Backoffice API/UI.
+- OrderAdmin: list_display id, status, user, email, total_formatted, created_at; OrderItemInline readonly.
+
+================================================================================
+13. MIGRATIONS (store/migrations/)
+================================================================================
+
+0001_initial — Profile, Product (base fields).
+0002_add_product_weight_and_image — weight_grams, image.
+0003_order_orderitem — Order, OrderItem.
+0004_order_discount_cents_order_user_profile — discount_cents, user FK on Order, Profile.
+0005_productimage — ProductImage.
+0006_visitorday — VisitorDay.
+0007_add_order_indexes — indexes on Order.
+0008_add_product_sku — Product.sku.
+0009_add_inventory_models — StockLevel, StockMovement (with constraints/indexes).
+0010_add_product_sku_alias — ProductSkuAlias.
+0011_add_product_archive_updated_at_and_image_primary — is_archived, updated_at, ProductImage.is_primary.
+0012_add_product_published_limited_drop — is_published, is_limited_drop, limited_drop_released_at (indexed).
+0013_data_publish_existing_products — data migration (e.g. set is_published for existing products if desired).
+
+Always run migrations after pull: poetry run python manage.py migrate.
+
+================================================================================
+14. SCRIPTS & DEV WORKFLOW
+================================================================================
+
+- start_project.ps1: Ensures .env, optional compose, poetry install (with -Install), migrate, runs Django server (new window by default), optional browser/Cursor. See README_DEV_START.md.
+- stop_project.ps1: Stops Django server (by PID) and optionally compose. -Purge for volumes.
+- dev-backoffice.ps1: cd backoffice; pnpm install if no node_modules; pnpm dev. (Next.js backoffice runs on port 3000.)
+- dev-promote-superuser.ps1, dev-wikijs.ps1: See repo.
+- setup_backoffice.ps1: See repo.
+
+First run: Set DATABASE_URL (and optionally STRIPE_* in .env). Run .\start_project.ps1 -UseSqliteDefault or with Postgres. For backoffice UI: start Django, then run backoffice dev server (e.g. scripts/dev-backoffice.ps1) and log in with a staff user.
+
+================================================================================
+15. TESTING
+================================================================================
+
+- pytest + pytest-django. Config: pytest.ini.
+- bo/tests/: test_me_endpoint.py, test_revenue_analytics.py.
+- store/tests.py: present (content not listed here).
+- Run: poetry run pytest (or poetry run pytest bo/ store/).
+
+================================================================================
+16. STRIPE & CHECKOUT FLOW (SUMMARY)
+================================================================================
+
+1. Checkout page loads; JS calls init_payment_intent (POST). Gets clientSecret; optionally customerSessionClientSecret for saved methods. Member 10% discount applied.
+2. User fills shipping; on postcode change, update_payment_intent (POST) updates PaymentIntent amount (subtotal - discount + shipping).
+3. User submits; create_order (POST) creates Order PENDING + OrderItems, links PaymentIntent metadata order_id, clears session keys.
+4. Stripe confirms payment; redirect to checkout/success?payment_intent=xxx.
+5. checkout_success: if order PAID, show success and cart cleared. If PENDING, may retrieve PaymentIntent and set PAID + apply_order_paid_inventory, then clear cart.
+6. Webhook stripe_webhook: payment_intent.succeeded -> set order PAID, apply_order_paid_inventory. payment_intent.payment_failed -> set order FAILED.
+
+Stripe keys: STRIPE_PUBLIC_KEY (frontend), STRIPE_SECRET_KEY (backend), STRIPE_WEBHOOK_SECRET (webhook signing). Webhook URL: /stripe/webhook/.
+
+================================================================================
+17. PRODUCT VISIBILITY & LIFECYCLE (STOREfront vs BO)
+================================================================================
+
+Storefront (all product listings, detail, cart, checkout):
+- Product must be: is_archived=False, is_published=True. Product detail returns 404 if archived or not published.
+- is_active: Treated as "in stock"; if False, add-to-cart is blocked (product may still be visible depending on page; product_detail and cart/checkout enforce).
+
+Backoffice:
+- Can create product with is_published False, is_limited_drop False. Can PATCH is_published, is_limited_drop. Cannot set is_published=True if is_archived=True (API returns 400). Archive endpoint sets is_archived=True and is_published=False.
+- Product.save(): On save, if is_archived then is_published=False. When transitioning to "live" (published + limited_drop, not archived) from not live, limited_drop_released_at = now.
+
+================================================================================
+18. BACKOFFICE FRONTEND (NEXT.JS)
+================================================================================
+
+- Separate app in directory backoffice/ (sibling to config/, store/, bo/). Not part of Django.
+- Started with pnpm (see scripts/dev-backoffice.ps1). Runs on http://localhost:3000 by default.
+- Uses Django session auth; requests to /bo/api/* must send credentials (CORS_ALLOW_CREDENTIALS). CSRF token required for POST/PATCH/DELETE (CSRF_COOKIE_HTTPONLY = False so JS can read).
+- Implements: login (Django session), dashboard, products list/detail/create/edit, product toggles (is_active, is_published, is_limited_drop), archive/unarchive, image upload; orders; customers; inventory; metrics cards; etc. Exact UI and components are in backoffice/ and not enumerated here — treat as consuming the bo API described in Section 10.
+
+================================================================================
+19. CONVENTIONS & GOTCHAS
+================================================================================
+
+- Money: All amounts in cents (integer). EUR. Format with shipping.format_cents_as_euro or similar.
+- Weights: Grams. Product.weight_grams used for shipping and order item snapshot.
+- SKU: Uppercase, alphanumeric + dash + underscore. Empty string normalized to None. ProductSkuAlias preserves old SKU after change for label scanning.
+- Inventory: Single entry point create_stock_movement. Order paid -> apply_order_paid_inventory (SALE, negative qty). Idempotent by movement_id / order item uuid5.
+- Visitor tracking: Excludes staff, /admin/, /bo/, /static/, /media/, /stripe/. Cookie ms_vid.
+- Home layout: Builder card is inside hero band left column (same as Hero) to avoid large gap under hero while keeping sidebar full height. Section id="builder" and scroll-mt-24 preserved for anchor.
+- Limited drop: Home shows random limited drop product in sidebar; /limited/ lists all with sort. limited_drop_released_at set automatically on first "go live" (published + limited_drop, not archived).
+
+================================================================================
+20. FILE REFERENCE (KEY FILES)
+================================================================================
+
+config/settings.py, config/urls.py
+store/models.py, store/views.py, store/urls.py, store/cart.py, store/shipping.py, store/inventory.py, store/signals.py, store/middleware.py, store/context_processors.py, store/categories.py, store/shapes.py, store/admin.py, store/apps.py
+store/templates/store/base.html, home.html, checkout.html, cart.html, product_detail.html, limited.html, shop.html
+bo/views.py, bo/views_products.py, bo/api_urls.py, bo/urls.py
+.env.example, pyproject.toml, README_DEV_START.md
+docs/adr/0001-mixed-architecture.md
+
+================================================================================
+END OF HANDOFF PACKET
+================================================================================
