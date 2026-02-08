@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_DB: wiki
       POSTGRES_USER: wikijs
-      POSTGRES_PASSWORD: wikijsrocks
+      POSTGRES_PASSWORD: ${WIKIJS_DB_PASSWORD:?Set WIKIJS_DB_PASSWORD in .env}
     logging:
       driver: none
     restart: unless-stopped
@@ -20,7 +20,7 @@ services:
       DB_HOST: wikijs_db
       DB_PORT: 5432
       DB_USER: wikijs
-      DB_PASS: wikijsrocks
+      DB_PASS: ${WIKIJS_DB_PASSWORD:?Set WIKIJS_DB_PASSWORD in .env}
       DB_NAME: wiki
     restart: unless-stopped
     ports:

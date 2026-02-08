@@ -23,7 +23,8 @@ environ.Env.read_env(BASE_DIR / ".env")
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-hj6%-fu_-(^=dfy1k&f_l_+%+8o(yymin!g1jtti=(-%b7*kq^'
+# Set SECRET_KEY in .env (generate with: python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())")
+SECRET_KEY = env("SECRET_KEY")
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = env("DEBUG")
