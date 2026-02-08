@@ -46,6 +46,9 @@ Thumbs.db
 logs/
 *.generated.yml
 .start_project_state.json
+_tmp_*
+HANDOFF_PACKET*
+HANDOFF_PACKET.txt
 
 # Testing / coverage
 .coverage
