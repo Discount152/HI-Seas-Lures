@@ -1,3 +1,4 @@
+#Requires -Version 5.1
 <#
 setup_backoffice.ps1
 Run from repo root (e.g. C:\dev\myshop)
