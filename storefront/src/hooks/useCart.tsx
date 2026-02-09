@@ -1,0 +1,103 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import type { CartData } from "@/lib/api";
+import {
+  fetchCart,
+  addToCart as apiAddToCart,
+  updateCartItem as apiUpdateCartItem,
+  removeCartItem as apiRemoveCartItem,
+} from "@/lib/api";
+
+type CartContextType = {
+  cart: CartData | null;
+  loading: boolean;
+  drawerOpen: boolean;
+  openDrawer: () => void;
+  closeDrawer: () => void;
+  refresh: () => Promise<void>;
+  addToCart: (productId: number, qty?: number) => Promise<void>;
+  updateItem: (productId: number, qty: number) => Promise<void>;
+  removeItem: (productId: number) => Promise<void>;
+};
+
+const CartContext = createContext<CartContextType | null>(null);
+
+export function CartProvider({ children }: { children: ReactNode }) {
+  const [cart, setCart] = useState<CartData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const refresh = useCallback(async () => {
+    try {
+      const data = await fetchCart();
+      setCart(data);
+    } catch {
+      // silent — cart may not be available
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  const openDrawer = useCallback(() => setDrawerOpen(true), []);
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+
+  const addToCart = useCallback(
+    async (productId: number, qty = 1) => {
+      const data = await apiAddToCart(productId, qty);
+      setCart(data);
+      setDrawerOpen(true);
+    },
+    []
+  );
+
+  const updateItem = useCallback(async (productId: number, qty: number) => {
+    if (qty <= 0) {
+      const data = await apiRemoveCartItem(productId);
+      setCart(data);
+    } else {
+      const data = await apiUpdateCartItem(productId, qty);
+      setCart(data);
+    }
+  }, []);
+
+  const removeItem = useCallback(async (productId: number) => {
+    const data = await apiRemoveCartItem(productId);
+    setCart(data);
+  }, []);
+
+  return (
+    <CartContext.Provider
+      value={{
+        cart,
+        loading,
+        drawerOpen,
+        openDrawer,
+        closeDrawer,
+        refresh,
+        addToCart,
+        updateItem,
+        removeItem,
+      }}
+    >
+      {children}
+    </CartContext.Provider>
+  );
+}
+
+export function useCart() {
+  const ctx = useContext(CartContext);
+  if (!ctx) throw new Error("useCart must be used within CartProvider");
+  return ctx;
+}

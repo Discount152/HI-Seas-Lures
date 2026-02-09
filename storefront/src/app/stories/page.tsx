@@ -1,0 +1,13 @@
+import Link from "next/link";
+
+export default function StoriesPage() {
+  return (
+    <div className="max-w-2xl mx-auto text-center py-20">
+      <h1 className="text-3xl font-semibold mb-4">Stories</h1>
+      <p className="muted text-lg mb-6">Coming soon</p>
+      <Link href="/" className="px-6 py-3 border border-white/20 rounded font-medium hover:bg-white/10">
+        Back to Home
+      </Link>
+    </div>
+  );
+}
