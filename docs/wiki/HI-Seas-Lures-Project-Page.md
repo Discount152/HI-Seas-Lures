@@ -1,4 +1,4 @@
-# MyShop — Project Page
+# HI Seas Lures — Project Page
 
 *Last updated from repo docs. Sync or copy this content into Wiki.js as needed.*
 
@@ -6,7 +6,7 @@
 
 ## Overview
 
-**MyShop** is an e‑commerce stack with **Django** as the source of truth (storefront, API, Stripe) and a **Next.js** backoffice (TypeScript, Tailwind, App Router) for staff. Local docs run on **Wiki.js** (Docker, port 3001).
+**HI Seas Lures** is an e‑commerce stack with **Django** as the source of truth (storefront, API, Stripe) and a **Next.js** backoffice (TypeScript, Tailwind, App Router) for staff. Local docs run on **Wiki.js** (Docker, port 3001).
 
 ---
 

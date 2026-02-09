@@ -1,8 +1,8 @@
-# MyShop Docs
+# HI Seas Lures Docs
 
 ## Wiki.js project page
 
-- [MyShop Project Page](wiki/MyShop-Project-Page.md) — overview for Wiki.js (copy or sync into your Wiki.js instance).
+- [HI Seas Lures Project Page](wiki/HI-Seas-Lures-Project-Page.md) — overview for Wiki.js (copy or sync into your Wiki.js instance).
 
 ## Runbooks
 

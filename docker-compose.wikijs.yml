@@ -5,6 +5,11 @@ services:
       POSTGRES_DB: wiki
       POSTGRES_USER: wikijs
       POSTGRES_PASSWORD: ${WIKIJS_DB_PASSWORD:?Set WIKIJS_DB_PASSWORD in .env}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wikijs -d wiki"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
     logging:
       driver: none
     restart: unless-stopped
@@ -12,9 +17,10 @@ services:
       - wikijs-db-data:/var/lib/postgresql/data
 
   wikijs:
-    image: ghcr.io/requarks/wiki:2
+    image: ghcr.io/requarks/wiki:2.5
     depends_on:
-      - wikijs_db
+      wikijs_db:
+        condition: service_healthy
     environment:
       DB_TYPE: postgres
       DB_HOST: wikijs_db
