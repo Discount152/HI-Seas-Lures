@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>{% block title %}MyShop{% endblock %}</title>
+  <title>{% block title %}HI Seas Lures{% endblock %}</title>
 
   <!-- Tailwind (great for fast aesthetics) -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -243,7 +243,7 @@
 
   <footer class="mt-10 border-t" style="border-color: var(--border);">
     <div class="max-w-6xl 2xl:max-w-7xl mx-auto px-4 py-8 flex flex-col md:flex-row gap-4 md:items-center md:justify-between">
-      <div class="text-sm muted">© {% now "Y" %} MyShop. Built with Django.</div>
+      <div class="text-sm muted">© {% now "Y" %} HI Seas Lures. Built with Django.</div>
       {% if docs_url %}
       <a href="{{ docs_url }}" target="_blank" rel="noopener noreferrer" class="text-sm muted hover:underline">Docs</a>
       {% endif %}
@@ -547,12 +547,19 @@
         }
 
         // Render items
+        // Helper to escape HTML to prevent XSS
+        function escapeHtml(str) {
+          const div = document.createElement('div');
+          div.textContent = str;
+          return div.innerHTML;
+        }
+
         cartItems.innerHTML = items.map(item => `
-          <div class="flex gap-3 py-3 border-b border-white/10" data-product-id="${item.id}">
+          <div class="flex gap-3 py-3 border-b border-white/10" data-product-id="${escapeHtml(String(item.id))}">
             <!-- Product image -->
             <div class="w-20 h-20 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center shrink-0 overflow-hidden">
               ${item.image_url 
-                ? `<img src="${item.image_url}" alt="${item.name}" class="w-full h-full object-cover">`
+                ? `<img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.name)}" class="w-full h-full object-cover">`
                 : `<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" class="muted">
                     <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
                     <circle cx="8.5" cy="8.5" r="1.5"></circle>
@@ -563,8 +570,8 @@
             
             <!-- Product details -->
             <div class="flex-1 min-w-0">
-              <h3 class="font-medium text-sm truncate">${item.name}</h3>
-              <p class="muted text-sm">${item.price_formatted}</p>
+              <h3 class="font-medium text-sm truncate">${escapeHtml(item.name)}</h3>
+              <p class="muted text-sm">${escapeHtml(item.price_formatted)}</p>
               
               <!-- Quantity controls -->
               <div class="flex items-center gap-2 mt-2">

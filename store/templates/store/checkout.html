@@ -1,5 +1,5 @@
 {% extends "store/base.html" %}
-{% block title %}Checkout · MyShop{% endblock %}
+{% block title %}Checkout · HI Seas Lures{% endblock %}
 
 {% block content %}
 <div class="max-w-6xl mx-auto">
@@ -152,8 +152,8 @@
             <div class="flex gap-3">
               <div class="relative">
                 <div class="w-16 h-16 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center overflow-hidden">
-                  {% if line.product.image %}
-                    <img src="{{ line.product.image.url }}" alt="{{ line.product.name }}" class="w-full h-full object-cover">
+                  {% if line.product.primary_image_url %}
+                    <img src="{{ line.product.primary_image_url }}" alt="{{ line.product.name }}" class="w-full h-full object-cover">
                   {% else %}
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" class="muted">
                       <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
@@ -303,7 +303,11 @@
         paymentReady = true;
       } catch (error) {
         console.error('Payment init error:', error);
-        paymentLoading.innerHTML = `<p class="text-red-400 text-sm text-center">Error: ${error.message}</p>`;
+        const errorP = document.createElement('p');
+        errorP.className = 'text-red-400 text-sm text-center';
+        errorP.textContent = `Error: ${error.message}`;
+        paymentLoading.innerHTML = '';
+        paymentLoading.appendChild(errorP);
       }
     }
 

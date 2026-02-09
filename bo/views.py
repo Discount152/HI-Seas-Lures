@@ -186,7 +186,7 @@ def api_root(request):
     API root endpoint - returns available API endpoints.
     """
     return JsonResponse({
-        "name": "MyShop Backoffice API",
+        "name": "HI Seas Lures Backoffice API",
         "version": "0.3.1",
         "endpoints": {
             "me": "/bo/api/me/",
@@ -505,16 +505,13 @@ def fulfilled_orders_week_compare(request):
 
 
 @require_GET
+@require_staff_api
 def visitors_week_compare(request):
     """
     Unique visitors:
     - current: Sunday 00:00 -> now (week-to-date)
     - previous: previous Sunday 00:00 -> current Sunday 00:00 (full prior week)
     """
-    if not request.user.is_authenticated:
-        return JsonResponse({"detail": "unauthenticated"}, status=401)
-    if not request.user.is_staff:
-        return JsonResponse({"detail": "forbidden"}, status=403)
 
     from store.models import VisitorDay
 
@@ -708,7 +705,10 @@ def _parse_date_range(request, default_days: int = 30) -> tuple[datetime | None,
 
 def _paginate_queryset(qs, request, page_size: int = 50):
     """Paginate queryset and return page data."""
-    page_num = int(request.GET.get("page", 1))
+    try:
+        page_num = int(request.GET.get("page", 1))
+    except (ValueError, TypeError):
+        page_num = 1
     paginator = Paginator(qs, page_size)
     page = paginator.get_page(page_num)
     
@@ -1399,39 +1399,66 @@ def customers_list(request):
     elif is_member == "false":
         qs = qs.filter(user__profile__is_member=False)
     
-    # Group by email and aggregate
-    customer_data = {}
+    # Collect emails in the date-range filtered queryset (determines which customers appear)
+    range_customer_data = {}
     for order in qs.select_related("user", "user__profile"):
         email_key = _normalize_email(order.email)
-        if email_key not in customer_data:
-            customer_data[email_key] = {
+        if email_key not in range_customer_data:
+            range_customer_data[email_key] = {
                 "email": order.email,
                 "email_key": email_key,
-                "lifetime_orders_count": 0,
-                "lifetime_spend_cents": 0,
-                "last_order_date": None,
                 "user_id": order.user_id,
                 "is_member": order.user.profile.is_member if order.user and hasattr(order.user, "profile") else False,
             }
-    
-    # Get lifetime totals (all paid orders, not just date range)
-    # Note: Date range filters which customers appear, but totals shown are lifetime
+
+    if not range_customer_data:
+        # Short-circuit: no customers in range
+        return JsonResponse({
+            "results": [],
+            "count": 0,
+            "page": 1,
+            "page_size": 50,
+        })
+
+    # Get lifetime totals via a single aggregated query (not N+1)
+    from django.db.models import Max, Min
     all_paid = Order.objects.filter(status=Order.Status.PAID)
-    for email_key, data in customer_data.items():
-        lifetime_orders = all_paid.filter(email__iexact=data["email"])
-        data["lifetime_spend_cents"] = sum(o.total_cents for o in lifetime_orders)
-        data["lifetime_orders_count"] = lifetime_orders.count()
-        last_order = lifetime_orders.order_by("-created_at").first()
-        if last_order:
-            data["last_order_date"] = last_order.created_at.isoformat()
-        data["aov_cents"] = int(data["lifetime_spend_cents"] / data["lifetime_orders_count"]) if data["lifetime_orders_count"] > 0 else 0
-    
-    # Convert to list and sort
-    customers = list(customer_data.values())
+    lifetime_agg = (
+        all_paid
+        .values("email")
+        .annotate(
+            lifetime_orders_count=Count("id"),
+            lifetime_spend_cents=Coalesce(Sum("total_cents"), 0),
+            last_order_date=Max("created_at"),
+        )
+    )
+    # Build a lookup keyed by normalized email
+    lifetime_lookup = {}
+    for row in lifetime_agg:
+        lifetime_lookup[_normalize_email(row["email"])] = row
+
+    # Merge range customers with lifetime aggregates
+    customers = []
+    for email_key, data in range_customer_data.items():
+        agg = lifetime_lookup.get(email_key, {})
+        spend = agg.get("lifetime_spend_cents", 0)
+        count = agg.get("lifetime_orders_count", 0)
+        last_dt = agg.get("last_order_date")
+        customers.append({
+            **data,
+            "lifetime_orders_count": count,
+            "lifetime_spend_cents": spend,
+            "last_order_date": last_dt.isoformat() if last_dt else None,
+            "aov_cents": int(spend / count) if count > 0 else 0,
+        })
+
     customers.sort(key=lambda x: x["lifetime_spend_cents"], reverse=True)
-    
-    # Paginate manually
-    page_num = int(request.GET.get("page", 1))
+
+    # Paginate
+    try:
+        page_num = int(request.GET.get("page", 1))
+    except (ValueError, TypeError):
+        page_num = 1
     page_size = 50
     paginator = Paginator(customers, page_size)
     page = paginator.get_page(page_num)
@@ -1497,15 +1524,21 @@ def customer_detail(request, email_key: str):
             }
     
     paid_orders = orders.filter(status=Order.Status.PAID)
-    
+    paid_agg = paid_orders.aggregate(
+        total_spend=Coalesce(Sum("total_cents"), 0),
+        order_count=Count("id"),
+    )
+    spend = paid_agg["total_spend"]
+    count = paid_agg["order_count"]
+
     return JsonResponse({
         "email": first_order.email,
         "phone": first_order.phone or (user.profile.phone if user and hasattr(user, "profile") else ""),
         "user_id": user.id if user else None,
         "is_member": user.profile.is_member if user and hasattr(user, "profile") else False,
-        "lifetime_orders_count": paid_orders.count(),
-        "lifetime_spend_cents": sum(o.total_cents for o in paid_orders),
-        "aov_cents": int(sum(o.total_cents for o in paid_orders) / paid_orders.count()) if paid_orders.count() > 0 else 0,
+        "lifetime_orders_count": count,
+        "lifetime_spend_cents": spend,
+        "aov_cents": int(spend / count) if count > 0 else 0,
         "first_order_date": orders.last().created_at.isoformat() if orders.exists() else None,
         "last_order_date": orders.first().created_at.isoformat() if orders.exists() else None,
         "order_history": order_history,
@@ -1516,56 +1549,70 @@ def customer_detail(request, email_key: str):
 @require_GET
 @require_staff_api
 def customers_summary(request):
-    """Customers page summary: KPIs."""
-    if not request.user.is_authenticated or not request.user.is_staff:
-        return JsonResponse({"detail": "forbidden"}, status=403)
-    
+    """Customers page summary: KPIs — computed via DB aggregation."""
     Order = _order_model()
+    from django.db.models import Min, Max
+    from django.db.models.functions import Lower
+
     start_dt, end_dt = _parse_date_range(request, default_days=30)
-    
-    # Orders in range
-    range_orders = Order.objects.filter(
+
+    # Unique customers in range (DB-side)
+    range_qs = Order.objects.filter(
         created_at__gte=start_dt,
         created_at__lte=end_dt,
         status=Order.Status.PAID,
     )
-    
-    # Unique customers in range
-    unique_emails = set(_normalize_email(o.email) for o in range_orders)
-    
-    # New customers (first order in range)
-    all_orders = Order.objects.filter(status=Order.Status.PAID).order_by("created_at")
-    first_orders_by_email = {}
-    for order in all_orders:
-        email_key = _normalize_email(order.email)
-        if email_key not in first_orders_by_email:
-            first_orders_by_email[email_key] = order.created_at
-    
-    new_customers = sum(
-        1 for email_key in unique_emails
-        if start_dt <= first_orders_by_email.get(email_key, timezone.now()) <= end_dt
+    unique_count = range_qs.annotate(email_lower=Lower("email")).values("email_lower").distinct().count()
+
+    # First-ever order date per customer (DB-side)
+    first_order_agg = (
+        Order.objects.filter(status=Order.Status.PAID)
+        .annotate(email_lower=Lower("email"))
+        .values("email_lower")
+        .annotate(first_order=Min("created_at"))
     )
-    
-    # Returning customers
-    returning_customers = len(unique_emails) - new_customers
-    
-    # Repeat purchase rate (customers with ≥2 paid orders total)
-    all_paid = Order.objects.filter(status=Order.Status.PAID)
-    customer_order_counts = {}
-    for order in all_paid:
-        email_key = _normalize_email(order.email)
-        customer_order_counts[email_key] = customer_order_counts.get(email_key, 0) + 1
-    
-    repeat_customers = sum(1 for count in customer_order_counts.values() if count >= 2)
-    total_customers_all_time = len(customer_order_counts)
+
+    # New customers: first order falls within the date range
+    new_customers = sum(
+        1 for row in first_order_agg
+        if start_dt <= row["first_order"] <= end_dt
+        and row["email_lower"] in set(
+            range_qs.annotate(email_lower=Lower("email"))
+            .values_list("email_lower", flat=True)
+        )
+    )
+
+    # Optimise: get the set of range emails once
+    range_emails = set(
+        range_qs.annotate(email_lower=Lower("email"))
+        .values_list("email_lower", flat=True)
+    )
+    new_customers = sum(
+        1 for row in first_order_agg
+        if row["email_lower"] in range_emails
+        and start_dt <= row["first_order"] <= end_dt
+    )
+
+    returning_customers = unique_count - new_customers
+
+    # Repeat purchase rate (customers with ≥2 paid orders all-time, DB-side)
+    all_paid_agg = (
+        Order.objects.filter(status=Order.Status.PAID)
+        .annotate(email_lower=Lower("email"))
+        .values("email_lower")
+        .annotate(order_count=Count("id"))
+    )
+    total_customers_all_time = all_paid_agg.count()
+    repeat_customers = all_paid_agg.filter(order_count__gte=2).count()
     repeat_rate = (repeat_customers / total_customers_all_time) if total_customers_all_time > 0 else 0.0
-    
+
     # Avg orders per customer (in range)
-    avg_orders = (range_orders.count() / len(unique_emails)) if unique_emails else 0.0
-    
+    range_count = range_qs.count()
+    avg_orders = (range_count / unique_count) if unique_count > 0 else 0.0
+
     return JsonResponse({
         "kpis": {
-            "unique_customers": len(unique_emails),
+            "unique_customers": unique_count,
             "new_customers": new_customers,
             "returning_customers": returning_customers,
             "repeat_purchase_rate": round(repeat_rate, 4),
@@ -1608,17 +1655,26 @@ def discounts_summary(request):
         created_at__lte=end_dt,
     )
     
-    # KPIs
+    # KPIs (DB aggregation, not Python-side)
     discounted_orders = paid_orders.filter(discount_cents__gt=0)
-    discounted_count = discounted_orders.count()
-    discounted_revenue = sum(o.total_cents for o in discounted_orders)
-    total_discount = sum(o.discount_cents for o in paid_orders)
+    disc_agg = discounted_orders.aggregate(
+        discounted_count=Count("id"),
+        discounted_revenue=Coalesce(Sum("total_cents"), 0),
+    )
+    discounted_count = disc_agg["discounted_count"]
+    discounted_revenue = disc_agg["discounted_revenue"]
+
+    total_discount_agg = paid_orders.aggregate(total_discount=Coalesce(Sum("discount_cents"), 0))
+    total_discount = total_discount_agg["total_discount"]
     avg_discount_per_discounted = int(total_discount / discounted_count) if discounted_count > 0 else 0
-    
-    # AOV comparison
-    non_discounted = paid_orders.filter(discount_cents=0)
+
+    # AOV comparison (DB aggregation)
+    non_disc_agg = paid_orders.filter(discount_cents=0).aggregate(
+        non_disc_count=Count("id"),
+        non_disc_revenue=Coalesce(Sum("total_cents"), 0),
+    )
     aov_discounted = int(discounted_revenue / discounted_count) if discounted_count > 0 else 0
-    aov_non_discounted = int(sum(o.total_cents for o in non_discounted) / non_discounted.count()) if non_discounted.count() > 0 else 0
+    aov_non_discounted = int(non_disc_agg["non_disc_revenue"] / non_disc_agg["non_disc_count"]) if non_disc_agg["non_disc_count"] > 0 else 0
     
     # Daily series
     tz = timezone.get_current_timezone()
@@ -1696,9 +1752,13 @@ def orders_bulk_status(request):
     
     Order = _order_model()
     
-    # Validate status transitions (FAILED -> PAID needs review, but allow for now)
-    # In future, you might want to restrict: FAILED -> PAID requires manual review
-    
+    # Status transition validation
+    ALLOWED_TRANSITIONS = {
+        "PENDING": {"PAID", "FAILED"},
+        "PAID": {"PENDING"},       # Allow refund/reversal
+        "FAILED": {"PENDING"},     # Allow retry, but NOT direct FAILED->PAID
+    }
+
     updated = 0
     failed = 0
     errors = []
@@ -1714,10 +1774,15 @@ def orders_bulk_status(request):
             errors.append({"order_id": missing_id, "reason": "order not found"})
             failed += 1
         
-        # Update existing orders
+        # Update existing orders with transition validation
         for order in orders:
             try:
-                old_status = order.status
+                old_status = order.status.upper()
+                allowed = ALLOWED_TRANSITIONS.get(old_status, set())
+                if status != old_status and status not in allowed:
+                    errors.append({"order_id": order.id, "reason": f"transition {old_status}->{status} not allowed"})
+                    failed += 1
+                    continue
                 order.status = status
                 order.save(update_fields=["status"])
                 updated += 1
@@ -2506,7 +2571,7 @@ def dashboard_recent_activity(request):
     activities = []
 
     # Recent paid orders: "X purchased N items totaling €Y"
-    for order in Order.objects.filter(status=Order.Status.PAID).order_by("-created_at")[:10]:
+    for order in Order.objects.filter(status=Order.Status.PAID).prefetch_related("items").order_by("-created_at")[:10]:
         items_count = sum(item.quantity for item in order.items.all())
         total_fmt = f"€{order.total_cents / 100:.2f}"
         activities.append({

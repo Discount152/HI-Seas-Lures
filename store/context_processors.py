@@ -10,8 +10,8 @@ def categories(request):
 
 
 def docs_url(request):
-    """Expose docs/wiki URL for templates (e.g. footer link)."""
-    return {"docs_url": getattr(settings, "DOCS_URL", "http://localhost:3001")}
+    """Expose docs/wiki URL for templates (e.g. footer link). Empty string if not configured."""
+    return {"docs_url": getattr(settings, "DOCS_URL", "")}
 
 
 def store_ux(request):

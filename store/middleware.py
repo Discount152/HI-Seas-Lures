@@ -33,6 +33,8 @@ def _should_track(request: HttpRequest) -> bool:
         "/static/",
         "/media/",
         "/stripe/",
+        "/cart/",
+        "/checkout/",
     )
     if path.startswith(excluded_prefixes):
         return False

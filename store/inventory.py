@@ -55,19 +55,16 @@ def resolve_product(sku: str | None = None, product_id: int | None = None) -> "P
 
     if sku:
         sku_normalized = sku.strip().upper()
-        try:
-            product = Product.objects.filter(sku__iexact=sku_normalized).first()
-            if product is None:
-                alias = ProductSkuAlias.objects.filter(sku__iexact=sku_normalized, is_active=True).select_related("product").first()
-                if alias:
-                    product = alias.product
-                else:
-                    raise Product.DoesNotExist(f"Product with SKU '{sku}' not found")
-            if product_id and product.id != product_id:
-                raise ValueError(f"SKU '{sku}' does not match product_id {product_id}")
-            return product
-        except Product.DoesNotExist:
-            raise Product.DoesNotExist(f"Product with SKU '{sku}' not found")
+        product = Product.objects.filter(sku__iexact=sku_normalized).first()
+        if product is None:
+            alias = ProductSkuAlias.objects.filter(sku__iexact=sku_normalized, is_active=True).select_related("product").first()
+            if alias:
+                product = alias.product
+            else:
+                raise Product.DoesNotExist(f"Product with SKU '{sku}' not found")
+        if product_id and product.id != product_id:
+            raise ValueError(f"SKU '{sku}' does not match product_id {product_id}")
+        return product
     elif product_id:
         return Product.objects.get(id=product_id)
     else:

@@ -58,7 +58,7 @@ class Product(models.Model):
         null=True,
         help_text="Product image"
     )
-    is_active = models.BooleanField(default=True)
+    is_active = models.BooleanField(default=True, db_index=True)
     # NOTE: MVP shortcut — is_active is used as "in stock" on the storefront.
     is_archived = models.BooleanField(default=False, db_index=True)
     is_published = models.BooleanField(default=False, db_index=True)
@@ -104,6 +104,11 @@ class Product(models.Model):
         return ""
 
     def save(self, *args, **kwargs):
+        # Normalize SKU (clean() is not called by save() automatically)
+        if self.sku is not None:
+            self.sku = self.sku.strip().upper()
+            if self.sku == "":
+                self.sku = None
         from django.utils import timezone
         if self.is_archived:
             self.is_published = False
@@ -122,7 +127,7 @@ class ProductSkuAlias(models.Model):
     Legacy SKU strings that still resolve to a product (e.g. after SKU edit).
     Keeps printed QR labels working when SKU is changed.
     """
-    sku = models.CharField(max_length=50, unique=True, db_index=True)
+    sku = models.CharField(max_length=50, unique=True)  # unique=True already creates an index
     product = models.ForeignKey(
         Product,
         on_delete=models.CASCADE,
@@ -275,12 +280,12 @@ class Order(models.Model):
     # Link to user (nullable for guest checkout)
     user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='orders')
     
-    created_at = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING, db_index=True)
 
     # Customer contact
-    email = models.EmailField()
+    email = models.EmailField(db_index=True)
     phone = models.CharField(max_length=32, blank=True)
 
     # Shipping address
@@ -352,6 +357,9 @@ class VisitorDay(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["visitor_id", "day"], name="uniq_visitorday_visitor_day"),
+        ]
+        indexes = [
+            models.Index(fields=["day", "visitor_id"], name="idx_visitorday_day_visitor"),
         ]
 
     def __str__(self) -> str:

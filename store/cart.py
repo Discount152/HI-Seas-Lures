@@ -6,6 +6,7 @@ from typing import Dict, List, Tuple
 from .models import Product
 
 CART_SESSION_KEY = "cart"  # { "<product_id>": quantity }
+MAX_QTY_PER_ITEM = 99  # Upper bound per product to prevent abuse
 
 
 @dataclass(frozen=True)
@@ -34,7 +35,7 @@ def _get_cart_dict(request) -> Dict[str, int]:
 def add(request, product_id: int, qty: int = 1) -> None:
     cart = _get_cart_dict(request)
     key = str(product_id)
-    cart[key] = int(cart.get(key, 0)) + int(qty)
+    cart[key] = min(int(cart.get(key, 0)) + int(qty), MAX_QTY_PER_ITEM)
     if cart[key] <= 0:
         cart.pop(key, None)
     request.session.modified = True
@@ -43,7 +44,7 @@ def add(request, product_id: int, qty: int = 1) -> None:
 def set_qty(request, product_id: int, qty: int) -> None:
     cart = _get_cart_dict(request)
     key = str(product_id)
-    qty = int(qty)
+    qty = min(int(qty), MAX_QTY_PER_ITEM)
     if qty <= 0:
         cart.pop(key, None)
     else:

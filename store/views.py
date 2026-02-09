@@ -176,7 +176,7 @@ def search(request: HttpRequest) -> HttpResponse:
         return redirect("store:product_detail", slug=qs.first().slug)
     
     return render(request, "store/product_list.html", {
-        "products": qs.order_by("name"),
+        "products": qs.order_by("name")[:100],
         "search_query": q,
     })
 
@@ -240,7 +240,10 @@ def cart_add(request: HttpRequest, product_id: int) -> HttpResponse:
             return JsonResponse({"error": "This product is out of stock."}, status=400)
         return redirect("store:product_detail", slug=product.slug)
     
-    qty = int(request.POST.get("qty", "1"))
+    try:
+        qty = int(request.POST.get("qty", "1"))
+    except (ValueError, TypeError):
+        qty = 1
     cart.add(request, product_id, qty=qty)
     
     # Return JSON if AJAX request
@@ -265,7 +268,10 @@ def cart_update(request: HttpRequest, product_id: int) -> HttpResponse:
             return JsonResponse({"error": "This product is out of stock."}, status=400)
         return redirect("store:cart_detail")
     
-    qty = int(request.POST.get("qty", "1"))
+    try:
+        qty = int(request.POST.get("qty", "1"))
+    except (ValueError, TypeError):
+        qty = 1
     cart.set_qty(request, product_id, qty=qty)
     
     # Return JSON if AJAX request
@@ -321,7 +327,7 @@ def cart_data_json(request: HttpRequest) -> JsonResponse:
             "quantity": line.quantity,
             "line_total_cents": line.line_total_cents,
             "line_total_formatted": shipping.format_cents_as_euro(line.line_total_cents),
-            "image_url": line.product.image_url,
+            "image_url": line.product.primary_image_url,
             "weight_grams": line.product.weight_grams,
         })
     
@@ -447,8 +453,6 @@ def init_payment_intent(request: HttpRequest) -> JsonResponse:
     if not stripe_secret:
         return JsonResponse({"error": "Stripe secret key not configured"}, status=500)
     
-    stripe.api_key = stripe_secret
-    
     lines, subtotal_cents = cart.get_lines_and_total(request)
     if not lines:
         return JsonResponse({"error": "Cart is empty"}, status=400)
@@ -482,6 +486,7 @@ def init_payment_intent(request: HttpRequest) -> JsonResponse:
                 customer = stripe.Customer.create(
                     email=request.user.email,
                     metadata={"user_id": str(request.user.id)},
+                    api_key=stripe_secret,
                 )
                 profile_obj.stripe_customer_id = customer.id
                 profile_obj.save(update_fields=["stripe_customer_id"])
@@ -491,6 +496,7 @@ def init_payment_intent(request: HttpRequest) -> JsonResponse:
             customer_session = stripe.CustomerSession.create(
                 customer=customer_id,
                 components={"payment_element": {"enabled": True}},
+                api_key=stripe_secret,
             )
             customer_session_secret = customer_session.client_secret
         
@@ -504,7 +510,7 @@ def init_payment_intent(request: HttpRequest) -> JsonResponse:
             intent_params["customer"] = customer_id
             intent_params["setup_future_usage"] = "off_session"  # Allow saving payment method
         
-        intent = stripe.PaymentIntent.create(**intent_params)
+        intent = stripe.PaymentIntent.create(**intent_params, api_key=stripe_secret)
         
         # Store PI ID and discount in session for later use
         request.session["pending_payment_intent_id"] = intent.id
@@ -535,8 +541,6 @@ def update_payment_intent(request: HttpRequest) -> JsonResponse:
     if not stripe_secret:
         return JsonResponse({"error": "Stripe secret key not configured"}, status=500)
     
-    stripe.api_key = stripe_secret
-    
     pi_id = request.session.get("pending_payment_intent_id")
     if not pi_id:
         return JsonResponse({"error": "No payment intent found"}, status=400)
@@ -565,7 +569,7 @@ def update_payment_intent(request: HttpRequest) -> JsonResponse:
     total_cents = subtotal_cents - discount_cents + shipping_cents
     
     try:
-        stripe.PaymentIntent.modify(pi_id, amount=total_cents)
+        stripe.PaymentIntent.modify(pi_id, amount=total_cents, api_key=stripe_secret)
         request.session["pending_total_cents"] = total_cents
         request.session["pending_shipping_cents"] = shipping_cents
         
@@ -584,8 +588,6 @@ def create_order(request: HttpRequest) -> JsonResponse:
     if not stripe_secret:
         return JsonResponse({"error": "Stripe secret key not configured"}, status=500)
     
-    stripe.api_key = stripe_secret
-    
     pi_id = request.session.get("pending_payment_intent_id")
     if not pi_id:
         return JsonResponse({"error": "No payment intent found"}, status=400)
@@ -599,13 +601,28 @@ def create_order(request: HttpRequest) -> JsonResponse:
     if not lines:
         return JsonResponse({"error": "Cart is empty"}, status=400)
     
-    # Extract customer/shipping data
-    email = data.get("email", "")
-    phone = data.get("phone", "")
-    shipping_name = data.get("shipping_name", "")
-    shipping_street = data.get("shipping_street", "")
-    shipping_city = data.get("shipping_city", "")
-    postcode = data.get("postcode", "")
+    # Extract and validate customer/shipping data
+    email = (data.get("email") or "").strip()
+    phone = (data.get("phone") or "").strip()
+    shipping_name = (data.get("shipping_name") or "").strip()
+    shipping_street = (data.get("shipping_street") or "").strip()
+    shipping_city = (data.get("shipping_city") or "").strip()
+    postcode = (data.get("postcode") or "").strip()
+
+    # Validate required fields
+    missing = []
+    if not email or "@" not in email:
+        missing.append("email")
+    if not shipping_name:
+        missing.append("shipping_name")
+    if not shipping_street:
+        missing.append("shipping_street")
+    if not shipping_city:
+        missing.append("shipping_city")
+    if not postcode:
+        missing.append("postcode")
+    if missing:
+        return JsonResponse({"error": f"Missing required fields: {', '.join(missing)}"}, status=400)
     
     # Calculate shipping
     total_weight = sum(line.product.weight_grams * line.quantity for line in lines)
@@ -627,6 +644,11 @@ def create_order(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"error": "Invalid order total"}, status=400)
     
     try:
+        # Prevent double-order on same PaymentIntent (race condition guard)
+        existing = Order.objects.filter(stripe_payment_intent_id=pi_id).first()
+        if existing:
+            return JsonResponse({"orderId": existing.id})
+
         # Create Order (PENDING status)
         order = Order.objects.create(
             user=request.user if request.user.is_authenticated else None,
@@ -656,7 +678,7 @@ def create_order(request: HttpRequest) -> JsonResponse:
             )
         
         # Update PaymentIntent with order_id metadata
-        stripe.PaymentIntent.modify(pi_id, metadata={"order_id": str(order.id)})
+        stripe.PaymentIntent.modify(pi_id, metadata={"order_id": str(order.id)}, api_key=stripe_secret)
         
         # Clear session payment data
         for key in ["pending_payment_intent_id", "pending_subtotal_cents", "pending_total_cents", "pending_shipping_cents"]:
@@ -687,10 +709,10 @@ def checkout_success(request: HttpRequest) -> HttpResponse:
     if order and order.status == Order.Status.PENDING:
         import stripe
         from django.conf import settings as django_settings
-        stripe.api_key = django_settings.STRIPE_SECRET_KEY
+        stripe_secret = django_settings.STRIPE_SECRET_KEY
         
         try:
-            intent = stripe.PaymentIntent.retrieve(payment_intent)
+            intent = stripe.PaymentIntent.retrieve(payment_intent, api_key=stripe_secret)
             if intent.status == "succeeded":
                 order.status = Order.Status.PAID
                 order.save(update_fields=["status"])
