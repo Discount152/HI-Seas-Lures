@@ -101,7 +101,7 @@ export default function InventoryPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{summary?.low_stock_count ?? 0}</div>
-            <p className="text-xs text-muted-foreground">Items at or below reorder point</p>
+            <p className="text-xs text-gray-500">Items at or below reorder point</p>
           </CardContent>
         </Card>
 
@@ -112,7 +112,7 @@ export default function InventoryPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{summary?.negative_stock_count ?? 0}</div>
-            <p className="text-xs text-muted-foreground">Items with negative quantity</p>
+            <p className="text-xs text-gray-500">Items with negative quantity</p>
           </CardContent>
         </Card>
 
@@ -123,7 +123,7 @@ export default function InventoryPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{summary?.movements_last_24h ?? 0}</div>
-            <p className="text-xs text-muted-foreground">Stock movements in last 24 hours</p>
+            <p className="text-xs text-gray-500">Stock movements in last 24 hours</p>
           </CardContent>
         </Card>
 
@@ -133,7 +133,7 @@ export default function InventoryPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{locationId}</div>
-            <p className="text-xs text-muted-foreground">Current warehouse location</p>
+            <p className="text-xs text-gray-500">Current warehouse location</p>
           </CardContent>
         </Card>
       </div>
@@ -152,16 +152,16 @@ export default function InventoryPage() {
         </CardHeader>
         <CardContent>
           {isLoading ? (
-            <div className="text-sm text-muted-foreground">Loading...</div>
+            <div className="text-sm text-gray-500">Loading...</div>
           ) : lowStockItems.length === 0 ? (
-            <div className="text-sm text-muted-foreground">No low stock items</div>
+            <div className="text-sm text-gray-500">No low stock items</div>
           ) : (
             <div className="space-y-2">
               {lowStockItems.map((item) => (
                 <div key={item.id} className="flex items-center justify-between p-2 border rounded">
                   <div>
                     <div className="font-medium">{item.product.name}</div>
-                    <div className="text-sm text-muted-foreground">
+                    <div className="text-sm text-gray-500">
                       SKU: {item.product.sku || "N/A"} • Qty: {item.quantity}
                       {item.reorder_point !== null && ` / Reorder: ${item.reorder_point}`}
                     </div>
@@ -190,7 +190,7 @@ export default function InventoryPage() {
                 <div key={product.product_id} className="flex items-center justify-between p-2 border rounded">
                   <div>
                     <div className="font-medium">{product.product_name}</div>
-                    <div className="text-sm text-muted-foreground">
+                    <div className="text-sm text-gray-500">
                       SKU: {product.product_sku || "N/A"} • {product.movement_count} movements
                     </div>
                   </div>
@@ -209,7 +209,7 @@ export default function InventoryPage() {
               <CardTitle className="text-lg">Stock Levels</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-sm text-muted-foreground">View and manage all stock levels</p>
+              <p className="text-sm text-gray-500">View and manage all stock levels</p>
             </CardContent>
           </Card>
         </Link>
@@ -220,7 +220,7 @@ export default function InventoryPage() {
               <CardTitle className="text-lg">Movements Log</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-sm text-muted-foreground">View audit trail of all stock movements</p>
+              <p className="text-sm text-gray-500">View audit trail of all stock movements</p>
             </CardContent>
           </Card>
         </Link>
@@ -231,7 +231,7 @@ export default function InventoryPage() {
               <CardTitle className="text-lg">QR Scanner</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-sm text-muted-foreground">Scan QR codes to update inventory</p>
+              <p className="text-sm text-gray-500">Scan QR codes to update inventory</p>
             </CardContent>
           </Card>
         </Link>

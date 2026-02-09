@@ -53,6 +53,8 @@ export function ProductCrudPanel({
     sku: "",
   });
   const [imageUploading, setImageUploading] = useState(false);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [uploadPhase, setUploadPhase] = useState<"idle" | "creating" | "uploading">("idle");
 
   const loadProduct = useCallback(async (id: number) => {
     setIsLoading(true);
@@ -92,11 +94,19 @@ export function ProductCrudPanel({
         weight_grams: 500,
         sku: "",
       });
+      setPendingFiles([]);
       setApiError(null);
+      setUploadPhase("idle");
       return;
     }
     if (productId) loadProduct(productId);
   }, [isOpen, createMode, productId, loadProduct]);
+
+  const clearPendingAndClose = () => {
+    setPendingFiles([]);
+    setUploadPhase("idle");
+    onClose();
+  };
 
   const handleCreate = async () => {
     if (!formData.name.trim()) {
@@ -104,8 +114,10 @@ export function ProductCrudPanel({
       return;
     }
     const slug = formData.slug.trim() || formData.name.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "");
+    const filesToUpload = [...pendingFiles];
     setIsSaving(true);
     setApiError(null);
+    setUploadPhase("creating");
     const { status, data } = await createProduct({
       name: formData.name.trim(),
       slug,
@@ -117,13 +129,24 @@ export function ProductCrudPanel({
       weight_grams: formData.weight_grams >= 0 ? formData.weight_grams : 500,
       sku: formData.sku.trim() || null,
     });
-    if (status === 201 && data) {
-      onSave();
-      onClose();
-    } else {
+    if (status !== 201 || !data?.id) {
       setApiError(data && typeof data === "object" && "detail" in data ? String((data as { detail: unknown }).detail) : "Create failed");
+      setIsSaving(false);
+      setUploadPhase("idle");
+      return;
     }
+    if (filesToUpload.length > 0) {
+      setUploadPhase("uploading");
+      const { status: upStatus } = await uploadProductImages(data.id, filesToUpload);
+      if (upStatus !== 201) {
+        setApiError("Product created, but image upload failed. Open the product to retry.");
+      }
+    }
+    setPendingFiles([]);
+    setUploadPhase("idle");
     setIsSaving(false);
+    onSave();
+    onClose();
   };
 
   const handlePatch = async () => {
@@ -345,6 +368,19 @@ export function ProductCrudPanel({
                   <label htmlFor="create-limited" className="text-sm">Limited Drop</label>
                 </div>
                 <div>
+                  <label className="block text-xs text-gray-600 mb-1">Upload image</label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={(e) => setPendingFiles(e.target.files ? Array.from(e.target.files) : [])}
+                    className="block w-full text-sm text-gray-500 file:mr-2 file:py-2 file:px-3 file:rounded file:border file:border-gray-300 file:bg-gray-100"
+                  />
+                  {pendingFiles.length > 0 && (
+                    <p className="mt-1 text-xs text-gray-500">{pendingFiles.length} file(s) selected</p>
+                  )}
+                </div>
+                <div>
                   <label className="block text-xs text-gray-600 mb-1">Description</label>
                   <textarea
                     value={formData.description}
@@ -354,10 +390,10 @@ export function ProductCrudPanel({
                   />
                 </div>
                 <div className="flex gap-2 pt-2">
-                  <Button variant="secondary" size="sm" onClick={onClose}>Cancel</Button>
+                  <Button variant="secondary" size="sm" onClick={clearPendingAndClose}>Cancel</Button>
                   <Button variant="primary" size="sm" onClick={handleCreate} disabled={isSaving}>
                     <Save className="h-4 w-4 mr-1" />
-                    {isSaving ? "Creating…" : "Create"}
+                    {uploadPhase === "creating" ? "Creating…" : uploadPhase === "uploading" ? "Uploading image…" : isSaving ? "Creating…" : "Create"}
                   </Button>
                 </div>
               </CardContent>
@@ -509,14 +545,14 @@ export function ProductCrudPanel({
                 </CardContent>
               </Card>
 
-              {/* Images */}
+              {/* Product gallery */}
               <Card>
                 <CardHeader>
-                  <CardTitle>Images ({product.images?.length ?? 0})</CardTitle>
+                  <CardTitle>Product gallery ({product.images?.length ?? 0})</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div>
-                    <label className="block text-xs text-gray-600 mb-1">Upload</label>
+                    <label className="block text-xs text-gray-600 mb-1">Add images to product gallery</label>
                     <input
                       type="file"
                       accept="image/*"

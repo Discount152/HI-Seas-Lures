@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Search, Download, RefreshCw } from "lucide-react";
 import PageHeader from "@/components/bo/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -18,7 +18,7 @@ import {
   type OrdersSummaryResponse,
 } from "@/lib/metrics";
 import { saveFilterPreset, loadFilterPresets, deleteFilterPreset, type FilterPreset } from "@/lib/filters";
-import { cn } from "@/lib/cn";
+
 
 type FilterState = {
   date_from?: string;
@@ -67,6 +67,7 @@ export default function OrdersPage() {
   const [range, setRange] = useState("7d");
   const [compare, setCompare] = useState(false);
   const [presets, setPresets] = useState<FilterPreset[]>([]);
+  const [apiError, setApiError] = useState<string | null>(null);
   const [showPresetMenu, setShowPresetMenu] = useState(false);
 
   // Load presets
@@ -74,15 +75,19 @@ export default function OrdersPage() {
     setPresets(loadFilterPresets());
   }, []);
 
-  // Real-time polling
+  // Real-time polling (use refs to avoid stale closures)
+  const fetchOrdersRef = useRef(fetchOrders);
+  const fetchSummaryRef = useRef(fetchSummary);
+  fetchOrdersRef.current = fetchOrders;
+  fetchSummaryRef.current = fetchSummary;
+
   useEffect(() => {
-    let interval: NodeJS.Timeout;
     const poll = () => {
       if (document.hidden) return; // Don't poll when tab is hidden
-      fetchOrders();
-      fetchSummary();
+      fetchOrdersRef.current();
+      fetchSummaryRef.current();
     };
-    interval = setInterval(poll, POLL_INTERVAL_MS);
+    const interval = setInterval(poll, POLL_INTERVAL_MS);
     return () => clearInterval(interval);
   }, [filters, page, range, compare]);
 
@@ -147,16 +152,16 @@ export default function OrdersPage() {
     
     if (status === 200 && data) {
       if (data.failed > 0) {
-        alert(`Updated ${data.updated} orders. ${data.failed} failed:\n${data.errors.map(e => `Order ${e.order_id}: ${e.reason}`).join("\n")}`);
+        setApiError(`Updated ${data.updated} orders. ${data.failed} failed: ${data.errors.map((e: { order_id: number; reason: string }) => `Order ${e.order_id}: ${e.reason}`).join(", ")}`);
       } else {
-        alert(`Successfully updated ${data.updated} orders.`);
+        setApiError(null);
       }
       // Refresh list and summary
       setSelectedOrders(new Set());
       fetchOrders();
       fetchSummary();
     } else {
-      alert(`Failed to update orders: ${data?.errors?.map(e => e.reason).join(", ") || "Unknown error"}`);
+      setApiError(`Failed to update orders: ${data?.errors?.map((e: { reason: string }) => e.reason).join(", ") || "Unknown error"}`);
     }
   };
 
@@ -174,7 +179,7 @@ export default function OrdersPage() {
         ordering: filters.ordering,
       });
     } catch (error) {
-      alert(`Export failed: ${error instanceof Error ? error.message : "Unknown error"}`);
+      setApiError(`Export failed: ${error instanceof Error ? error.message : "Unknown error"}`);
     }
   };
 

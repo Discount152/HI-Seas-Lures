@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Search, RefreshCw, Calendar } from "lucide-react";
+import { Search, RefreshCw } from "lucide-react";
 import PageHeader from "@/components/bo/PageHeader";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -79,7 +79,7 @@ export default function InventoryMovementsPage() {
           <div className="flex flex-col md:flex-row gap-4">
             <div className="flex-1">
               <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-500" />
                 <input
                   type="text"
                   placeholder="Search by SKU..."
@@ -134,9 +134,9 @@ export default function InventoryMovementsPage() {
       <Card>
         <CardContent className="pt-6">
           {isLoading ? (
-            <div className="text-center py-8 text-muted-foreground">Loading...</div>
+            <div className="text-center py-8 text-gray-500">Loading...</div>
           ) : movements.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">No movements found</div>
+            <div className="text-center py-8 text-gray-500">No movements found</div>
           ) : (
             <>
               <DataTable>
@@ -179,7 +179,7 @@ export default function InventoryMovementsPage() {
                       <TD>{movement.quantity_before}</TD>
                       <TD className="font-medium">{movement.quantity_after}</TD>
                       <TD className="text-sm">{movement.user?.email || "System"}</TD>
-                      <TD className="text-sm text-muted-foreground max-w-xs truncate">
+                      <TD className="text-sm text-gray-500 max-w-xs truncate">
                         {movement.notes || "—"}
                       </TD>
                     </TR>
@@ -189,7 +189,7 @@ export default function InventoryMovementsPage() {
 
               {/* Pagination */}
               <div className="flex items-center justify-between mt-4">
-                <div className="text-sm text-muted-foreground">
+                <div className="text-sm text-gray-500">
                   Showing {movements.length} of {totalCount} movements
                 </div>
                 <div className="flex gap-2">

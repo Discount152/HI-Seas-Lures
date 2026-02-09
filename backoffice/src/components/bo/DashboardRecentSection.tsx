@@ -43,17 +43,23 @@ export default function DashboardRecentSection() {
   const [ordersStatusFilter, setOrdersStatusFilter] = useState("");
 
   useEffect(() => {
+    let alive = true;
     getDashboardRecentOrders({ limit: 10 }).then(({ status, data }) => {
+      if (!alive) return;
       if (status === 200 && data?.results) setOrders(data.results);
       setOrdersLoading(false);
     });
+    return () => { alive = false; };
   }, []);
 
   useEffect(() => {
+    let alive = true;
     getDashboardRecentActivity({ limit: 15 }).then(({ status, data }) => {
+      if (!alive) return;
       if (status === 200 && data?.results) setActivity(data.results);
       setActivityLoading(false);
     });
+    return () => { alive = false; };
   }, []);
 
   const filteredOrders = orders.filter((o) => {
@@ -157,7 +163,7 @@ export default function DashboardRecentSection() {
           ) : (
             <ul className="space-y-4">
               {activity.map((item, idx) => (
-                <li key={idx} className="flex gap-3 text-sm">
+                <li key={`${item.at}-${idx}`} className="flex gap-3 text-sm">
                   <span className="text-gray-400 shrink-0 tabular-nums">
                     {formatActivityTime(item.at)}
                   </span>

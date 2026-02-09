@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import StatusPill from "@/components/ui/StatusPill";
 import { getOrderDetail, type OrderDetailResponse } from "@/lib/metrics";
-import { cn } from "@/lib/cn";
+
 
 export function OrderDetailDrawer({
   orderId,

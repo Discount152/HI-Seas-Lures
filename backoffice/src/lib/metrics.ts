@@ -321,38 +321,10 @@ export async function getOrdersSummary(params: {
 }
 
 // =====================================================
-// PRODUCTS API
+// PRODUCTS API — re-export canonical types from products.ts
 // =====================================================
 
-export type ProductListItem = {
-  id: number;
-  name: string;
-  slug: string;
-  description?: string;
-  price_cents: number;
-  weight_grams: number;
-  is_active: boolean;
-  is_archived?: boolean;
-  image_url?: string;
-  primary_image_url?: string;
-  created_at?: string;
-  updated_at?: string;
-  units_sold?: number;
-  revenue_cents?: number;
-  sku?: string | null;
-};
-
-export type ProductsListResponse = {
-  results: ProductListItem[];
-  count: number;
-  page: number;
-  page_size: number;
-  num_pages: number;
-  has_next: boolean;
-  has_previous: boolean;
-  next: number | null;
-  previous: number | null;
-};
+export type { ProductListItem, ProductsListResponse } from "@/lib/products";
 
 export async function getProductsList(params: {
   q?: string;

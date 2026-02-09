@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import StatusPill from "@/components/ui/StatusPill";
 import { getCustomerDetail, type CustomerDetailResponse } from "@/lib/metrics";
-import { cn } from "@/lib/cn";
+
 
 export function CustomerDetailDrawer({
   emailKey,
@@ -159,7 +159,7 @@ export function CustomerDetailDrawer({
                   <CardContent>
                     <div className="space-y-3">
                       {customer.shipping_addresses.map((addr, idx) => (
-                        <div key={idx} className="p-3 border border-gray-200 rounded-lg">
+                        <div key={`${addr.street}-${addr.postcode}-${idx}`} className="p-3 border border-gray-200 rounded-lg">
                           <div className="font-medium">{addr.name}</div>
                           <div className="text-sm text-gray-600 mt-1">
                             {addr.street}

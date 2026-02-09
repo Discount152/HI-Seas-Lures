@@ -19,12 +19,12 @@ export default function Sidebar({
 
   return (
     <aside className={cn("bg-white h-screen fixed w-64 z-40", open ? "block" : "hidden lg:block")}>
-      {/* MyShop Branding */}
+      {/* HI Seas Lures Branding */}
       <div className="px-6 py-5">
         <div className="flex items-center gap-3">
           <div className="h-8 w-8 rounded bg-gradient-to-br from-indigo-500 to-teal-500 flex-shrink-0"></div>
           <span className={cn("text-lg font-semibold text-gray-900", collapsed && "hidden lg:block lg:w-0 lg:overflow-hidden lg:opacity-0")}>
-            MyShop
+            HI Seas Lures
           </span>
         </div>
       </div>

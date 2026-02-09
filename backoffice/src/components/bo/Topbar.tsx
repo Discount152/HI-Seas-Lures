@@ -55,6 +55,8 @@ export default function Topbar({
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
               <input
                 type="text"
+                placeholder="Search..."
+                aria-label="Search"
                 className="w-full pl-10 pr-4 py-2 bg-gray-100 border-0 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"
               />
             </div>
@@ -72,14 +74,13 @@ export default function Topbar({
           </a>
 
           {/* Message icon */}
-          <button className="p-2 rounded-lg hover:bg-gray-100 text-gray-600">
+          <button className="p-2 rounded-lg hover:bg-gray-100 text-gray-600" aria-label="Messages">
             <MessageSquare className="h-5 w-5" />
           </button>
 
           {/* Notification icon */}
-          <button className="p-2 rounded-lg hover:bg-gray-100 text-gray-600 relative">
+          <button className="p-2 rounded-lg hover:bg-gray-100 text-gray-600 relative" aria-label="Notifications">
             <Bell className="h-5 w-5" />
-            <span className="absolute top-1.5 right-1.5 h-2 w-2 bg-red-500 rounded-full"></span>
           </button>
 
           {/* User dropdown */}

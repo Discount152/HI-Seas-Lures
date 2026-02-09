@@ -287,7 +287,7 @@ export function InventoryScan({ initialSku }: InventoryScanProps) {
           </CardHeader>
           <CardContent>
             <div className="text-lg font-semibold">{productData.product.name}</div>
-            <div className="text-sm text-muted-foreground">
+            <div className="text-sm text-gray-500">
               SKU: {productData.product.sku || "N/A"} · Qty: {productData.stock_level.quantity}
             </div>
           </CardContent>

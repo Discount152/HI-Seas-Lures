@@ -1,7 +1,7 @@
 import * as React from "react";
 import { cn } from "@/lib/cn";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger";
+type Variant = "primary" | "secondary" | "ghost" | "danger" | "default" | "outline" | "destructive" | "link";
 type Size = "sm" | "md";
 
 export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -20,6 +20,14 @@ const variants: Record<Variant, string> = {
     "bg-transparent text-gray-700 hover:bg-gray-100 border border-transparent focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2",
   danger:
     "bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2",
+  default:
+    "bg-white text-gray-900 hover:bg-gray-50 border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2",
+  outline:
+    "bg-transparent text-gray-700 hover:bg-gray-50 border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2",
+  destructive:
+    "bg-red-600 text-white hover:bg-red-700 border border-red-600 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2",
+  link:
+    "bg-transparent text-indigo-600 hover:underline border-0 p-0 focus:outline-none",
 };
 
 const sizes: Record<Size, string> = {
