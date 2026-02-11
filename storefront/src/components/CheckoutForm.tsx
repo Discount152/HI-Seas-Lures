@@ -17,9 +17,10 @@ import type { CartData, ProfileData } from "@/lib/api";
 type Props = {
   cart: CartData;
   profile: ProfileData | null;
+  onSummaryChange?: (shippingCents: number, shippingFormatted: string) => void;
 };
 
-export default function CheckoutForm({ cart, profile }: Props) {
+export default function CheckoutForm({ cart, profile, onSummaryChange }: Props) {
   const stripe = useStripe();
   const elements = useElements();
 
@@ -30,7 +31,7 @@ export default function CheckoutForm({ cart, profile }: Props) {
   const [city, setCity] = useState(profile?.shipping_city ?? "");
   const [postcode, setPostcode] = useState(profile?.shipping_postcode ?? "");
   const [shippingCents, setShippingCents] = useState(0);
-  const [shippingFormatted, setShippingFormatted] = useState("Calculated at next step");
+  const [shippingFormatted, setShippingFormatted] = useState("");
   const [discountCents, setDiscountCents] = useState(0);
   const [isMember, setIsMember] = useState(false);
   const [paymentReady, setPaymentReady] = useState(false);
@@ -40,11 +41,26 @@ export default function CheckoutForm({ cart, profile }: Props) {
   const subtotalCents = cart.subtotal_cents;
   const totalCents = subtotalCents - discountCents + shippingCents;
 
-  // Fetch discount info from init-payment (already called by parent via Elements)
   useEffect(() => {
-    // Payment init is handled by the parent via Elements clientSecret
-    // We just need to listen for the ready event
-  }, []);
+    onSummaryChange?.(shippingCents, shippingFormatted);
+  }, [onSummaryChange, shippingCents, shippingFormatted]);
+
+  // Debounced real-time shipping when postcode changes
+  useEffect(() => {
+    const pc = postcode.trim();
+    if (pc.length < 6) return;
+    const t = setTimeout(() => {
+      estimateShipping(pc)
+        .then((data) => {
+          if (data.success && data.shipping_cents !== undefined) {
+            setShippingCents(data.shipping_cents);
+            setShippingFormatted(data.shipping_formatted!);
+          }
+        })
+        .catch((err) => console.error("Error calculating shipping:", err));
+    }, 400);
+    return () => clearTimeout(t);
+  }, [postcode]);
 
   async function handlePostcodeBlur() {
     if (!postcode.trim() || postcode.length < 6) return;
@@ -53,8 +69,6 @@ export default function CheckoutForm({ cart, profile }: Props) {
       if (data.success && data.shipping_cents !== undefined) {
         setShippingCents(data.shipping_cents);
         setShippingFormatted(data.shipping_formatted!);
-
-        // Update Stripe PaymentIntent amount
         if (paymentReady) {
           await updatePaymentIntent(postcode);
           if (elements) await elements.fetchUpdates();
@@ -242,7 +256,7 @@ export default function CheckoutForm({ cart, profile }: Props) {
           )}
           <div className="flex justify-between">
             <span className="muted">Shipping</span>
-            <span className={shippingCents > 0 ? "" : "muted"}>{shippingFormatted}</span>
+            <span className={shippingCents > 0 ? "" : "muted"}>{shippingFormatted || "—"}</span>
           </div>
           <div className="flex justify-between font-semibold text-lg pt-2 border-t border-white/10">
             <span>Total</span>

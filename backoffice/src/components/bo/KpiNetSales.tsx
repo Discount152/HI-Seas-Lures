@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+import KpiCardSkeleton from "@/components/ui/KpiCardSkeleton";
 import { Dropdown, DropdownItem } from "@/components/ui/Dropdown";
 import { getNetSalesWeekCompare } from "@/lib/metrics";
 
@@ -66,13 +67,30 @@ export default function KpiNetSales() {
   const [isLoadingFx, setIsLoadingFx] = useState(false);
   const [fxError, setFxError] = useState(false);
 
-  // Refresh-only: fetch once on mount
-  useEffect(() => {
-    let alive = true;
-
+  const refetch = useCallback(() => {
     setIsLoadingNetSales(true);
     setNetSalesError(false);
+    getNetSalesWeekCompare()
+      .then(({ status, data }) => {
+        if (status === 200 && data) {
+          setCurrentEurCents(data.net_sales_cents);
+          setPrevEurCents(data.previous_week_net_sales_cents);
+          setNetSalesError(false);
+        } else {
+          setNetSalesError(true);
+        }
+        setIsLoadingNetSales(false);
+      })
+      .catch(() => {
+        setNetSalesError(true);
+        setIsLoadingNetSales(false);
+      });
+  }, []);
 
+  useEffect(() => {
+    let alive = true;
+    setIsLoadingNetSales(true);
+    setNetSalesError(false);
     getNetSalesWeekCompare()
       .then(({ status, data }) => {
         if (!alive) return;
@@ -90,10 +108,7 @@ export default function KpiNetSales() {
         setNetSalesError(true);
         setIsLoadingNetSales(false);
       });
-
-    return () => {
-      alive = false;
-    };
+    return () => { alive = false; };
   }, []);
 
   // FX fetch with caching and retry (only if/when USD is selected)
@@ -189,6 +204,32 @@ export default function KpiNetSales() {
   }, [delta]);
 
   const symbol = currency === "EUR" ? "€" : "$";
+
+  if (isLoadingNetSales && currentEurCents == null) {
+    return <KpiCardSkeleton />;
+  }
+
+  if (netSalesError && currentEurCents == null) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Total Sales This Week</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-col gap-2">
+            <span className="text-sm text-red-600">Failed to load</span>
+            <button
+              type="button"
+              onClick={refetch}
+              className="text-sm text-indigo-600 hover:text-indigo-700 font-medium"
+            >
+              Retry
+            </button>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <Card>

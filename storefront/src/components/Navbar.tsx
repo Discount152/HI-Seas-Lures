@@ -82,25 +82,17 @@ export default function Navbar() {
 
   return (
     <>
-      <nav
-        className="w-full bg-black relative z-50 py-4 md:py-4"
-        style={{ boxShadow: "0 -1px 0 0 white" }}
-      >
-        <div className="max-w-6xl 2xl:max-w-7xl mx-auto px-4 flex items-center justify-between gap-4 w-full">
-          {/* Logo */}
-          <Link href="/" className="flex items-center shrink-0" aria-label="Home">
-            <img
-              src={djangoMediaUrl("/static/store/images/logo.png")}
-              alt="HI Seas Lures"
-              className="h-36 md:h-48 w-auto object-contain max-w-[660px] md:max-w-[840px]"
-              onError={(e) => {
-                (e.target as HTMLImageElement).style.display = "none";
-              }}
-            />
-          </Link>
-
-          {/* Desktop nav links */}
-          <div className="hidden md:flex flex-1 justify-center items-center gap-6 text-white">
+      <header className="relative z-50 w-full">
+        {/* Nav bar - positioned so links align with logo vertical center; 30% opacity, soft edges */}
+        <nav
+          className="absolute left-0 right-0 top-[50px] md:top-[74px] w-full py-4 md:py-4"
+          style={{
+            background: "linear-gradient(to bottom, rgba(0,0,0,0.12) 0%, rgba(0,0,0,0.3) 20%, rgba(0,0,0,0.3) 80%, rgba(0,0,0,0.12) 100%)",
+          }}
+        >
+          <div className="relative flex items-center justify-end gap-4 px-6 w-full">
+            {/* Desktop nav links */}
+            <div className="hidden md:flex absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 items-center gap-6 text-white">
             <Link href="/" className="hover:opacity-80 py-3 min-h-[44px] flex items-center">
               Home
             </Link>
@@ -173,7 +165,7 @@ export default function Navbar() {
           </div>
 
           {/* Desktop right icons */}
-          <div className="hidden md:flex items-center gap-2 text-white shrink-0">
+          <div className="hidden md:flex items-center gap-2 text-white shrink-0 pr-6">
             {/* Search */}
             <div className="relative flex items-center">
               {searchOpen && (
@@ -181,7 +173,7 @@ export default function Navbar() {
                   ref={searchRef}
                   action="/search"
                   method="get"
-                  className="absolute right-8"
+                  className="absolute right-full mr-3"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <input
@@ -311,8 +303,8 @@ export default function Navbar() {
             </button>
           </div>
 
-          {/* Mobile: hamburger + cart */}
-          <div className="flex md:hidden items-center gap-2">
+          {/* Mobile: hamburger + cart - ml-auto keeps right of logo overlay */}
+          <div className="flex md:hidden items-center gap-2 ml-auto">
             <button
               onClick={() => setMobileOpen(!mobileOpen)}
               className="p-3 hover:opacity-80"
@@ -345,7 +337,28 @@ export default function Navbar() {
             </button>
           </div>
         </div>
-      </nav>
+        </nav>
+
+        {/* Logo - one layer above nav bar, overlays on top; transparent */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 bg-transparent">
+          <div className="px-6 py-4 md:py-4 flex items-center justify-start min-h-[52px] md:min-h-[60px] relative bg-transparent">
+            <Link
+              href="/"
+              aria-label="Home"
+              className="pointer-events-auto flex items-center shrink-0"
+            >
+              <img
+                src="/images/logo.png"
+                alt="HI Seas Lures"
+                className="h-36 md:h-48 w-auto object-contain max-w-[660px] md:max-w-[840px]"
+                onError={(e) => {
+                  (e.target as HTMLImageElement).style.display = "none";
+                }}
+              />
+            </Link>
+          </div>
+        </div>
+      </header>
 
       {/* Mobile menu */}
       {mobileOpen && (

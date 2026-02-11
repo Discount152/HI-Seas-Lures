@@ -25,7 +25,7 @@ export default function RootLayout({
         <AuthProvider>
           <CartProvider>
             <Navbar />
-            <main className="max-w-6xl 2xl:max-w-7xl mx-auto px-4 sm:px-6 py-8">
+            <main className="pt-0 pb-8 bg-white text-slate-900">
               {children}
             </main>
             <Footer />

@@ -1,0 +1,54 @@
+/**
+ * storefront/src/app/globals.css
+ * Custom Tailwind vars + utility classes used across the storefront
+ */
+
+@import "tailwindcss";
+
+:root {
+  --border: rgba(255, 255, 255, 0.08);
+  --muted: rgba(255, 255, 255, 0.72);
+  --brand-indigo: #4f46e5;
+  --brand-teal: #2dd4bf;
+  --radius-lg: 14px;
+  --shadow-soft: 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: #000;
+  color: #fff;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* Utility classes matching the Django template design */
+.card {
+  background: rgba(15, 22, 35, 0.88);
+  border: 1px solid var(--border);
+}
+.muted {
+  color: var(--muted);
+}
+
+.btn-grad {
+  background: linear-gradient(90deg, var(--brand-indigo), var(--brand-teal));
+  color: #0b1020;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 10px 24px rgba(79, 70, 229, 0.22);
+}
+.btn-grad:hover {
+  opacity: 0.95;
+}
+
+.btn-solid {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+.btn-solid:hover {
+  background: rgba(255, 255, 255, 0.12);
+}

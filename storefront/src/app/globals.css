@@ -47,3 +47,21 @@ body {
 .btn-solid:hover {
   background: rgba(255, 255, 255, 0.12);
 }
+
+/* Full-bleed vignette overlay for hero banners */
+.vignette-overlay {
+  background:
+    radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 35%, rgba(0, 0, 0, 0.6) 100%),
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.35) 0%, transparent 10%, transparent 55%, rgba(0, 0, 0, 0.4) 75%, rgba(0, 0, 0, 0.95) 100%),
+    linear-gradient(to right, rgba(0, 0, 0, 0.5) 0%, transparent 40%, rgba(0, 0, 0, 0.5) 100%);
+}
+
+/* Thin top gradient — soft fade at very top behind navbar, minimal coverage */
+.hero-navbar-gradient {
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.35) 0%, transparent 70px);
+}
+
+/* Text shadow for hero text over image (adjust later) */
+.hero-text-shadow {
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8), 0 4px 12px rgba(0, 0, 0, 0.6);
+}

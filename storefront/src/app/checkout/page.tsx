@@ -23,6 +23,7 @@ export default function CheckoutPage() {
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [initError, setInitError] = useState("");
   const [initializing, setInitializing] = useState(true);
+  const [summaryShipping, setSummaryShipping] = useState<{ shippingCents: number; shippingFormatted: string }>({ shippingCents: 0, shippingFormatted: "" });
 
   useEffect(() => {
     if (cartLoading) return;
@@ -105,7 +106,13 @@ export default function CheckoutPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2">
           <Elements stripe={stripePromise} options={elementsOptions}>
-            <CheckoutForm cart={cart} profile={profile} />
+            <CheckoutForm
+              cart={cart}
+              profile={profile}
+              onSummaryChange={(shippingCents, shippingFormatted) =>
+                setSummaryShipping({ shippingCents, shippingFormatted })
+              }
+            />
           </Elements>
         </div>
 
@@ -153,11 +160,15 @@ export default function CheckoutPage() {
               )}
               <div className="flex justify-between text-sm">
                 <span className="muted">Shipping</span>
-                <span className="muted">Calculated at next step</span>
+                <span className={summaryShipping.shippingCents > 0 ? "" : "muted"}>
+                  {summaryShipping.shippingFormatted || "—"}
+                </span>
               </div>
               <div className="flex justify-between font-semibold text-lg pt-2 border-t border-white/10">
                 <span>Total</span>
-                <span>{cart.subtotal_formatted}</span>
+                <span>
+                  €{((cart.subtotal_cents - discountCents + summaryShipping.shippingCents) / 100).toFixed(2)}
+                </span>
               </div>
             </div>
             <div className="mt-6 pt-4 border-t border-white/10">

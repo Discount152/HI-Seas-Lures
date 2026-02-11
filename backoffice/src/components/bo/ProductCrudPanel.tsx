@@ -137,9 +137,9 @@ export function ProductCrudPanel({
     }
     if (filesToUpload.length > 0) {
       setUploadPhase("uploading");
-      const { status: upStatus } = await uploadProductImages(data.id, filesToUpload);
+      const { status: upStatus, errorDetail: upError } = await uploadProductImages(data.id, filesToUpload);
       if (upStatus !== 201) {
-        setApiError("Product created, but image upload failed. Open the product to retry.");
+        setApiError(upError || "Product created, but image upload failed. Open the product to retry.");
       }
     }
     setPendingFiles([]);
@@ -203,12 +203,12 @@ export function ProductCrudPanel({
     if (!productId || !files?.length) return;
     setImageUploading(true);
     setApiError(null);
-    const { status, data } = await uploadProductImages(productId, Array.from(files));
+    const { status, data, errorDetail } = await uploadProductImages(productId, Array.from(files));
     if (status === 201 && data && product) {
       setProduct({ ...product, images: data.images, primary_image_url: data.primary_image_url });
       onSave();
     } else {
-      setApiError("Upload failed");
+      setApiError(errorDetail || "Upload failed");
     }
     setImageUploading(false);
     e.target.value = "";

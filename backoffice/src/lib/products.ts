@@ -242,7 +242,11 @@ export async function unarchiveProduct(
 export async function uploadProductImages(
   productId: number,
   files: File[]
-): Promise<{ status: number; data: { images: ProductDetailImage[]; primary_image_url: string } | null }> {
+): Promise<{
+  status: number;
+  data: { images: ProductDetailImage[]; primary_image_url: string } | null;
+  errorDetail?: string;
+}> {
   const form = new FormData();
   files.forEach((f) => form.append("files", f));
 
@@ -254,12 +258,20 @@ export async function uploadProductImages(
   });
 
   let data: { images: ProductDetailImage[]; primary_image_url: string } | null = null;
+  let errorDetail: string | undefined;
   try {
-    data = (await res.json()) as { images: ProductDetailImage[]; primary_image_url: string };
+    const json = (await res.json()) as
+      | { images: ProductDetailImage[]; primary_image_url: string }
+      | { detail?: string; code?: string };
+    if ("detail" in json && typeof json.detail === "string") {
+      errorDetail = json.detail;
+    } else if ("images" in json) {
+      data = json as { images: ProductDetailImage[]; primary_image_url: string };
+    }
   } catch {
     data = null;
   }
-  return { status: res.status, data };
+  return { status: res.status, data, errorDetail };
 }
 
 export async function patchProductImage(

@@ -5,6 +5,9 @@ CSRF is enforced by Django middleware; do not @csrf_exempt these views.
 from __future__ import annotations
 
 import json
+import logging
+import os
+from django.conf import settings
 from django.core.paginator import Paginator
 from django.db import models, transaction
 from django.db.models import Max, Q, Sum, Value
@@ -14,6 +17,8 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .views import require_staff_api
+
+logger = logging.getLogger(__name__)
 
 
 def _request_build_absolute_uri(request, path: str) -> str:
@@ -459,37 +464,41 @@ def product_images_upload(request, product_id: int):
     if not upload_files:
         return JsonResponse({"detail": "no files provided", "code": "no_files"}, status=400)
 
-    created = []
-    max_order = product.gallery_images.aggregate(m=Max("sort_order"))["m"]
-    next_order = (max_order or -1) + 1
-    set_primary = not product.gallery_images.exists()
+    media_root = os.path.normpath(str(settings.MEDIA_ROOT))
+    os.makedirs(media_root, exist_ok=True)
+    os.makedirs(os.path.join(media_root, "products", "gallery"), exist_ok=True)
 
-    for f in upload_files:
-        img = ProductImage(
-            product=product,
-            image=f,
-            sort_order=next_order,
-            is_primary=set_primary,
-        )
-        img.save()
-        created.append(img)
-        next_order += 1
-        set_primary = False
-
-    product.refresh_from_db()
-    return JsonResponse({
-        "images": [
-            {
-                "id": img.id,
-                "url": _request_build_absolute_uri(request, img.image.url),
-                "alt_text": img.alt_text or "",
-                "sort_order": img.sort_order,
-                "is_primary": img.is_primary,
-            }
-            for img in product.gallery_images.order_by("sort_order", "id")
-        ],
-        "primary_image_url": _primary_image_url(product, request),
-    }, status=201)
+    try:
+        max_order = product.gallery_images.aggregate(m=Max("sort_order"))["m"]
+        next_order = (max_order or -1) + 1
+        set_primary = not product.gallery_images.exists()
+        for f in upload_files:
+            img = ProductImage(
+                product=product,
+                image=f,
+                sort_order=next_order,
+                is_primary=set_primary,
+            )
+            img.save()
+            next_order += 1
+            set_primary = False
+        product.refresh_from_db()
+        return JsonResponse({
+            "images": [
+                {
+                    "id": img.id,
+                    "url": _request_build_absolute_uri(request, img.image.url),
+                    "alt_text": img.alt_text or "",
+                    "sort_order": img.sort_order,
+                    "is_primary": img.is_primary,
+                }
+                for img in product.gallery_images.order_by("sort_order", "id")
+            ],
+            "primary_image_url": _primary_image_url(product, request),
+        }, status=201)
+    except Exception as e:
+        logger.exception("Product image upload failed")
+        return JsonResponse({"detail": str(e), "code": "upload_failed"}, status=500)
 
 
 @require_http_methods(["PATCH", "DELETE"])

@@ -78,7 +78,7 @@ export default function DashboardRecentSection() {
   });
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 min-w-0">
       {/* Recent Orders */}
       <Card className="lg:col-span-7">
         <CardHeader>
@@ -107,10 +107,16 @@ export default function DashboardRecentSection() {
         </CardHeader>
         <CardContent className="p-0">
           {ordersLoading ? (
-            <div className="text-center text-gray-500 py-8">Loading…</div>
+            <div className="animate-pulse px-4 py-8 space-y-3">
+              <div className="h-4 bg-gray-200 rounded w-3/4" />
+              <div className="h-4 bg-gray-200 rounded w-1/2" />
+              <div className="h-4 bg-gray-200 rounded w-2/3" />
+              <div className="h-4 bg-gray-100 rounded w-1/3" />
+            </div>
           ) : filteredOrders.length === 0 ? (
             <div className="text-center text-gray-500 py-8">No orders found</div>
           ) : (
+            <div className="overflow-x-auto -mx-px">
             <DataTable>
               <THead>
                 <TH className="w-10">No</TH>
@@ -139,6 +145,7 @@ export default function DashboardRecentSection() {
                 ))}
               </TBody>
             </DataTable>
+            </div>
           )}
           {!ordersLoading && filteredOrders.length > 0 && (
             <div className="px-4 py-2 border-t border-gray-200">
@@ -157,7 +164,12 @@ export default function DashboardRecentSection() {
         </CardHeader>
         <CardContent>
           {activityLoading ? (
-            <div className="text-center text-gray-500 py-8">Loading…</div>
+            <div className="animate-pulse space-y-4">
+              <div className="h-4 bg-gray-200 rounded w-full" />
+              <div className="h-4 bg-gray-200 rounded w-4/5" />
+              <div className="h-4 bg-gray-200 rounded w-3/4" />
+              <div className="h-4 bg-gray-100 rounded w-2/3" />
+            </div>
           ) : activity.length === 0 ? (
             <div className="text-center text-gray-500 py-8">No recent activity</div>
           ) : (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Search, Download, RefreshCw } from "lucide-react";
 import PageHeader from "@/components/bo/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import StatusPill from "@/components/ui/StatusPill";
 import { DataTable, TBody, THead, TD, TH, TR } from "@/components/ui/Table";
 import { Dropdown, DropdownItem } from "@/components/ui/Dropdown";
+import { Modal } from "@/components/ui/Modal";
 import { OrderDetailDrawer } from "@/components/bo/OrderDetailDrawer";
 import {
   getOrdersList,
@@ -17,8 +18,9 @@ import {
   type OrderListItem,
   type OrdersSummaryResponse,
 } from "@/lib/metrics";
+import { useBoFetch } from "@/lib/useBoFetch";
 import { saveFilterPreset, loadFilterPresets, deleteFilterPreset, type FilterPreset } from "@/lib/filters";
-
+import { formatCents } from "@/lib/format";
 
 type FilterState = {
   date_from?: string;
@@ -33,10 +35,6 @@ type FilterState = {
 };
 
 const POLL_INTERVAL_MS = 30000; // 30 seconds
-
-function formatCents(cents: number) {
-  return `€${(cents / 100).toFixed(2)}`;
-}
 
 function polyline(values: number[], width: number, height: number, pad: number): string {
   const n = values.length;
@@ -55,71 +53,50 @@ function polyline(values: number[], width: number, height: number, pad: number):
 
 export default function OrdersPage() {
   const [filters, setFilters] = useState<FilterState>({});
-  const [orders, setOrders] = useState<OrderListItem[]>([]);
-  const [summary, setSummary] = useState<OrdersSummaryResponse | null>(null);
   const [page, setPage] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isLoadingSummary, setIsLoadingSummary] = useState(true);
-  const [error, setError] = useState(false);
   const [selectedOrders, setSelectedOrders] = useState<Set<number>>(new Set());
   const [selectedOrderDetail, setSelectedOrderDetail] = useState<number | null>(null);
   const [range, setRange] = useState("7d");
   const [compare, setCompare] = useState(false);
   const [presets, setPresets] = useState<FilterPreset[]>([]);
-  const [apiError, setApiError] = useState<string | null>(null);
-  const [showPresetMenu, setShowPresetMenu] = useState(false);
+  const [pageMessage, setPageMessage] = useState<{ type: "error" | "success"; text: string } | null>(null);
+  const [exportLoading, setExportLoading] = useState(false);
+  const [showSavePresetModal, setShowSavePresetModal] = useState(false);
+  const [presetNameInput, setPresetNameInput] = useState("");
+  const [bulkConfirmStatus, setBulkConfirmStatus] = useState<"paid" | "pending" | null>(null);
+
+  const ordersFetcher = useCallback(
+    () => getOrdersList({ ...filters, page }),
+    [filters, page]
+  );
+  const { data: ordersData, isLoading, error, refetch: refetchOrders } = useBoFetch({
+    fetcher: ordersFetcher,
+  });
+  const orders = ordersData?.results ?? [];
+  const totalCount = ordersData?.count ?? 0;
+
+  const summaryFetcher = useCallback(
+    () => getOrdersSummary({ range, compare, status: filters.status?.toLowerCase() }),
+    [range, compare, filters.status]
+  );
+  const { data: summary, isLoading: isLoadingSummary, error: summaryError, refetch: refetchSummary } = useBoFetch({
+    fetcher: summaryFetcher,
+  });
 
   // Load presets
   useEffect(() => {
     setPresets(loadFilterPresets());
   }, []);
 
-  // Real-time polling (use refs to avoid stale closures)
-  const fetchOrdersRef = useRef(fetchOrders);
-  const fetchSummaryRef = useRef(fetchSummary);
-  fetchOrdersRef.current = fetchOrders;
-  fetchSummaryRef.current = fetchSummary;
-
+  // Polling when tab visible
   useEffect(() => {
-    const poll = () => {
-      if (document.hidden) return; // Don't poll when tab is hidden
-      fetchOrdersRef.current();
-      fetchSummaryRef.current();
-    };
-    const interval = setInterval(poll, POLL_INTERVAL_MS);
+    const interval = setInterval(() => {
+      if (document.hidden) return;
+      refetchOrders();
+      refetchSummary();
+    }, POLL_INTERVAL_MS);
     return () => clearInterval(interval);
-  }, [filters, page, range, compare]);
-
-  const fetchOrders = async () => {
-    setIsLoading(true);
-    setError(false);
-    const { status, data } = await getOrdersList({ ...filters, page });
-    if (status === 200 && data) {
-      setOrders(data.results);
-      setTotalCount(data.count);
-    } else {
-      setError(true);
-    }
-    setIsLoading(false);
-  };
-
-  const fetchSummary = async () => {
-    setIsLoadingSummary(true);
-    const { status, data } = await getOrdersSummary({ range, compare, status: filters.status?.toLowerCase() });
-    if (status === 200 && data) {
-      setSummary(data);
-    }
-    setIsLoadingSummary(false);
-  };
-
-  useEffect(() => {
-    fetchOrders();
-  }, [filters, page]);
-
-  useEffect(() => {
-    fetchSummary();
-  }, [range, compare, filters.status]);
+  }, [refetchOrders, refetchSummary]);
 
   const handleFilterChange = (key: keyof FilterState, value: string | undefined) => {
     setFilters((prev) => ({ ...prev, [key]: value || undefined }));
@@ -127,8 +104,13 @@ export default function OrdersPage() {
     setSelectedOrders(new Set());
   };
 
+  const handleOpenSavePreset = () => {
+    setPresetNameInput("");
+    setShowSavePresetModal(true);
+  };
+
   const handleSavePreset = () => {
-    const name = prompt("Preset name:");
+    const name = presetNameInput.trim();
     if (!name) return;
     const preset: FilterPreset = {
       id: Date.now().toString(),
@@ -137,11 +119,29 @@ export default function OrdersPage() {
     };
     saveFilterPreset(preset);
     setPresets(loadFilterPresets());
+    setShowSavePresetModal(false);
   };
 
   const handleLoadPreset = (preset: FilterPreset) => {
     setFilters(preset.filters as FilterState);
     setPage(1);
+  };
+
+  const BULK_CONFIRM_THRESHOLD = 10;
+
+  const requestBulkStatusUpdate = (newStatus: "paid" | "pending") => {
+    if (selectedOrders.size > BULK_CONFIRM_THRESHOLD) {
+      setBulkConfirmStatus(newStatus);
+    } else {
+      handleBulkStatusUpdate(newStatus);
+    }
+  };
+
+  const confirmBulkStatusUpdate = () => {
+    if (bulkConfirmStatus) {
+      handleBulkStatusUpdate(bulkConfirmStatus);
+      setBulkConfirmStatus(null);
+    }
   };
 
   const handleBulkStatusUpdate = async (newStatus: string) => {
@@ -152,20 +152,28 @@ export default function OrdersPage() {
     
     if (status === 200 && data) {
       if (data.failed > 0) {
-        setApiError(`Updated ${data.updated} orders. ${data.failed} failed: ${data.errors.map((e: { order_id: number; reason: string }) => `Order ${e.order_id}: ${e.reason}`).join(", ")}`);
+        setPageMessage({
+          type: "error",
+          text: `Updated ${data.updated} orders. ${data.failed} failed: ${data.errors.map((e: { order_id: number; reason: string }) => `Order ${e.order_id}: ${e.reason}`).join(", ")}`,
+        });
       } else {
-        setApiError(null);
+        setPageMessage({ type: "success", text: `${data.updated} order(s) updated.` });
+        setTimeout(() => setPageMessage(null), 5000);
       }
-      // Refresh list and summary
       setSelectedOrders(new Set());
-      fetchOrders();
-      fetchSummary();
+      refetchOrders();
+      refetchSummary();
     } else {
-      setApiError(`Failed to update orders: ${data?.errors?.map((e: { reason: string }) => e.reason).join(", ") || "Unknown error"}`);
+      setPageMessage({
+        type: "error",
+        text: `Failed to update orders: ${data?.errors?.map((e: { reason: string }) => e.reason).join(", ") || "Unknown error"}`,
+      });
     }
   };
 
   const handleExport = async () => {
+    setExportLoading(true);
+    setPageMessage(null);
     try {
       await exportOrdersCSV({
         date_from: filters.date_from,
@@ -178,8 +186,15 @@ export default function OrdersPage() {
         user_type: filters.user_type,
         ordering: filters.ordering,
       });
+      setPageMessage({ type: "success", text: "Export downloaded." });
+      setTimeout(() => setPageMessage(null), 5000);
     } catch (error) {
-      setApiError(`Export failed: ${error instanceof Error ? error.message : "Unknown error"}`);
+      setPageMessage({
+        type: "error",
+        text: `Export failed: ${error instanceof Error ? error.message : "Unknown error"}`,
+      });
+    } finally {
+      setExportLoading(false);
     }
   };
 
@@ -206,17 +221,37 @@ export default function OrdersPage() {
         subtitle="Net Merchandise Sales analytics and order management"
         right={
           <div className="flex items-center gap-2">
-            <Button variant="secondary" size="sm" onClick={handleExport}>
+            <Button variant="secondary" size="sm" onClick={handleExport} disabled={exportLoading}>
               <Download className="h-4 w-4 mr-1" />
-              Export
+              {exportLoading ? "Preparing…" : "Export"}
             </Button>
-            <Button variant="secondary" size="sm" onClick={() => { fetchOrders(); fetchSummary(); }}>
+            <Button variant="secondary" size="sm" onClick={() => { refetchOrders(); refetchSummary(); }}>
               <RefreshCw className="h-4 w-4 mr-1" />
               Refresh
             </Button>
           </div>
         }
       />
+
+      {/* Page message (success / error) */}
+      {pageMessage && (
+        <div
+          className={`rounded-lg px-4 py-3 flex items-center justify-between ${
+            pageMessage.type === "error" ? "bg-red-50 text-red-800 border border-red-200" : "bg-green-50 text-green-800 border border-green-200"
+          }`}
+          role="alert"
+        >
+          <span className="text-sm">{pageMessage.text}</span>
+          <button
+            type="button"
+            onClick={() => setPageMessage(null)}
+            className="text-sm font-medium opacity-80 hover:opacity-100 ml-2"
+            aria-label="Dismiss"
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       {/* Filters */}
       <Card>
@@ -289,7 +324,7 @@ export default function OrdersPage() {
               />
             </div>
             <div className="flex items-end gap-2">
-              <Button variant="secondary" size="sm" onClick={handleSavePreset}>
+              <Button variant="secondary" size="sm" onClick={handleOpenSavePreset}>
                 Save Preset
               </Button>
               <Dropdown
@@ -337,7 +372,18 @@ export default function OrdersPage() {
       </Card>
 
       {/* KPIs */}
-      {summary && (
+      {summaryError && !summary ? (
+        <Card>
+          <CardContent className="py-6">
+            <div className="text-center space-y-2">
+              <p className="text-sm text-red-600">Failed to load summary</p>
+              <Button variant="secondary" size="sm" onClick={() => refetchSummary()}>
+                Retry
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : summary ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <Card>
             <CardHeader>
@@ -396,7 +442,7 @@ export default function OrdersPage() {
             </CardContent>
           </Card>
         </div>
-      )}
+      ) : null}
 
       {/* Charts */}
       {summary && chartData && (
@@ -478,10 +524,10 @@ export default function OrdersPage() {
                 {selectedOrders.size} order{selectedOrders.size !== 1 ? "s" : ""} selected
               </span>
               <div className="flex items-center gap-2">
-                <Button variant="secondary" size="sm" onClick={() => handleBulkStatusUpdate("paid")}>
+                <Button variant="secondary" size="sm" onClick={() => requestBulkStatusUpdate("paid")}>
                   Mark Paid
                 </Button>
-                <Button variant="secondary" size="sm" onClick={() => handleBulkStatusUpdate("pending")}>
+                <Button variant="secondary" size="sm" onClick={() => requestBulkStatusUpdate("pending")}>
                   Mark Pending
                 </Button>
                 <Button variant="secondary" size="sm" onClick={() => setSelectedOrders(new Set())}>
@@ -516,7 +562,12 @@ export default function OrdersPage() {
           {isLoading ? (
             <div className="text-center text-gray-500 py-12">Loading…</div>
           ) : error ? (
-            <div className="text-center text-red-600 py-12">Failed to load orders</div>
+            <div className="text-center py-12 space-y-2">
+              <p className="text-red-600">Failed to load orders</p>
+              <Button variant="secondary" size="sm" onClick={() => refetchOrders()}>
+                Retry
+              </Button>
+            </div>
           ) : orders.length === 0 ? (
             <div className="text-center text-gray-500 py-12">No orders found</div>
           ) : (
@@ -628,8 +679,67 @@ export default function OrdersPage() {
         </CardContent>
       </Card>
 
+      {/* Bulk status confirmation */}
+      <Modal
+        isOpen={bulkConfirmStatus !== null}
+        onClose={() => setBulkConfirmStatus(null)}
+        title="Confirm bulk update"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-gray-600">
+            Update {selectedOrders.size} order(s) to <strong>{bulkConfirmStatus?.toUpperCase()}</strong>? This action cannot be undone.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setBulkConfirmStatus(null)}>
+              Cancel
+            </Button>
+            <Button size="sm" onClick={confirmBulkStatusUpdate}>
+              Update
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Save Preset Modal */}
+      <Modal
+        isOpen={showSavePresetModal}
+        onClose={() => setShowSavePresetModal(false)}
+        title="Save filter preset"
+      >
+        <div className="space-y-4">
+          <div>
+            <label htmlFor="preset-name" className="block text-sm font-medium text-gray-700 mb-1">
+              Preset name
+            </label>
+            <input
+              id="preset-name"
+              type="text"
+              value={presetNameInput}
+              onChange={(e) => setPresetNameInput(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleSavePreset()}
+              placeholder="e.g. Last 30 days paid"
+              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white"
+              autoFocus
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setShowSavePresetModal(false)}>
+              Cancel
+            </Button>
+            <Button size="sm" onClick={handleSavePreset} disabled={!presetNameInput.trim()}>
+              Save
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
       {/* Order Detail Drawer */}
-      <OrderDetailDrawer orderId={selectedOrderDetail} isOpen={selectedOrderDetail !== null} onClose={() => setSelectedOrderDetail(null)} />
+      <OrderDetailDrawer
+        orderId={selectedOrderDetail}
+        isOpen={selectedOrderDetail !== null}
+        onClose={() => setSelectedOrderDetail(null)}
+        onOrderUpdated={() => { refetchOrders(); refetchSummary(); }}
+      />
     </div>
   );
 }

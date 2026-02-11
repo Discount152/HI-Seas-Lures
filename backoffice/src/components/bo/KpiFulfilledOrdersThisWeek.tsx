@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { getFulfilledOrdersWeekCompare } from "@/lib/metrics";
+import KpiCardSkeleton from "@/components/ui/KpiCardSkeleton";
 
 export default function KpiFulfilledOrdersThisWeek() {
   const [current, setCurrent] = useState<number | null>(null);
@@ -10,12 +11,30 @@ export default function KpiFulfilledOrdersThisWeek() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(false);
 
-  useEffect(() => {
-    let alive = true;
-
+  const refetch = useCallback(() => {
     setIsLoading(true);
     setError(false);
+    getFulfilledOrdersWeekCompare()
+      .then(({ status, data }) => {
+        if (status === 200 && data) {
+          setCurrent(data.current_week_fulfilled_orders);
+          setPrevious(data.previous_week_fulfilled_orders);
+          setError(false);
+        } else {
+          setError(true);
+        }
+        setIsLoading(false);
+      })
+      .catch(() => {
+        setError(true);
+        setIsLoading(false);
+      });
+  }, []);
 
+  useEffect(() => {
+    let alive = true;
+    setIsLoading(true);
+    setError(false);
     getFulfilledOrdersWeekCompare()
       .then(({ status, data }) => {
         if (!alive) return;
@@ -33,10 +52,7 @@ export default function KpiFulfilledOrdersThisWeek() {
         setError(true);
         setIsLoading(false);
       });
-
-    return () => {
-      alive = false;
-    };
+    return () => { alive = false; };
   }, []);
 
   const delta = useMemo(() => {
@@ -58,12 +74,31 @@ export default function KpiFulfilledOrdersThisWeek() {
   }, [delta]);
 
   const valueText = useMemo(() => {
-    if (current == null) {
-      if (isLoading) return "…";
-      return "Error";
-    }
+    if (current == null) return "—";
     return current.toLocaleString();
-  }, [current, isLoading]);
+  }, [current]);
+
+  if (isLoading && current == null) {
+    return <KpiCardSkeleton />;
+  }
+
+  if (error && current == null) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Orders Fulfilled This Week</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-col gap-2">
+            <span className="text-sm text-red-600">Failed to load</span>
+            <button type="button" onClick={refetch} className="text-sm text-indigo-600 hover:text-indigo-700 font-medium">
+              Retry
+            </button>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <Card>

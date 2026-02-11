@@ -1,0 +1,41 @@
+import Link from "next/link";
+
+export default function Hero() {
+  return (
+    <section className="relative isolate overflow-hidden text-white">
+      <img
+        src="/images/hero-banner.png"
+        alt="Anglers exploring the reef while bait fish swim past"
+        className="absolute inset-0 h-full w-full object-cover"
+      />
+      <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/35 to-black/80" />
+
+      <div className="relative w-full pt-24 md:pt-36 pb-48 md:pb-72 flex flex-col items-center text-center gap-8 px-4 sm:px-6">
+        <div className="max-w-3xl space-y-6 mt-24 md:mt-36">
+          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-semibold leading-tight">
+            Command the depths with relentless action.
+          </h1>
+          <p className="text-base sm:text-lg text-white/80">
+            Tournament-grade soft plastics engineered to trigger strikes in
+            pressured water. Designed in Hawai&apos;i.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-4 mt-6 md:mt-10">
+          <Link
+            href="/shop"
+            className="inline-flex items-center justify-center rounded-full border-2 border-white bg-white px-7 py-3 text-sm font-semibold text-slate-900 transition hover:bg-white/90"
+          >
+            Shop Lures
+          </Link>
+          <Link
+            href="/limited"
+            className="inline-flex items-center justify-center rounded-full border-2 border-white bg-transparent px-7 py-3 text-sm font-semibold text-white transition hover:bg-white/10"
+          >
+            Explore Limited Drops
+          </Link>
+        </div>
+      </div>
+    </section>
+  );
+}
