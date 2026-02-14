@@ -1,54 +1,37 @@
 @import "tailwindcss";
 
+/* ── Design Tokens ────────────────────────────────────────────
+   Single source of truth for radii, shadows, and brand colours.
+   Every component reads from here - no magic numbers elsewhere.
+   Breakpoints and scaling rules: see docs/ui-scaling-roadmap.md  */
+
 :root {
-  --border: rgba(255, 255, 255, 0.08);
-  --muted: rgba(255, 255, 255, 0.72);
+  /* Brand */
   --brand-indigo: #4f46e5;
   --brand-teal: #2dd4bf;
+
+  /* Radii */
   --radius-lg: 14px;
-  --shadow-soft: 0 12px 30px rgba(0, 0, 0, 0.35);
+  --radius-card: 24px;
+  --radius-pill: 9999px;
+
+  /* Shadows */
+  --shadow-soft: 0 20px 60px -40px rgba(15, 23, 42, 0.35);
+  --shadow-float: 0 35px 75px -45px rgba(15, 23, 42, 0.55);
+
+  /* Fluid spacing (hybrid scaling): min = mobile, max = capped at ~1280px viewport */
+  --container-padding-x: clamp(1rem, 4vw, 1.5rem);
+  --section-padding-y-default: clamp(5rem, 10vw, 7rem);
 }
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-inter);
 }
 
-body {
-  background: #000;
-  color: #fff;
-  font-family: Arial, Helvetica, sans-serif;
-}
+/* ── Hero / banner overlays ───────────────────────────────────
+   These only apply inside full-bleed hero images that are
+   intentionally dark — they never leak into content areas. */
 
-/* Utility classes matching the Django template design */
-.card {
-  background: rgba(15, 22, 35, 0.88);
-  border: 1px solid var(--border);
-}
-.muted {
-  color: var(--muted);
-}
-
-.btn-grad {
-  background: linear-gradient(90deg, var(--brand-indigo), var(--brand-teal));
-  color: #0b1020;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 10px 24px rgba(79, 70, 229, 0.22);
-}
-.btn-grad:hover {
-  opacity: 0.95;
-}
-
-.btn-solid {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #fff;
-}
-.btn-solid:hover {
-  background: rgba(255, 255, 255, 0.12);
-}
-
-/* Full-bleed vignette overlay for hero banners */
 .vignette-overlay {
   background:
     radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 35%, rgba(0, 0, 0, 0.6) 100%),
@@ -56,12 +39,18 @@ body {
     linear-gradient(to right, rgba(0, 0, 0, 0.5) 0%, transparent 40%, rgba(0, 0, 0, 0.5) 100%);
 }
 
-/* Thin top gradient — soft fade at very top behind navbar, minimal coverage */
 .hero-navbar-gradient {
   background: linear-gradient(to bottom, rgba(0, 0, 0, 0.35) 0%, transparent 70px);
 }
 
-/* Text shadow for hero text over image (adjust later) */
 .hero-text-shadow {
   text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8), 0 4px 12px rgba(0, 0, 0, 0.6);
+}
+
+/* Surface wash — soft editorial tint for promotional sections */
+.surface-wash {
+  background:
+    radial-gradient(1200px 520px at 18% -10%, rgba(79, 70, 229, 0.10), transparent 60%),
+    radial-gradient(900px 460px at 82% 0%, rgba(45, 212, 191, 0.10), transparent 62%),
+    linear-gradient(to bottom, #f8fafc, #f8fafc);
 }

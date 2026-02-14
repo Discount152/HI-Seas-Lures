@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Search, User, Menu, X } from "lucide-react";
+import { buttonClasses } from "@/components/ui";
 import { useCart } from "@/hooks/useCart";
 import { useAuth } from "@/hooks/useAuth";
 import { djangoMediaUrl } from "@/lib/django";
@@ -108,7 +109,7 @@ export default function Navbar() {
                 <span className="text-xs">▼</span>
               </button>
               {shopOpen && (
-                <div className="absolute left-0 mt-2 min-w-[200px] rounded-md bg-gray-800 border border-white/10 py-2 text-sm z-[100]">
+                <div className="absolute left-0 mt-2 min-w-[200px] rounded-md bg-slate-800 border border-white/10 py-2 text-sm z-[100]">
                   <Link
                     href="/shop"
                     className="block px-4 py-3 hover:bg-white/10"
@@ -116,7 +117,7 @@ export default function Navbar() {
                   >
                     All Baits
                   </Link>
-                  <div className="px-4 py-2 text-xs uppercase tracking-wide muted">
+                  <div className="px-4 py-2 text-xs uppercase tracking-wide text-white/60">
                     By Shape
                   </div>
                   {SHAPES.map((s) => (
@@ -144,7 +145,7 @@ export default function Navbar() {
                   >
                     Color Library
                   </Link>
-                  <span className="block px-4 py-3 muted cursor-not-allowed">
+                  <span className="block px-4 py-3 text-white/60 cursor-not-allowed">
                     Bundles (Coming soon)
                   </span>
                 </div>
@@ -159,7 +160,7 @@ export default function Navbar() {
             <Link href="/stories" className="hover:opacity-80 py-3 min-h-[44px] flex items-center">
               Stories
             </Link>
-            <Link href="/about" className="hover:opacity-80 py-3 min-h-[44px] flex items-center muted">
+            <Link href="/about" className="hover:opacity-80 py-3 min-h-[44px] flex items-center text-white/60">
               About us
             </Link>
           </div>
@@ -183,7 +184,7 @@ export default function Navbar() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search products..."
-                    className="w-48 sm:w-64 bg-gray-800 border border-white/10 rounded px-3 py-2 text-white text-sm"
+                    className="w-48 sm:w-64 bg-slate-800 border border-white/10 rounded px-3 py-2 text-white text-sm"
                     autoComplete="off"
                     autoFocus
                   />
@@ -218,7 +219,7 @@ export default function Navbar() {
                 <User size={24} />
               </button>
               {userOpen && (
-                <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl bg-gray-900 border border-white/10 p-4 z-[100]">
+                <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl bg-slate-900 border border-white/10 p-4 z-[100]">
                   {isAuthenticated ? (
                     <>
                       <p className="text-xs text-white/60 mb-3">
@@ -246,7 +247,11 @@ export default function Navbar() {
                     <div className="space-y-3">
                       <Link
                         href="/account/login"
-                        className="block w-full text-center py-3 bg-white text-black rounded font-medium hover:bg-white/90"
+                        className={buttonClasses({
+                          variant: "primaryInvert",
+                          size: "sm",
+                          className: "block w-full text-center",
+                        })}
                         onClick={() => setUserOpen(false)}
                       >
                         Log in
@@ -303,11 +308,11 @@ export default function Navbar() {
             </button>
           </div>
 
-          {/* Mobile: hamburger + cart - ml-auto keeps right of logo overlay */}
+          {/* Mobile: hamburger + cart - ml-auto keeps right of logo overlay; 44px min touch targets */}
           <div className="flex md:hidden items-center gap-2 ml-auto">
             <button
               onClick={() => setMobileOpen(!mobileOpen)}
-              className="p-3 hover:opacity-80"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 hover:opacity-80"
               aria-label="Open menu"
             >
               {mobileOpen ? <X size={24} /> : <Menu size={24} />}
@@ -317,7 +322,7 @@ export default function Navbar() {
                 setMobileOpen(false);
                 openDrawer();
               }}
-              className="relative p-3 hover:opacity-80"
+              className="relative min-h-[44px] min-w-[44px] flex items-center justify-center p-2 hover:opacity-80"
               aria-label="Shopping Cart"
             >
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
@@ -350,7 +355,7 @@ export default function Navbar() {
               <img
                 src="/images/logo.png"
                 alt="HI Seas Lures"
-                className="h-36 md:h-48 w-auto object-contain max-w-[660px] md:max-w-[840px]"
+                className="h-36 md:h-48 w-auto object-contain max-w-[660px] md:max-w-[calc(50vw-18rem)] 2xl:max-w-[840px]"
                 onError={(e) => {
                   (e.target as HTMLImageElement).style.display = "none";
                 }}
@@ -365,35 +370,35 @@ export default function Navbar() {
         <div className="fixed inset-0 z-40 bg-black pt-36 overflow-y-auto md:hidden">
           <div className="px-4 pb-8 space-y-6">
             <nav className="flex flex-col border-b border-white/10 pb-4">
-              <Link href="/" className="text-white py-3 border-b border-white/5" onClick={() => setMobileOpen(false)}>
+              <Link href="/" className="text-white min-h-[44px] flex items-center py-3 border-b border-white/5" onClick={() => setMobileOpen(false)}>
                 Home
               </Link>
-              <Link href="/shop" className="text-white py-3 border-b border-white/5" onClick={() => setMobileOpen(false)}>
+              <Link href="/shop" className="text-white min-h-[44px] flex items-center py-3 border-b border-white/5" onClick={() => setMobileOpen(false)}>
                 All Baits
               </Link>
-              <span className="text-xs uppercase tracking-wide muted py-2 pl-2">
+              <span className="text-xs uppercase tracking-wide text-white/60 py-2 pl-2">
                 By Shape
               </span>
               {SHAPES.map((s) => (
                 <Link
                   key={s.slug}
                   href={`/shop?shape=${s.slug}`}
-                  className="muted py-3 border-b border-white/5 pl-4"
+                  className="text-white/60 min-h-[44px] flex items-center py-3 border-b border-white/5 pl-4"
                   onClick={() => setMobileOpen(false)}
                 >
                   {s.name}
                 </Link>
               ))}
-              <Link href="/limited" className="text-white py-3 border-b border-white/5" onClick={() => setMobileOpen(false)}>
+              <Link href="/limited" className="text-white min-h-[44px] flex items-center py-3 border-b border-white/5" onClick={() => setMobileOpen(false)}>
                 Limited Drops
               </Link>
-              <Link href="/stories" className="text-white py-3 border-b border-white/5" onClick={() => setMobileOpen(false)}>
+              <Link href="/stories" className="text-white min-h-[44px] flex items-center py-3 border-b border-white/5" onClick={() => setMobileOpen(false)}>
                 Stories
               </Link>
-              <Link href="/about" className="muted py-3 border-b border-white/5" onClick={() => setMobileOpen(false)}>
+              <Link href="/about" className="text-white/60 min-h-[44px] flex items-center py-3 border-b border-white/5" onClick={() => setMobileOpen(false)}>
                 About us
               </Link>
-              <Link href="/contact" className="text-white py-3 border-b border-white/5" onClick={() => setMobileOpen(false)}>
+              <Link href="/contact" className="text-white min-h-[44px] flex items-center py-3 border-b border-white/5" onClick={() => setMobileOpen(false)}>
                 Contact
               </Link>
             </nav>
@@ -402,18 +407,18 @@ export default function Navbar() {
                 name="q"
                 type="search"
                 placeholder="Search products..."
-                className="w-full bg-gray-800 border border-white/10 rounded px-4 py-3 text-white text-base"
+                className="w-full bg-slate-800 border border-white/10 rounded px-4 py-3 text-white text-base"
               />
             </form>
             <div className="border-t border-white/10 pt-4">
               {isAuthenticated ? (
                 <>
-                  <p className="text-xs muted mb-3">
+                  <p className="text-xs text-white/60 mb-3">
                     Signed in as <span className="text-white">{user?.email}</span>
                   </p>
                   <Link
                     href="/account/profile"
-                    className="block w-full text-center py-3 border border-white/10 rounded mb-2 hover:bg-white/10"
+                    className="block w-full text-center min-h-[44px] flex items-center justify-center py-3 border border-white/10 rounded mb-2 hover:bg-white/10"
                     onClick={() => setMobileOpen(false)}
                   >
                     My Profile
@@ -423,7 +428,7 @@ export default function Navbar() {
                       await logout();
                       setMobileOpen(false);
                     }}
-                    className="w-full py-3 border border-white/10 rounded hover:bg-white/10"
+                    className="w-full min-h-[44px] flex items-center justify-center py-3 border border-white/10 rounded hover:bg-white/10"
                   >
                     Log out
                   </button>
@@ -432,16 +437,20 @@ export default function Navbar() {
                 <div className="space-y-3">
                   <Link
                     href="/account/login"
-                    className="block w-full text-center py-3 bg-white text-black rounded font-medium"
+                    className={buttonClasses({
+                      variant: "primaryInvert",
+                      size: "sm",
+                      className: "block w-full text-center",
+                    })}
                     onClick={() => setMobileOpen(false)}
                   >
                     Log in
                   </Link>
-                  <div className="flex justify-between text-xs muted">
-                    <Link href="/account/signup" className="hover:text-white" onClick={() => setMobileOpen(false)}>
+                      <div className="flex justify-between text-xs text-white/60">
+                    <Link href="/account/signup" className="hover:text-white min-h-[44px] flex items-center" onClick={() => setMobileOpen(false)}>
                       Create account
                     </Link>
-                    <Link href="/account/password-reset" className="hover:text-white" onClick={() => setMobileOpen(false)}>
+                    <Link href="/account/password-reset" className="hover:text-white min-h-[44px] flex items-center" onClick={() => setMobileOpen(false)}>
                       Forgot password?
                     </Link>
                   </div>

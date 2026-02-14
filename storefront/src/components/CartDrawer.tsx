@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { X, Trash2, Minus, Plus, ShoppingBag } from "lucide-react";
+import { buttonClasses, Button, Input } from "@/components/ui";
 import { useCart } from "@/hooks/useCart";
 import { djangoMediaUrl } from "@/lib/django";
 import { estimateShipping } from "@/lib/api";
@@ -77,7 +78,7 @@ export default function CartDrawer() {
           <h2 className="text-lg font-semibold">Your Cart</h2>
           <button
             onClick={closeDrawer}
-            className="text-white/70 hover:text-white p-1"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center -m-2 text-white/70 hover:text-white"
             aria-label="Close cart"
           >
             <X size={24} />
@@ -87,7 +88,7 @@ export default function CartDrawer() {
         {/* Free shipping progress */}
         {cart && cart.free_shipping_threshold_cents > 0 && !isEmpty && (
           <div className="px-4 py-3 border-b border-white/10">
-            <div className="text-xs muted mb-2">
+            <div className="text-xs text-white/70 mb-2">
               {cart.free_shipping_remaining_cents ? (
                 <span>
                   Add {cart.free_shipping_remaining_formatted} more for free
@@ -119,15 +120,15 @@ export default function CartDrawer() {
         {/* Items */}
         {isEmpty ? (
           <div className="flex-1 flex flex-col items-center justify-center p-4">
-            <ShoppingBag size={64} className="muted mb-4" strokeWidth={1} />
+            <ShoppingBag size={64} className="text-white/70 mb-4" strokeWidth={1} />
             <p className="text-lg mb-2">Your cart is empty</p>
-            <p className="muted text-sm mb-6">
+            <p className="text-white/70 text-sm mb-6">
               Looks like you haven&apos;t added anything yet.
             </p>
             <Link
               href="/products"
               onClick={closeDrawer}
-              className="px-6 py-2 bg-white text-black rounded font-medium hover:bg-white/90"
+              className={buttonClasses({ variant: "primaryInvert", size: "sm" })}
             >
               Start Shopping
             </Link>
@@ -149,33 +150,33 @@ export default function CartDrawer() {
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <ShoppingBag size={32} className="muted" strokeWidth={1} />
+                      <ShoppingBag size={32} className="text-white/70" strokeWidth={1} />
                     )}
                   </div>
 
                   {/* Details */}
                   <div className="flex-1 min-w-0">
                     <h3 className="font-medium text-sm truncate">{item.name}</h3>
-                    <p className="muted text-sm">{item.price_formatted}</p>
+                    <p className="text-white/70 text-sm">{item.price_formatted}</p>
                     <div className="flex items-center gap-2 mt-2">
                       <div className="flex items-center border border-white/20 rounded">
                         <button
                           onClick={() =>
                             updateItem(item.id, item.quantity - 1)
                           }
-                          className="px-2 py-1 hover:bg-white/10"
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center px-2 py-1 hover:bg-white/10"
                           aria-label="Decrease quantity"
                         >
                           <Minus size={14} />
                         </button>
-                        <span className="px-3 py-1 text-sm min-w-[2rem] text-center">
+                        <span className="px-3 py-1 text-sm min-w-[2rem] text-center flex items-center min-h-[44px]">
                           {item.quantity}
                         </span>
                         <button
                           onClick={() =>
                             updateItem(item.id, item.quantity + 1)
                           }
-                          className="px-2 py-1 hover:bg-white/10"
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center px-2 py-1 hover:bg-white/10"
                           aria-label="Increase quantity"
                         >
                           <Plus size={14} />
@@ -183,7 +184,7 @@ export default function CartDrawer() {
                       </div>
                       <button
                         onClick={() => removeItem(item.id)}
-                        className="muted hover:text-red-400 p-1"
+                        className="min-h-[44px] min-w-[44px] flex items-center justify-center text-white/70 hover:text-red-400 p-2"
                         aria-label="Remove item"
                       >
                         <Trash2 size={16} />
@@ -203,18 +204,19 @@ export default function CartDrawer() {
             <footer className="p-4 border-t border-white/10 shrink-0">
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between">
-                  <span className="muted">Subtotal</span>
+                  <span className="text-white/70">Subtotal</span>
                   <span>{subtotalFormatted}</span>
                 </div>
 
                 {/* Shipping estimation */}
                 <div className="pt-3 border-t border-white/10">
-                  <label className="muted text-xs block mb-2">
+                  <label className="text-white/70 text-xs block mb-2">
                     Estimate Shipping
                   </label>
                   <div className="flex gap-2">
-                    <input
+                    <Input
                       type="text"
+                      tone="dark"
                       value={postcode}
                       onChange={(e) => setPostcode(e.target.value)}
                       onKeyDown={(e) => {
@@ -224,22 +226,24 @@ export default function CartDrawer() {
                         }
                       }}
                       placeholder="1234 AB"
-                      className="flex-1 bg-black/30 border border-white/10 rounded px-3 py-2 text-sm text-white placeholder-white/40 focus:outline-none focus:border-white/30"
+                      className="flex-1 rounded px-3 py-2 text-sm"
                     />
-                    <button
+                    <Button
+                      type="button"
+                      variant="secondaryInvert"
+                      size="sm"
                       onClick={handleEstimateShipping}
-                      className="text-sm px-4 py-2 border border-white/20 rounded hover:bg-white/10"
                     >
                       Calculate
-                    </button>
+                    </Button>
                   </div>
                   {shippingResult && (
                     <div className="mt-2">
                       <div className="flex justify-between text-sm">
-                        <span className="muted">Shipping</span>
+                        <span className="text-white/70">Shipping</span>
                         <span>{shippingResult.formatted}</span>
                       </div>
-                      <div className="text-xs muted mt-1">
+                      <div className="text-xs text-white/70 mt-1">
                         {shippingResult.description}
                       </div>
                     </div>
@@ -260,16 +264,23 @@ export default function CartDrawer() {
                 <Link
                   href="/checkout"
                   onClick={closeDrawer}
-                  className="block w-full text-center py-3 bg-white text-black rounded font-medium hover:bg-white/90"
+                  className={buttonClasses({
+                    variant: "primaryInvert",
+                    size: "md",
+                    className: "block w-full text-center",
+                  })}
                 >
                   Checkout
                 </Link>
-                <button
+                <Button
+                  type="button"
+                  variant="secondaryInvert"
+                  size="md"
+                  className="w-full"
                   onClick={closeDrawer}
-                  className="w-full py-3 border border-white/20 rounded hover:bg-white/10"
                 >
                   Continue Shopping
-                </button>
+                </Button>
               </div>
             </footer>
           </>
