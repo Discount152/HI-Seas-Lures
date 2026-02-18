@@ -3,6 +3,10 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { requestPasswordReset } from "@/lib/api";
+import { buttonClasses } from "@/components/ui";
+
+const INPUT =
+  "w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-200";
 
 export default function PasswordResetPage() {
   const [email, setEmail] = useState("");
@@ -27,12 +31,12 @@ export default function PasswordResetPage() {
 
   if (submitted) {
     return (
-      <div className="max-w-md mx-auto py-12 text-center">
-        <h1 className="text-2xl font-semibold mb-4">Check Your Email</h1>
-        <p className="muted mb-6">
+      <div className="max-w-md mx-auto py-12 px-4 text-center">
+        <h1 className="text-2xl font-semibold text-slate-900 mb-4">Check Your Email</h1>
+        <p className="text-slate-500 mb-6">
           If an account exists for {email}, you&apos;ll receive a password reset link shortly.
         </p>
-        <Link href="/account/login" className="px-6 py-3 border border-white/20 rounded font-medium hover:bg-white/10">
+        <Link href="/account/login" className={buttonClasses({ variant: "secondary", size: "md" })}>
           Back to Login
         </Link>
       </div>
@@ -40,41 +44,29 @@ export default function PasswordResetPage() {
   }
 
   return (
-    <div className="max-w-md mx-auto py-12">
-      <h1 className="text-2xl font-semibold mb-6 text-center">Reset Password</h1>
+    <div className="max-w-md mx-auto py-12 px-4">
+      <h1 className="text-2xl font-semibold text-slate-900 mb-6 text-center">Reset Password</h1>
 
-      <div className="card rounded-2xl p-6">
-        <p className="muted text-sm mb-4">
+      <div className="rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-6 shadow-[var(--shadow-soft)]">
+        <p className="text-slate-500 text-sm mb-4">
           Enter your email address and we&apos;ll send you a link to reset your password.
         </p>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="email" className="block text-sm muted mb-2">Email</label>
-            <input
-              type="email"
-              id="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              placeholder="your@email.com"
-              className="w-full bg-black/30 border border-white/10 rounded px-4 py-3 text-white placeholder-white/40 focus:outline-none focus:border-white/30"
-            />
+            <label htmlFor="email" className="block text-sm text-slate-500 mb-2">Email</label>
+            <input type="email" id="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="your@email.com" className={INPUT} />
           </div>
 
-          {error && <p className="text-red-400 text-sm">{error}</p>}
+          {error && <p className="text-red-600 text-sm">{error}</p>}
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full py-3 bg-white text-black rounded font-medium hover:bg-white/90 disabled:opacity-50"
-          >
+          <button type="submit" disabled={submitting} className={buttonClasses({ variant: "primary", size: "md", className: "w-full" })}>
             {submitting ? "Sending..." : "Send Reset Link"}
           </button>
         </form>
 
-        <div className="text-xs muted mt-4 text-center">
+        <div className="text-xs text-slate-500 mt-4 text-center">
           Remember your password?{" "}
-          <Link href="/account/login" className="hover:text-white">Log in</Link>
+          <Link href="/account/login" className="hover:text-slate-900">Log in</Link>
         </div>
       </div>
     </div>

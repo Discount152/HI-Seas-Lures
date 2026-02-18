@@ -1,0 +1,467 @@
+================================================================================
+HI SEAS LURES — DESIGN SYSTEM AUDIT PACKAGE FOR CHATGPT
+================================================================================
+Stack: Next.js 16 + Tailwind v4 + React 19. No shadcn/ui. Uses lucide-react, 
+framer-motion (Builder only). Django backend for API; storefront is standalone.
+
+
+================================================================================
+1) THEME + GLOBAL STYLING
+================================================================================
+
+--- postcss.config.mjs ---
+const config = {
+  plugins: {
+    "@tailwindcss/postcss": {},
+  },
+};
+export default config;
+
+(No tailwind.config.js — Tailwind v4 uses CSS-first config via @theme in globals.css)
+
+--- src/app/globals.css ---
+@import "tailwindcss";
+
+:root {
+  --border: rgba(255, 255, 255, 0.08);
+  --muted: rgba(255, 255, 255, 0.72);
+  --brand-indigo: #4f46e5;
+  --brand-teal: #2dd4bf;
+  --radius-lg: 14px;
+  --shadow-soft: 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: #000;
+  color: #fff;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* Utility classes matching the Django template design */
+.card {
+  background: rgba(15, 22, 35, 0.88);
+  border: 1px solid var(--border);
+}
+.muted {
+  color: var(--muted);
+}
+
+.btn-grad {
+  background: linear-gradient(90deg, var(--brand-indigo), var(--brand-teal));
+  color: #0b1020;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 10px 24px rgba(79, 70, 229, 0.22);
+}
+.btn-grad:hover {
+  opacity: 0.95;
+}
+
+.btn-solid {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+.btn-solid:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.vignette-overlay { ... }
+.hero-navbar-gradient { ... }
+.hero-text-shadow { ... }
+
+--- Font setup (layout.tsx) ---
+import { Inter } from "next/font/google";
+const inter = Inter({ subsets: ["latin"] });
+<body className={`${inter.className} text-white min-h-screen`}>
+
+NOTE: globals.css sets body font-family to Arial; layout overrides with Inter via className.
+
+
+================================================================================
+2) LAYOUT SCAFFOLDING
+================================================================================
+
+--- Root layout (src/app/layout.tsx) ---
+<html lang="en">
+  <body className={`${inter.className} text-white min-h-screen`}>
+    <AuthProvider>
+      <CartProvider>
+        <Navbar />
+        <main className="pt-0 pb-8 bg-white text-slate-900">
+          {children}
+        </main>
+        <Footer />
+        <CartDrawer />
+      </CartProvider>
+    </AuthProvider>
+  </body>
+</html>
+
+Container widths used across pages:
+- max-w-6xl 2xl:max-w-7xl mx-auto px-4 sm:px-6 (shop, limited, checkout, footer)
+- max-w-3xl (hero text)
+- max-w-2xl (newsletter, some sections)
+- max-w-4xl (account, cart, builder)
+
+--- Navbar (Header) — key structure ---
+- Transparent overlay on hero; nav bar has gradient background
+- Logo: absolute top-0, overlays nav; links centered
+- Desktop: Home, Shop (dropdown), Limited, Contact, Stories, About | Search, User, Cart
+- Mobile: hamburger + cart; full-screen menu
+- Dropdowns: rounded-md bg-gray-800 border border-white/10
+- Search input: w-48 sm:w-64 bg-gray-800 border border-white/10 rounded px-3 py-2
+
+--- Footer ---
+- bg-slate-950 text-white
+- max-w-6xl 2xl:max-w-7xl mx-auto px-4 sm:px-6 py-16
+- Grid: [brand + tagline + social] | [Shop | Company | Support links]
+- Border-top strip: copyright, Privacy, Terms, Support
+- Social: Instagram, Facebook icons (lucide), size 22, strokeWidth 1.5
+
+
+================================================================================
+3) PRIMITIVES — BUTTONS, CARDS, INPUTS, MODAL/DRAWER
+================================================================================
+
+--- Button patterns (inconsistent — multiple styles) ---
+
+Hero primary:
+  rounded-full border-2 border-white bg-white px-7 py-3 text-sm font-semibold 
+  text-slate-900 transition hover:bg-white/90
+
+Hero secondary:
+  rounded-full border-2 border-white bg-transparent px-6 py-2.5 text-sm 
+  font-semibold text-white transition hover:bg-white/10
+
+FeaturedProducts "View full catalog":
+  rounded-full border border-slate-300 px-6 py-2.5 text-sm font-semibold 
+  text-slate-700 transition hover:border-slate-400 hover:text-slate-900
+
+HighlightCard (HighlightsRow):
+  rounded-full bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white 
+  shadow-sm transition hover:bg-slate-800 hover:shadow-md 
+  focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2
+
+ValueSection "Explore our process":
+  rounded-full bg-white px-6 py-3 text-sm font-semibold text-slate-900 
+  transition hover:bg-white/90
+
+Newsletter "Subscribe":
+  rounded-full bg-slate-900 px-6 py-3 text-sm font-semibold text-white 
+  transition hover:bg-slate-800
+
+FeaturedProducts ProductHighlightCard "View" / "Add":
+  rounded-full border border-slate-300 px-4 py-2 text-xs (View)
+  rounded-full bg-slate-900 px-4 py-2 text-xs (Add)
+
+CartDrawer:
+  bg-white text-black rounded font-medium hover:bg-white/90 (Checkout)
+  border border-white/20 rounded hover:bg-white/10 (Continue Shopping)
+
+Navbar user dropdown "Log in":
+  bg-white text-black rounded font-medium hover:bg-white/90
+
+--- Card patterns ---
+
+ProductCard (shop PLP, dark theme):
+  .card rounded-2xl p-4 hover:translate-y-[-2px] transition
+  (uses .card: rgba(15,22,35,.88), border white/8)
+
+HighlightCard (HighlightsRow):
+  rounded-3xl border border-slate-200 bg-white 
+  shadow-[0_30px_80px_-30px_rgba(15,23,42,0.25)]
+
+FeaturedProducts ProductHighlightCard:
+  rounded-3xl border border-slate-200/70 bg-white 
+  shadow-[0_25px_60px_-35px_rgba(15,23,42,0.45)] 
+  hover:-translate-y-1 hover:shadow-[0_35px_65px_-25px_rgba(15,23,42,0.5)]
+
+ValueSection image card:
+  rounded-3xl border border-white/10 
+  shadow-[0_40px_80px_-40px_rgba(14,23,43,0.8)]
+
+--- Input patterns ---
+
+Newsletter email:
+  w-full sm:w-72 rounded-full border border-slate-300 px-5 py-3 text-sm 
+  focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-200
+
+HighlightsRow Modal:
+  rounded-lg border border-slate-300 px-4 py-2 text-sm 
+  focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-200
+
+Navbar search:
+  bg-gray-800 border border-white/10 rounded px-3 py-2 text-white text-sm
+
+CartDrawer postcode:
+  bg-black/30 border border-white/10 rounded px-3 py-2 text-sm 
+  text-white placeholder-white/40 focus:outline-none focus:border-white/30
+
+--- Modal (HighlightsRow) ---
+  fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center
+  Inner: max-w-md rounded-3xl bg-white p-6 shadow-2xl
+
+--- Drawer (CartDrawer) ---
+  Backdrop: fixed inset-0 bg-black/60 z-[60] transition-opacity duration-300
+  Panel: fixed top-0 right-0 h-full w-full sm:w-96 z-[70] 
+  background rgba(15,22,35,.98), borderLeft 1px solid rgba(255,255,255,.08)
+  transition-transform duration-300 ease-out (translate-x)
+
+
+================================================================================
+4) HOMEPAGE (src/app/page.tsx) — SECTION COMPOSITION & SPACING
+================================================================================
+
+Structure:
+  <div className="min-h-screen bg-white text-slate-900">
+    <Hero />
+    <HighlightsRow home={data} />
+    <TrustBar />
+    <FeaturedProducts products={data.featured} />  // or loading skeleton / error
+    <ValueSection />
+    <Newsletter />
+  </div>
+
+Loading skeleton:
+  section max-w-6xl 2xl:max-w-7xl mx-auto px-4 sm:px-6 py-20
+  grid gap-6 sm:grid-cols-2 lg:grid-cols-3
+  h-80 rounded-3xl bg-slate-200/60 animate-pulse
+
+Section backgrounds:
+- Hero: full-bleed image, dark overlay, text white
+- HighlightsRow: bg-slate-50, border-t border-slate-200/70, py-16 px-6
+- TrustBar: border-y border-slate-900/20 bg-slate-900 text white, py-10
+- FeaturedProducts: bg-white py-16
+- ValueSection: bg-slate-950 text white, py-20 md:py-28
+- Newsletter: bg-white py-20
+
+Vertical rhythm: py-16, py-20, py-28 common for sections.
+
+
+================================================================================
+5) HOMEPAGE SECTIONS — FULL SOURCE (condensed)
+================================================================================
+
+--- Hero ---
+- Full-bleed img, gradient overlay from-black/60 via-black/35 to-black/80
+- Centered content: h1 text-4xl sm:text-5xl lg:text-6xl font-semibold
+- Subtext text-base sm:text-lg text-white/80
+- CTAs: Shop Lures (primary solid), Start the Builder + Explore Limited Drops 
+  (secondary outline, grouped on second row)
+- pt-24 md:pt-36 pb-48 md:pb-72
+
+--- HighlightsRow ---
+- 3 cards in grid gap-6 sm:grid-cols-2 lg:grid-cols-3
+- Each: rounded-3xl border border-slate-200 bg-white shadow-[0_30px_80px...]
+- ProductImageRotator + title/description + CTA button
+- Modal for "Sign up for alerts" (Limited Drops)
+
+--- TrustBar ---
+- 4 items, grid-cols-2 sm:grid-cols-4, gap-8, py-10
+- Icon + uppercase title + description
+
+--- FeaturedProducts ---
+- Header: uppercase label, h2, description, "View full catalog" link
+- Product cards: rounded-3xl, image with Limited badge, View + Add buttons
+- hover:-translate-y-1, group-hover:scale-105 on image
+
+--- ValueSection ---
+- Grid md:grid-cols-2, gap-12
+- Image: rounded-3xl border white/10, gradient overlay
+- Copy: eyebrow uppercase, h2, body, bullet list (emerald checkmarks), CTA
+
+--- Newsletter ---
+- Centered, py-20
+- Uppercase label, h2, body, form (email + Subscribe), fine print
+
+
+================================================================================
+6) MOTION + INTERACTION
+================================================================================
+
+Tailwind transitions:
+- transition, transition-opacity duration-300, transition-transform duration-300 
+  ease-out, transition-colors, transition-all
+- Hover: hover:opacity-80, hover:bg-white/10, hover:translate-y-[-2px], 
+  hover:-translate-y-1, hover:scale-105
+- Loading: animate-spin (border-b-2), animate-pulse
+
+Framer Motion (Builder pages only):
+- AnimatePresence mode="wait"
+- motion.div: initial opacity 0, animate 1, exit 0, duration 0.3 easeOut
+- layout prop for layout animations
+- Builder cards use motion.button with whileHover/whileTap
+
+No centralized animation config or easing tokens.
+
+
+================================================================================
+7) INCONSISTENCIES / DRIFT (for audit)
+================================================================================
+
+- Body font: globals.css says Arial; layout uses Inter. Geist vars in @theme 
+  but not applied to body.
+- Multiple button styles: rounded-full vs rounded; px-6 py-3 vs px-5 py-2.5 vs 
+  px-4 py-2; bg-white vs bg-slate-900 vs border; different hover treatments.
+- Card radius: rounded-2xl (ProductCard) vs rounded-3xl (HighlightCard, 
+  FeaturedProducts, ValueSection, Modal).
+- Shadow values: multiple custom shadows, no token reuse.
+- Section padding: py-16, py-20, py-28 used interchangeably.
+- Container: max-w-6xl 2xl:max-w-7xl in some places; max-w-4xl, max-w-2xl 
+  elsewhere; no single primitive.
+- Dark vs light: main is bg-white text-slate-900; ProductCard uses .card 
+  (dark); Footer/Navbar are dark. Mixed contexts.
+- Focus rings: focus:ring-2 focus:ring-slate-400 in some buttons; 
+  focus:outline-none in others; inconsistent.
+- .btn-grad and .btn-solid exist in globals but rarely used (Hero used to 
+  use btn-grad for Builder; now outline).
+
+
+================================================================================
+8) PACKAGE DEPENDENCIES (relevant)
+================================================================================
+
+next 16.1.6, react 19.2.3
+tailwindcss ^4
+lucide-react ^0.563.0
+framer-motion ^11.11.17
+clsx ^2.1.1
+
+
+================================================================================
+END OF PASTE — Ready for ChatGPT vibe spec / design contract
+================================================================================
+
+
+================================================================================
+APPENDIX — REFERENCE CODE FOR SAFE REFACTOR PROMPT
+================================================================================
+Paste this with the Design Contract prompt so "compact + darkAlt", Link wrapping,
+shape card radius, and Input flex-1 are mapped exactly.
+
+
+--- 1) TrustBar (storefront/src/features/home/TrustBar.tsx) ---
+Exact classes for "compact + darkAlt" mapping:
+- Section: border-y border-slate-900/20 bg-slate-900 text-white
+- Inner div: grid grid-cols-2 gap-8 px-6 py-10 text-center sm:grid-cols-4
+
+→ Section size="compact" MUST map to py-10 (not py-16).
+→ Section tone="darkAlt" MUST map to bg-slate-900 (not bg-slate-950).
+
+export default function TrustBar() {
+  return (
+    <section className="border-y border-slate-900/20 bg-slate-900 text-white">
+      <div className="grid grid-cols-2 gap-8 px-6 py-10 text-center sm:grid-cols-4">
+        {items.map((item) => (
+          <div key={item.title} className="flex flex-col items-center gap-4 text-slate-100">
+            ...
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+
+--- 2) ProductCard (storefront/src/components/ProductCard.tsx) ---
+Link is the OUTER wrapper; the entire card is clickable. No nested Links.
+Structure: <Link href={...} className="card rounded-2xl ..."> ...children </Link>
+
+→ Card primitive must wrap INSIDE Link, OR Card supports asChild with Link as child.
+→ Pattern: <Link href={...}><Card tone="darkGlass" ...>children</Card></Link>
+→ Do NOT put Link inside Card (would create unnecessary wrapper).
+→ ProductCard has optional opacity-70 when !product.is_active.
+
+export default function ProductCard({ product }: { product: Product }) {
+  return (
+    <Link
+      href={`/products/${product.slug}`}
+      className={`relative card rounded-2xl p-4 hover:translate-y-[-2px] transition block ${
+        !product.is_active ? "opacity-70" : ""
+      }`}
+    >
+      {!product.is_active && (
+        <span className="absolute top-3 left-3 z-10 ...">Out of stock</span>
+      )}
+      <div className="rounded-xl h-36 bg-white/5 border border-white/10 ...">
+        {/* image or ImageIcon */}
+      </div>
+      <div className="mt-3">
+        <div className="font-medium truncate">{product.name}</div>
+        <div className="muted text-sm mt-1">{product.price_formatted}</div>
+        ...
+      </div>
+    </Link>
+  );
+}
+
+
+--- 3) ShopPLP shape filter card (storefront/src/features/shop/ShopPLP.tsx, ~lines 102–133) ---
+KEEP rounded-2xl for shape cards. These are small filter chips, not major cards.
+Full block: Link with card + rounded-2xl, p-3, inner rounded-xl for icon box.
+
+→ Do NOT change shape cards to rounded-3xl. Document: "Shape filter cards stay
+  rounded-2xl by design (smaller, denser than product/feature cards)."
+
+{preset === "default" && (
+  <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+    {SHAPES.map((s) => (
+      <Link
+        key={s.slug}
+        id={`shape-${s.slug}`}
+        href={`/shop?shape=${s.slug}`}
+        className={`card block rounded-2xl p-3 transition hover:translate-y-[-2px] scroll-mt-24 ${
+          shapeFilter === s.slug ? "ring-2 ring-white/40" : ""
+        }`}
+      >
+        <div className="flex h-20 items-center justify-center rounded-xl border border-white/10 bg-white/5">
+          <svg className="muted h-10 w-10" ... />
+        </div>
+        <div className="mt-2">
+          <div className="text-sm font-medium">{s.name}</div>
+          <div className="muted mt-0.5 text-xs">{s.tagline}</div>
+        </div>
+      </Link>
+    ))}
+  </div>
+)}
+
+
+--- 4) CartDrawer postcode row (storefront/src/components/CartDrawer.tsx, ~lines 210–233) ---
+Input is in a flex row with "Calculate" button. Input MUST support flex-1.
+No nested Links. Focus trap: backdrop + drawer; Enter submits.
+
+→ Input primitive MUST allow className merge. Usage:
+  <Input tone="dark" className="flex-1" ... />
+  Or: Input has a prop like fullWidth={false} that removes w-full when used in flex.
+→ Placeholder: "1234 AB"
+→ onKeyDown Enter → handleEstimateShipping (keep behavior).
+
+<div className="pt-3 border-t border-white/10">
+  <label className="muted text-xs block mb-2">Estimate Shipping</label>
+  <div className="flex gap-2">
+    <input
+      type="text"
+      value={postcode}
+      onChange={(e) => setPostcode(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          handleEstimateShipping();
+        }
+      }}
+      placeholder="1234 AB"
+      className="flex-1 bg-black/30 border border-white/10 rounded px-3 py-2 text-sm text-white placeholder-white/40 focus:outline-none focus:border-white/30"
+    />
+    <button ...>Calculate</button>
+  </div>
+  ...
+</div>
+
+Gotchas: Input default w-full would make it take full width; in flex gap-2, we need
+flex-1 so it shares space with the button. Ensure primitives merge className.

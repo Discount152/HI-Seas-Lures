@@ -8,6 +8,7 @@ import { djangoMediaUrl } from "@/lib/django";
 import type { Product, ProductImage, Category } from "@/lib/api";
 import ProductCard from "@/components/ProductCard";
 import { ImageIcon, Minus, Plus } from "lucide-react";
+import { buttonClasses } from "@/components/ui";
 
 type ProductDetail = Product & {
   images: ProductImage[];
@@ -57,7 +58,7 @@ export default function ProductDetailPage({
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[50vh]">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white" />
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900" />
       </div>
     );
   }
@@ -65,8 +66,8 @@ export default function ProductDetailPage({
   if (!product) {
     return (
       <div className="text-center py-20">
-        <h1 className="text-2xl font-semibold mb-4">Product not found</h1>
-        <Link href="/shop" className="muted hover:text-white underline">
+        <h1 className="text-2xl font-semibold text-slate-900 mb-4">Product not found</h1>
+        <Link href="/shop" className="text-slate-500 hover:text-slate-900 underline">
           Back to shop
         </Link>
       </div>
@@ -74,26 +75,26 @@ export default function ProductDetailPage({
   }
 
   return (
-    <div className="max-w-6xl mx-auto">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6">
       {/* Breadcrumb */}
-      <nav className="text-sm muted mb-6">
-        <Link href="/" className="hover:text-white">Home</Link>
-        {" → "}
+      <nav className="text-sm text-slate-500 mb-6">
+        <Link href="/" className="hover:text-slate-900">Home</Link>
+        {" \u2192 "}
         {product.category ? (
-          <Link href={`/category/${product.category.slug}`} className="hover:text-white">
+          <Link href={`/category/${product.category.slug}`} className="hover:text-slate-900">
             {product.category.name}
           </Link>
         ) : (
-          <Link href="/shop" className="hover:text-white">Shop</Link>
+          <Link href="/shop" className="hover:text-slate-900">Shop</Link>
         )}
-        {" → "}
-        <span className="text-white">{product.name}</span>
+        {" \u2192 "}
+        <span className="text-slate-900">{product.name}</span>
       </nav>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         {/* Images */}
         <div>
-          <div className="aspect-square bg-white/5 border border-white/10 rounded-xl overflow-hidden">
+          <div className="aspect-square bg-slate-100 border border-slate-200/70 rounded-xl overflow-hidden">
             {mainImage ? (
               <img
                 src={djangoMediaUrl(mainImage)}
@@ -102,21 +103,20 @@ export default function ProductDetailPage({
               />
             ) : (
               <div className="w-full h-full flex items-center justify-center">
-                <ImageIcon size={64} className="muted" strokeWidth={1} />
+                <ImageIcon size={64} className="text-slate-300" strokeWidth={1} />
               </div>
             )}
           </div>
-          {/* Thumbnails */}
           {product.images && product.images.length > 1 && (
             <div className="flex gap-2 mt-4">
               {product.images.map((img, idx) => (
                 <button
                   key={idx}
                   onClick={() => setMainImage(img.url)}
-                  className={`w-16 h-16 rounded-lg border overflow-hidden hover:border-white/30 ${
+                  className={`w-16 h-16 rounded-lg border overflow-hidden transition-colors ${
                     djangoMediaUrl(img.url) === djangoMediaUrl(mainImage)
-                      ? "border-white/50"
-                      : "border-white/10"
+                      ? "border-slate-400 ring-2 ring-slate-300"
+                      : "border-slate-200/70 hover:border-slate-300"
                   }`}
                 >
                   <img
@@ -132,25 +132,24 @@ export default function ProductDetailPage({
 
         {/* Product Info */}
         <div>
-          <h1 className="text-3xl font-semibold mb-2">{product.name}</h1>
-          <p className="text-2xl mb-4">{product.price_formatted}</p>
+          <h1 className="text-3xl font-semibold text-slate-900 mb-2">{product.name}</h1>
+          <p className="text-2xl text-slate-900 mb-4">{product.price_formatted}</p>
 
-          {/* Stock */}
           <p className="mb-4 flex items-center gap-2 text-sm">
             {product.is_active ? (
-              <span className="text-green-400">● In stock</span>
+              <span className="text-emerald-600">● In stock</span>
             ) : (
-              <span className="text-red-400">● Out of stock</span>
+              <span className="text-red-500">● Out of stock</span>
             )}
           </p>
 
           {/* Qty + Add to Cart */}
           <div className="flex items-center gap-4 mb-6">
-            <div className="flex items-center border border-white/10 rounded">
+            <div className="flex items-center border border-slate-200 rounded text-slate-900">
               <button
                 onClick={() => setQty(Math.max(1, qty - 1))}
                 disabled={!product.is_active}
-                className="px-3 py-2 hover:bg-white/10 disabled:opacity-50"
+                className="px-3 py-2 hover:bg-slate-50 disabled:opacity-50 transition-colors"
               >
                 <Minus size={16} />
               </button>
@@ -160,12 +159,12 @@ export default function ProductDetailPage({
                 onChange={(e) => setQty(Math.max(1, parseInt(e.target.value) || 1))}
                 min={1}
                 disabled={!product.is_active}
-                className="w-16 text-center bg-transparent border-x border-white/10 py-2 disabled:opacity-50"
+                className="w-16 text-center bg-transparent border-x border-slate-200 py-2 disabled:opacity-50"
               />
               <button
                 onClick={() => setQty(qty + 1)}
                 disabled={!product.is_active}
-                className="px-3 py-2 hover:bg-white/10 disabled:opacity-50"
+                className="px-3 py-2 hover:bg-slate-50 disabled:opacity-50 transition-colors"
               >
                 <Plus size={16} />
               </button>
@@ -173,7 +172,7 @@ export default function ProductDetailPage({
             <button
               onClick={handleAddToCart}
               disabled={!product.is_active || adding}
-              className="flex-1 py-3 bg-white text-black rounded font-medium hover:bg-white/90 disabled:opacity-50 disabled:cursor-not-allowed"
+              className={buttonClasses({ variant: "primary", size: "md", className: "flex-1" })}
             >
               {adding ? "Adding..." : "Add to Cart"}
             </button>
@@ -182,20 +181,20 @@ export default function ProductDetailPage({
           {/* Description */}
           {product.description && (
             <div className="mb-6">
-              <h3 className="text-sm font-medium mb-2">Description</h3>
-              <p className="muted text-sm">{product.description}</p>
+              <h3 className="text-sm font-medium text-slate-900 mb-2">Description</h3>
+              <p className="text-slate-500 text-sm">{product.description}</p>
             </div>
           )}
 
           {/* Specs */}
-          <div className="border-t border-white/10 pt-4 text-sm space-y-2">
+          <div className="border-t border-slate-200 pt-4 text-sm space-y-2">
             <div className="flex justify-between">
-              <span className="muted">Weight</span>
-              <span>{product.weight_grams}g</span>
+              <span className="text-slate-500">Weight</span>
+              <span className="text-slate-900">{product.weight_grams}g</span>
             </div>
             <div className="flex justify-between">
-              <span className="muted">Shipping</span>
-              <span>Calculated at checkout</span>
+              <span className="text-slate-500">Shipping</span>
+              <span className="text-slate-900">Calculated at checkout</span>
             </div>
           </div>
         </div>
@@ -204,7 +203,7 @@ export default function ProductDetailPage({
       {/* Related Products */}
       {product.related && product.related.length > 0 && (
         <div className="mt-16">
-          <h2 className="text-xl font-semibold mb-6">Related Products</h2>
+          <h2 className="text-xl font-semibold text-slate-900 mb-6">Related Products</h2>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {product.related.map((p) => (
               <ProductCard key={p.id} product={p} />

@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { Product } from "@/lib/api";
 import { djangoMediaUrl } from "@/lib/django";
 import { useCart } from "@/hooks/useCart";
+import { buttonClasses, Button, Card, Container, Section } from "@/components/ui";
 
 type Props = {
   products: Product[];
@@ -18,34 +19,36 @@ export default function FeaturedProducts({ products }: Props) {
   }
 
   return (
-    <section className="bg-white py-16">
-      <div className="flex flex-col gap-6 px-6 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-3">
-          <p className="text-xs uppercase tracking-[0.4em] text-slate-500">
-            Top sellers
-          </p>
-          <h2 className="text-3xl sm:text-4xl font-semibold text-slate-900">
-            Proven fish-catchers for northern waters
-          </h2>
-          <p className="text-sm sm:text-base text-slate-600">
-            These patterns lead the pack for perch, zander, and pike. Each bait
-            ships tuned, scented, and ready to hunt.
-          </p>
+    <Section tone="light" size="dense">
+      <Container>
+        <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+          <div className="space-y-3">
+            <p className="text-xs uppercase tracking-[0.4em] text-slate-500">
+              Top sellers
+            </p>
+            <h2 className="text-3xl font-semibold text-slate-900 sm:text-4xl">
+              Proven fish-catchers for northern waters
+            </h2>
+            <p className="text-sm text-slate-600 sm:text-base">
+              These patterns lead the pack for perch, zander, and pike. Each bait
+              ships tuned, scented, and ready to hunt.
+            </p>
+          </div>
+          <Link
+            href="/shop"
+            className={buttonClasses({ variant: "secondary", size: "md" })}
+          >
+            View full catalog
+          </Link>
         </div>
-        <Link
-          href="/shop"
-          className="inline-flex items-center justify-center rounded-full border border-slate-300 px-6 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:text-slate-900"
-        >
-          View full catalog
-        </Link>
-      </div>
 
-      <div className="mt-10 grid gap-6 px-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {topProducts.map((product) => (
           <ProductHighlightCard key={product.id} product={product} />
         ))}
-      </div>
-    </section>
+        </div>
+      </Container>
+    </Section>
   );
 }
 
@@ -63,12 +66,17 @@ function ProductHighlightCard({ product }: { product: Product }) {
   }
 
   return (
-    <article className="group h-full rounded-3xl border border-slate-200/70 bg-white shadow-[0_25px_60px_-35px_rgba(15,23,42,0.45)] transition-all hover:-translate-y-1 hover:shadow-[0_35px_65px_-25px_rgba(15,23,42,0.5)]">
-      <div className="relative overflow-hidden rounded-t-3xl">
+    <Card
+      tone="light"
+      shadow="soft"
+      hoverLift
+      className="group h-full transition-shadow duration-200 hover:shadow-[var(--shadow-float)]"
+    >
+      <div className="relative overflow-hidden rounded-t-3xl p-3">
         <img
           src={djangoMediaUrl(product.image_url)}
           alt={product.name}
-          className="h-56 w-full object-cover transition duration-500 group-hover:scale-105"
+          className="h-56 w-full object-cover rounded-lg transition duration-500 group-hover:scale-105"
           loading="lazy"
         />
         {product.is_limited_drop && (
@@ -95,20 +103,21 @@ function ProductHighlightCard({ product }: { product: Product }) {
           <div className="flex gap-2">
             <Link
               href={`/products/${product.slug}`}
-              className="inline-flex items-center justify-center rounded-full border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:border-slate-400 hover:text-slate-900"
+              className={buttonClasses({ variant: "secondary", size: "sm" })}
             >
               View
             </Link>
-            <button
+            <Button
               onClick={handleAddToCart}
               disabled={adding}
-              className="inline-flex items-center justify-center rounded-full bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-700"
+              variant="primary"
+              size="sm"
             >
               {adding ? "Adding…" : "Add"}
-            </button>
+            </Button>
           </div>
         </div>
       </div>
-    </article>
+    </Card>
   );
 }

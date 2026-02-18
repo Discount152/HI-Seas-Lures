@@ -1,19 +1,21 @@
-import { djangoMediaUrl } from "@/lib/django";
+import Link from "next/link";
+import { buttonClasses, Container, Section } from "@/components/ui";
 
 const highlights = [
   "Ultra-responsive tail action that stays lively in cold water",
-  "Reinforced plastic formula built for repeated strikes",
-  "Proven colorways tuned for Benelux predators",
+  "Tough formula built for repeated strikes",
+  "Colorways refined through real world testing",
 ];
 
 export default function ValueSection() {
   return (
-    <section className="bg-slate-950">
-      <div className="grid gap-12 px-6 py-20 md:grid-cols-2 md:py-28 items-center text-white">
+    <Section tone="dark" size="feature">
+      <Container>
+        <div className="grid items-center gap-12 px-6 md:grid-cols-2">
         <div className="relative overflow-hidden rounded-3xl border border-white/10 shadow-[0_40px_80px_-40px_rgba(14,23,43,0.8)]">
           <img
-            src={djangoMediaUrl("/static/store/images/banner-image.png")}
-            alt="Underwater perspective of bait approaching predator fish"
+            src="/images/value-section-banner.png"
+            alt="Beach sunset with fishing rod and anglers on the shore"
             className="h-full w-full object-cover"
             loading="lazy"
           />
@@ -22,15 +24,16 @@ export default function ValueSection() {
 
         <div className="space-y-6">
           <p className="text-xs uppercase tracking-[0.35em] text-white/60">
-            Developed off the Kona coast
+            Born on the shores of Oahu
           </p>
           <h2 className="text-3xl sm:text-4xl font-semibold leading-tight">
-            Designed to trigger decisive strikes.
+            From the reef to the river, built to bite.
           </h2>
           <p className="text-slate-300 text-sm sm:text-base">
-            Every HI Seas lure is tank-tested, scent-loaded, and field-proven
-            before it ships. From resin colorways to hook channels, we obsess
-            over details that convert curious follows into committed takes.
+            Every HI Seas Lure is designed with success in mind. Clean swim,
+            responsive tail action, and a profile predators commit to. Developed
+            in Hawaii, refined in The Netherlands, and tested where it matters:
+            on the water.
           </p>
           <ul className="space-y-3 text-sm text-slate-200">
             {highlights.map((item) => (
@@ -43,14 +46,15 @@ export default function ValueSection() {
             ))}
           </ul>
 
-          <a
+          <Link
             href="/about"
-            className="inline-flex items-center justify-center rounded-full bg-white px-6 py-3 text-sm font-semibold text-slate-900 transition hover:bg-white/90"
+            className={buttonClasses({ variant: "primaryInvert", size: "md" })}
           >
             Explore our process
-          </a>
+          </Link>
         </div>
-      </div>
-    </section>
+        </div>
+      </Container>
+    </Section>
   );
 }

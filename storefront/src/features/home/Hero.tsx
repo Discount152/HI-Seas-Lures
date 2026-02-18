@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { buttonClasses } from "@/components/ui";
 
 export default function Hero() {
   return (
@@ -21,19 +22,27 @@ export default function Hero() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-4 mt-6 md:mt-10">
+        <div className="flex flex-col items-center gap-4 mt-6 md:mt-10">
           <Link
             href="/shop"
-            className="inline-flex items-center justify-center rounded-full border-2 border-white bg-white px-7 py-3 text-sm font-semibold text-slate-900 transition hover:bg-white/90"
+            className={buttonClasses({ variant: "primaryInvert", size: "md" })}
           >
             Shop Lures
           </Link>
-          <Link
-            href="/limited"
-            className="inline-flex items-center justify-center rounded-full border-2 border-white bg-transparent px-7 py-3 text-sm font-semibold text-white transition hover:bg-white/10"
-          >
-            Explore Limited Drops
-          </Link>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <Link
+              href="/builder"
+              className={buttonClasses({ variant: "secondaryInvert", size: "md" })}
+            >
+              Start the Builder
+            </Link>
+            <Link
+              href="/limited"
+              className={buttonClasses({ variant: "secondaryInvert", size: "md" })}
+            >
+              Explore Limited Drops
+            </Link>
+          </div>
         </div>
       </div>
     </section>

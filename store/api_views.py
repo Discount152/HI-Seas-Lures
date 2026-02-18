@@ -9,12 +9,14 @@ import json
 from django.conf import settings as django_settings
 from django.contrib.auth import authenticate, login, logout
 from django.core.paginator import Paginator
-from django.db.models import F, Q
+from django.db.models import Count, F, Q, Sum
+from django.db.models.functions import Coalesce
+from django.utils import timezone
 from django.http import JsonResponse
 from django.views.decorators.http import require_GET, require_POST
 
 from .categories import CATEGORIES, CATEGORY_BY_SLUG
-from .models import Order, OrderItem, Product, Profile
+from .models import Order, OrderItem, Product, ProductTag, Profile
 from .shapes import SHAPES
 from . import cart as cart_module
 from . import shipping
@@ -24,7 +26,7 @@ from . import shipping
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _product_to_dict(product: Product, *, include_gallery: bool = False) -> dict:
+def _product_to_dict(product: Product, *, include_gallery: bool = False, include_variants: bool = False) -> dict:
     """Serialize a Product to a JSON-safe dict."""
     data = {
         "id": product.id,
@@ -57,6 +59,17 @@ def _product_to_dict(product: Product, *, include_gallery: bool = False) -> dict
                 "is_primary": img.is_primary,
             })
         data["images"] = images
+    if include_variants:
+        variants = []
+        for variant in product.variants.all():
+            variants.append({
+                "id": variant.id,
+                "color_name": variant.color_name,
+                "color_hex": variant.color_hex,
+                "image_url": variant.image_url,
+                "is_default": variant.is_default,
+            })
+        data["variants"] = variants
     return data
 
 
@@ -119,20 +132,42 @@ def api_products(request) -> JsonResponse:
 
     # Sorting
     sort = request.GET.get("sort", "newest").strip().lower()
+    best_sellers_has_sales = None
+
     if sort == "price_asc":
         qs = qs.order_by("price_cents")
     elif sort == "price_desc":
         qs = qs.order_by("-price_cents")
     elif sort == "name":
         qs = qs.order_by("name")
+    elif sort in ("newest", "new_arrivals"):
+        qs = qs.order_by("-created_at")
+    elif sort == "best_sellers_14d":
+        cutoff = timezone.now() - timezone.timedelta(days=14)
+        paid_filter = Q(
+            order_items__order__status=Order.Status.PAID,
+            order_items__order__created_at__gte=cutoff,
+        )
+        qs = qs.annotate(
+            unique_orders_14d=Coalesce(
+                Count("order_items__order", distinct=True, filter=paid_filter), 0
+            ),
+            units_sold_14d=Coalesce(
+                Sum("order_items__quantity", filter=paid_filter), 0
+            ),
+        )
+        best_sellers_has_sales = Order.objects.filter(
+            status=Order.Status.PAID, created_at__gte=cutoff
+        ).exists()
+        qs = qs.order_by("-unique_orders_14d", "-units_sold_14d", "-created_at", "-id")
     else:
         qs = qs.order_by("-created_at")
 
     meta, items = _paginate(qs, request)
-    return JsonResponse({
-        **meta,
-        "results": [_product_to_dict(p) for p in items],
-    })
+    resp = {**meta, "results": [_product_to_dict(p) for p in items]}
+    if best_sellers_has_sales is not None:
+        resp["best_sellers_has_sales"] = best_sellers_has_sales
+    return JsonResponse(resp)
 
 
 @require_GET
@@ -328,6 +363,74 @@ def api_config(request) -> JsonResponse:
         ),
         "show_limited_drop": getattr(django_settings, "LIMITED_DROP_ENABLED", False),
     })
+
+
+# ---------------------------------------------------------------------------
+# Builder Results
+# ---------------------------------------------------------------------------
+
+@require_GET
+def api_builder_results(request) -> JsonResponse:
+    """Filter products by builder selections using AND logic (must have ALL tags)."""
+    water_type = request.GET.get("water_type", "").strip()
+    species_str = request.GET.get("species", "").strip()
+    depth_current_str = request.GET.get("depth_current", "").strip()
+    
+    if not water_type:
+        return JsonResponse({"error": "water_type is required"}, status=400)
+    
+    # Build list of required tag slugs
+    required_tag_slugs = []
+    
+    # Add water type tag
+    required_tag_slugs.append(water_type)
+    
+    # Add species tags
+    if species_str:
+        species_list = [s.strip() for s in species_str.split(",") if s.strip()]
+        required_tag_slugs.extend(species_list)
+    
+    # Add depth/current tags
+    if depth_current_str:
+        depth_current_list = [d.strip() for d in depth_current_str.split(",") if d.strip()]
+        required_tag_slugs.extend(depth_current_list)
+    
+    if not required_tag_slugs:
+        return JsonResponse({"error": "At least one selection is required"}, status=400)
+    
+    # Get ProductTag objects for the slugs
+    tags = ProductTag.objects.filter(slug__in=required_tag_slugs)
+    tag_slugs_found = set(tags.values_list("slug", flat=True))
+    tag_slugs_requested = set(required_tag_slugs)
+    
+    # Check if all requested tags exist
+    if tag_slugs_found != tag_slugs_requested:
+        missing = tag_slugs_requested - tag_slugs_found
+        return JsonResponse({
+            "error": f"Invalid tag slugs: {', '.join(missing)}"
+        }, status=400)
+    
+    # Filter products that have ALL required tags (AND logic)
+    # We use annotation to count matching tags and filter for exact match
+    qs = Product.objects.filter(
+        is_archived=False,
+        is_published=True,
+        tags__in=tags
+    ).prefetch_related("gallery_images", "variants", "tags").annotate(
+        matching_tag_count=Count("tags", filter=Q(tags__in=tags))
+    ).filter(
+        matching_tag_count=len(required_tag_slugs)  # Must have all tags
+    ).distinct()
+    
+    # Sort by creation date (newest first)
+    qs = qs.order_by("-created_at")
+    
+    meta, items = _paginate(qs, request)
+    resp = {
+        **meta,
+        "results": [_product_to_dict(p, include_variants=True) for p in items]
+    }
+    return JsonResponse(resp)
 
 
 # ---------------------------------------------------------------------------

@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { Product, Category } from "@/lib/api";
 import { fetchCategory } from "@/lib/api";
 import ProductCard from "@/components/ProductCard";
+import Container from "@/components/ui/Container";
 
 export default function CategoryDetailPage({
   params,
@@ -30,7 +31,7 @@ export default function CategoryDetailPage({
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white" />
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900" />
       </div>
     );
   }
@@ -38,8 +39,8 @@ export default function CategoryDetailPage({
   if (!category) {
     return (
       <div className="text-center py-20">
-        <h1 className="text-2xl font-semibold mb-4">Category not found</h1>
-        <Link href="/category" className="muted hover:text-white underline">
+        <h1 className="text-2xl font-semibold text-slate-900 mb-4">Category not found</h1>
+        <Link href="/category" className="text-slate-500 hover:text-slate-900 underline">
           View all categories
         </Link>
       </div>
@@ -47,19 +48,19 @@ export default function CategoryDetailPage({
   }
 
   return (
-    <>
-      <nav className="text-sm muted mb-6">
-        <Link href="/" className="hover:text-white">Home</Link>
-        {" → "}
-        <Link href="/category" className="hover:text-white">Categories</Link>
-        {" → "}
-        <span className="text-white">{category.name}</span>
+    <Container className="py-8">
+      <nav className="text-sm text-slate-500 mb-6">
+        <Link href="/" className="hover:text-slate-900">Home</Link>
+        {" \u2192 "}
+        <Link href="/category" className="hover:text-slate-900">Categories</Link>
+        {" \u2192 "}
+        <span className="text-slate-900">{category.name}</span>
       </nav>
 
-      <h1 className="text-2xl font-semibold mb-6">{category.name}</h1>
+      <h1 className="text-2xl font-semibold text-slate-900 mb-6">{category.name}</h1>
 
       {products.length === 0 ? (
-        <p className="muted text-center py-20">No products in this category yet.</p>
+        <p className="text-slate-500 text-center py-20">No products in this category yet.</p>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {products.map((p) => (
@@ -67,6 +68,6 @@ export default function CategoryDetailPage({
           ))}
         </div>
       )}
-    </>
+    </Container>
   );
 }

@@ -27,10 +27,13 @@ const items = [
   },
 ];
 
+import { Section } from "@/components/ui";
+
 export default function TrustBar() {
   return (
-    <section className="border-y border-slate-900/20 bg-slate-900 text-white">
-      <div className="grid grid-cols-2 gap-8 px-6 py-10 text-center sm:grid-cols-4">
+    <Section tone="darkAlt" size="compact" className="border-y border-slate-900/20">
+      <div className="px-6">
+        <div className="grid grid-cols-2 gap-8 text-center sm:grid-cols-4">
         {items.map((item) => (
           <div key={item.title} className="flex flex-col items-center gap-4 text-slate-100">
             <img
@@ -49,7 +52,8 @@ export default function TrustBar() {
             </div>
           </div>
         ))}
+        </div>
       </div>
-    </section>
+    </Section>
   );
 }

@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { buttonClasses } from "@/components/ui";
 
 export default function BundlesPage() {
   return (
-    <div className="max-w-2xl mx-auto text-center py-20">
-      <h1 className="text-3xl font-semibold mb-4">Bundles</h1>
-      <p className="muted text-lg mb-6">Coming soon</p>
-      <Link href="/" className="px-6 py-3 border border-white/20 rounded font-medium hover:bg-white/10">
+    <div className="max-w-2xl mx-auto text-center py-20 px-4">
+      <h1 className="text-3xl font-semibold text-slate-900 mb-4">Bundles</h1>
+      <p className="text-lg text-slate-500 mb-6">Coming soon</p>
+      <Link href="/" className={buttonClasses({ variant: "secondary", size: "md" })}>
         Back to Home
       </Link>
     </div>

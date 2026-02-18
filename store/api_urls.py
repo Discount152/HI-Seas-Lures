@@ -29,6 +29,9 @@ urlpatterns = [
     # Limited drops
     path("limited-drops/", api_views.api_limited_drops, name="limited_drops"),
 
+    # Builder results
+    path("builder/results/", api_views.api_builder_results, name="builder_results"),
+
     # Auth
     path("auth/me/", api_views.api_auth_me, name="auth_me"),
     path("auth/login/", api_views.api_auth_login, name="auth_login"),

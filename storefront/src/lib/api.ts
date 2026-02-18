@@ -8,6 +8,14 @@ import { djangoBaseUrl, getCsrfToken } from "./django";
 // Types
 // ---------------------------------------------------------------------------
 
+export type ProductVariant = {
+  id: number;
+  color_name: string;
+  color_hex?: string;
+  image_url: string;
+  is_default: boolean;
+};
+
 export type Product = {
   id: number;
   name: string;
@@ -25,6 +33,8 @@ export type Product = {
   images?: ProductImage[];
   category?: Category | null;
   related?: Product[];
+  // builder results:
+  variants?: ProductVariant[];
 };
 
 export type ProductImage = {
@@ -55,6 +65,7 @@ export type PaginatedResponse<T> = {
   count: number;
   has_next: boolean;
   has_previous: boolean;
+  best_sellers_has_sales?: boolean;
 };
 
 export type CartItem = {
@@ -159,6 +170,15 @@ async function get<T>(path: string): Promise<T> {
   return res.json();
 }
 
+async function getOptional<T>(path: string): Promise<T | null> {
+  const res = await fetch(`${djangoBaseUrl()}${path}`, {
+    credentials: "include",
+    headers: headers(),
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
 async function post<T>(path: string, body?: unknown): Promise<T> {
   const res = await fetch(`${djangoBaseUrl()}${path}`, {
     method: "POST",
@@ -211,6 +231,25 @@ export const fetchConfig = () => get<StoreConfig>("/api/config/");
 // Home
 export const fetchHome = () => get<HomeData>("/api/home/");
 
+// Highlights row (optional fetchers; return null on 404 / non-ok)
+export async function fetchNewArrivals(): Promise<Product[] | null> {
+  const data = await getOptional<Product[] | { results: Product[] }>("/api/new-arrivals/");
+  if (!data) return null;
+  return Array.isArray(data) ? data : data.results ?? null;
+}
+
+export async function fetchLimitedDropsList(): Promise<Product[] | null> {
+  const data = await getOptional<{ results: Product[] } | Product[]>("/api/limited-drops/");
+  if (!data) return null;
+  return Array.isArray(data) ? data : data.results ?? null;
+}
+
+export async function fetchBestSellers(): Promise<Product[] | null> {
+  const data = await getOptional<Product[] | { results: Product[] }>("/api/best-sellers/");
+  if (!data) return null;
+  return Array.isArray(data) ? data : data.results ?? null;
+}
+
 // Products
 export function fetchProducts(params?: Record<string, string>) {
   const qs = params ? "?" + new URLSearchParams(params).toString() : "";
@@ -234,6 +273,20 @@ export const fetchSearch = (query: string) =>
   get<{ results: Product[]; query: string; exact_match?: boolean; redirect_slug?: string }>(
     `/api/search/?q=${encodeURIComponent(query)}`
   );
+
+// Builder results
+export function fetchBuilderResults(params: {
+  water_type: string;
+  species: string[];
+  depth_current: string[];
+}) {
+  const qs = new URLSearchParams({
+    water_type: params.water_type,
+    species: params.species.join(","),
+    depth_current: params.depth_current.join(","),
+  });
+  return get<PaginatedResponse<Product>>(`/api/builder/results/?${qs.toString()}`);
+}
 
 // Limited drops
 export function fetchLimitedDrops(params?: Record<string, string>) {

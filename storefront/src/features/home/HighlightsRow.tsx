@@ -1,67 +1,97 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { djangoMediaUrl } from "@/lib/django";
+import type { HomeData, Product } from "@/lib/api";
+import {
+  fetchBestSellers,
+  fetchLimitedDropsList,
+  fetchNewArrivals,
+} from "@/lib/api";
+import { buttonClasses, Button, Card, Container } from "@/components/ui";
+import ProductImageRotator, {
+  ROTATOR_AUTOPLAY_MS,
+} from "./ProductImageRotator";
 
-type Highlight = {
-  title: string;
-  description: string;
-  image: string;
-  imageAlt: string;
-  href: string;
-  buttonLabel: string;
-  buttonHref?: string;
-  onButtonClick?: () => void;
+type Props = {
+  home: HomeData | null;
 };
 
-export default function HighlightsRow() {
-  const [showModal, setShowModal] = useState(false);
+function last7DaysFromFeatured(featured: Product[]): Product[] {
+  const sevenDaysAgo = new Date();
+  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+  return featured
+    .filter((p) => new Date(p.created_at) >= sevenDaysAgo)
+    .sort(
+      (a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    )
+    .slice(0, 5);
+}
 
-  const highlights: Highlight[] = [
-    {
-      title: "New Arrivals",
-      description: "Fresh pours from the last seven days.",
-      image: djangoMediaUrl("/static/store/images/banner-image.png"),
-      imageAlt: "Newly released lure assortment",
-      href: "/shop/new",
-      buttonLabel: "Shop Now",
-      buttonHref: "/shop/new",
-    },
-    {
-      title: "Limited Drops",
-      description: "One-off colorways and seasonal collabs.",
-      image: djangoMediaUrl("/static/store/images/limited-drop-placeholder.png"),
-      imageAlt: "Limited edition lure preview",
-      href: "/limited",
-      buttonLabel: "Sign up for alerts",
-      onButtonClick: () => setShowModal(true),
-    },
-    {
-      title: "Best Sellers",
-      description: "Top performers from the past two weeks.",
-      image: djangoMediaUrl("/static/store/images/banner-image.png"),
-      imageAlt: "Top selling lures assortment",
-      href: "/shop/best-sellers",
-      buttonLabel: "See Top 10",
-      buttonHref: "/shop/best-sellers",
-    },
-  ];
+export default function HighlightsRow({ home }: Props) {
+  const [showModal, setShowModal] = useState(false);
+  const [newArrivals, setNewArrivals] = useState<Product[]>([]);
+  const [limitedDrops, setLimitedDrops] = useState<Product[]>([]);
+  const [bestSellers, setBestSellers] = useState<Product[]>([]);
+
+  useEffect(() => {
+    async function load() {
+      const [arrivals, limited, best] = await Promise.all([
+        fetchNewArrivals(),
+        fetchLimitedDropsList(),
+        fetchBestSellers(),
+      ]);
+
+      setNewArrivals(
+        arrivals ?? (home ? last7DaysFromFeatured(home.featured) : [])
+      );
+      setLimitedDrops(
+        limited ??
+          (home?.limited_drop_product ? [home.limited_drop_product] : [])
+      );
+      setBestSellers(
+        best ?? (home ? home.featured.slice(0, 10) : [])
+      );
+    }
+    load();
+  }, [home]);
 
   return (
     <>
-      <section className="bg-white">
-        <div className="w-full px-6 py-16">
+      <section className="border-t border-slate-200/70 bg-slate-50 py-16">
+        <Container className="px-6">
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {highlights.map((item) => (
-              <HighlightCard
-                key={item.title}
-                highlight={item}
-                onPrimaryAction={item.onButtonClick}
-              />
-            ))}
+            <HighlightCard
+              title="New Arrivals"
+              description="Fresh pours from the last seven days."
+              products={newArrivals}
+              maxItems={5}
+              mode="ordered"
+              buttonHref="/shop/new"
+              buttonLabel="Shop Now"
+            />
+            <HighlightCard
+              title="Limited Drops"
+              description="One-off colorways and seasonal collabs."
+              products={limitedDrops}
+              maxItems={5}
+              mode="random-on-mount"
+              linkTo="/limited"
+              onButtonClick={() => setShowModal(true)}
+              buttonLabel="Sign up for alerts"
+            />
+            <HighlightCard
+              title="Best Sellers"
+              description="Top performers from the past two weeks."
+              products={bestSellers}
+              maxItems={10}
+              mode="ordered"
+              buttonHref="/shop/best-sellers"
+              buttonLabel="See Top 10"
+            />
           </div>
-        </div>
+        </Container>
       </section>
 
       {showModal && (
@@ -101,12 +131,9 @@ export default function HighlightsRow() {
                 className="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-200"
               />
             </div>
-            <button
-              type="submit"
-              className="w-full rounded-full bg-slate-900 px-6 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
-            >
+            <Button type="submit" variant="primary" size="md" className="w-full">
               Save my spot
-            </button>
+            </Button>
           </form>
         </Modal>
       )}
@@ -115,49 +142,66 @@ export default function HighlightsRow() {
 }
 
 function HighlightCard({
-  highlight,
-  onPrimaryAction,
+  title,
+  description,
+  products,
+  maxItems,
+  mode,
+  linkTo,
+  buttonHref,
+  buttonLabel,
+  onButtonClick,
 }: {
-  highlight: Highlight;
-  onPrimaryAction?: () => void;
+  title: string;
+  description: string;
+  products: Product[];
+  maxItems: number;
+  mode: "ordered" | "random-on-mount";
+  linkTo?: string;
+  buttonHref?: string;
+  buttonLabel: string;
+  onButtonClick?: () => void;
 }) {
   return (
-    <article className="flex h-full flex-col overflow-hidden rounded-3xl border border-white/40 bg-slate-100 shadow-[0_30px_80px_-30px_rgba(15,23,42,0.45)]">
-      <Link href={highlight.href} className="relative block overflow-hidden">
-        <img
-          src={highlight.image}
-          alt={highlight.imageAlt}
-          className="h-52 w-full object-cover transition duration-500 hover:scale-105"
-          loading="lazy"
-        />
-      </Link>
+    <Card
+      tone="light"
+      shadow="soft"
+      className="flex h-full flex-col overflow-hidden"
+    >
+      <ProductImageRotator
+        products={products}
+        maxItems={maxItems}
+        autoplayMs={ROTATOR_AUTOPLAY_MS}
+        mode={mode}
+        linkTo={linkTo}
+      />
       <div className="flex flex-1 flex-col gap-4 px-6 py-6">
         <div className="space-y-2">
-          <h3 className="text-lg font-semibold text-slate-900">
-            {highlight.title}
-          </h3>
-          <p className="text-sm text-slate-600">{highlight.description}</p>
+          <h3 className="text-lg font-semibold text-slate-900">{title}</h3>
+          <p className="text-sm text-slate-600">{description}</p>
         </div>
         <div className="mt-auto">
-          {highlight.buttonHref ? (
+          {buttonHref ? (
             <Link
-              href={highlight.buttonHref}
-              className="inline-flex w-full items-center justify-center rounded-full border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:text-slate-900"
+              href={buttonHref}
+              className={buttonClasses({ variant: "primary", size: "mdTight", className: "block w-full" })}
             >
-              {highlight.buttonLabel}
+              {buttonLabel}
             </Link>
           ) : (
-            <button
+            <Button
               type="button"
-              onClick={onPrimaryAction}
-              className="inline-flex w-full items-center justify-center rounded-full border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:text-slate-900"
+              variant="primary"
+              size="mdTight"
+              className="w-full"
+              onClick={onButtonClick}
             >
-              {highlight.buttonLabel}
-            </button>
+              {buttonLabel}
+            </Button>
           )}
         </div>
       </div>
-    </article>
+    </Card>
   );
 }
 
@@ -170,7 +214,7 @@ function Modal({
 }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center">
-      <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+      <Card tone="light" shadow="soft" className="w-full max-w-md p-6">
         <div className="flex justify-end">
           <button
             type="button"
@@ -181,7 +225,7 @@ function Modal({
           </button>
         </div>
         <div className="space-y-4">{children}</div>
-      </div>
+      </Card>
     </div>
   );
 }
