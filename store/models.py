@@ -29,29 +29,6 @@ class Profile(models.Model):
         return f"Profile for {self.user.email}"
 
 
-class ProductTag(models.Model):
-    """Tags for categorizing products (water type, species, depth/current, color)."""
-    class Category(models.TextChoices):
-        WATER_TYPE = "water_type", "Water Type"
-        SPECIES = "species", "Species"
-        DEPTH_CURRENT = "depth_current", "Depth & Current"
-        COLOR = "color", "Color"
-    
-    name = models.CharField(max_length=50, unique=True)
-    slug = models.SlugField(max_length=50, unique=True)
-    category = models.CharField(max_length=20, choices=Category.choices, db_index=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-    
-    class Meta:
-        ordering = ["category", "name"]
-        indexes = [
-            models.Index(fields=["category", "slug"]),
-        ]
-    
-    def __str__(self) -> str:
-        return f"{self.get_category_display()}: {self.name}"
-
-
 class Product(models.Model):
     name = models.CharField(max_length=200)
     slug = models.SlugField(max_length=220, unique=True)
@@ -89,7 +66,6 @@ class Product(models.Model):
     limited_drop_released_at = models.DateTimeField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    tags = models.ManyToManyField(ProductTag, blank=True, related_name="products")
 
     def clean(self):
         """Normalize SKU: strip whitespace, uppercase, convert empty string to None."""
@@ -351,42 +327,6 @@ class OrderItem(models.Model):
 
     def __str__(self):
         return f"{self.quantity}x {self.product_name}"
-
-
-class ProductVariant(models.Model):
-    """Color variants for products with variant-specific images."""
-    product = models.ForeignKey(
-        Product,
-        related_name="variants",
-        on_delete=models.CASCADE
-    )
-    color_name = models.CharField(max_length=50)
-    color_hex = models.CharField(max_length=7, blank=True, help_text="Hex color code (e.g., #FF0000)")
-    image = models.ImageField(
-        upload_to="products/variants/",
-        blank=True,
-        null=True,
-        help_text="Variant-specific product image"
-    )
-    is_default = models.BooleanField(default=False, db_index=True)
-    sort_order = models.PositiveIntegerField(default=0, db_index=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-    
-    class Meta:
-        ordering = ["sort_order", "id"]
-        indexes = [
-            models.Index(fields=["product", "is_default"]),
-        ]
-    
-    def __str__(self) -> str:
-        return f"{self.product.name} - {self.color_name}"
-    
-    @property
-    def image_url(self) -> str:
-        """Return variant image URL or empty string."""
-        if self.image:
-            return self.image.url
-        return ""
 
 
 class ProductImage(models.Model):

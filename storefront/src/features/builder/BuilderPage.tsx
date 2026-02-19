@@ -5,10 +5,10 @@ import BuilderStep1 from "./BuilderStep1";
 import BuilderStep2 from "./BuilderStep2";
 import BuilderStep3 from "./BuilderStep3";
 import BuilderCTA from "./BuilderCTA";
-import PageHeroBand from "@/components/layout/PageHeroBand";
+import BuilderHeroBand from "./BuilderHeroBand";
 import type { WaterType } from "./constants";
 import { WELL_CLASS } from "./constants";
-import { Container } from "@/components/ui";
+import Container from "@/components/ui/Container";
 import { cn } from "@/lib/cn";
 
 export type BuilderState = {
@@ -110,8 +110,7 @@ export default function BuilderPage() {
 
   return (
     <div className="min-h-screen surface-wash text-slate-900">
-      <PageHeroBand
-        eyebrow="Bait Builder"
+      <BuilderHeroBand
         title="Need help choosing the best baits?"
         subtitle="Choose your adventure"
         imageSrc="/images/builder-hero.jpg"

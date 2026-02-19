@@ -1,5 +1,5 @@
 import { Instagram, Facebook } from "lucide-react";
-import { Container } from "@/components/ui";
+import Container from "@/components/ui/Container";
 
 const year = new Date().getFullYear();
 
@@ -8,7 +8,6 @@ const sections = [
     title: "Shop",
     links: [
       { label: "All Lures", href: "/shop" },
-      { label: "Categories", href: "/category" },
       { label: "Limited Drops", href: "/limited" },
       { label: "Bundles", href: "/bundles" },
     ],

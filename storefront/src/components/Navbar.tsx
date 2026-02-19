@@ -117,13 +117,6 @@ export default function Navbar() {
                   >
                     All Baits
                   </Link>
-                  <Link
-                    href="/category"
-                    className="block px-4 py-3 hover:bg-white/10"
-                    onClick={() => setShopOpen(false)}
-                  >
-                    Categories
-                  </Link>
                   <div className="px-4 py-2 text-xs uppercase tracking-wide text-white/60">
                     By Shape
                   </div>
@@ -144,6 +137,13 @@ export default function Navbar() {
                     onClick={() => setShopOpen(false)}
                   >
                     Limited Drops
+                  </Link>
+                  <Link
+                    href="/colors"
+                    className="block px-4 py-3 hover:bg-white/10"
+                    onClick={() => setShopOpen(false)}
+                  >
+                    Color Library
                   </Link>
                   <span className="block px-4 py-3 text-white/60 cursor-not-allowed">
                     Bundles (Coming soon)
@@ -375,9 +375,6 @@ export default function Navbar() {
               </Link>
               <Link href="/shop" className="text-white min-h-[44px] flex items-center py-3 border-b border-white/5" onClick={() => setMobileOpen(false)}>
                 All Baits
-              </Link>
-              <Link href="/category" className="text-white min-h-[44px] flex items-center py-3 border-b border-white/5" onClick={() => setMobileOpen(false)}>
-                Categories
               </Link>
               <span className="text-xs uppercase tracking-wide text-white/60 py-2 pl-2">
                 By Shape

@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import DepthCurrentCard from "./DepthCurrentCard";
 import { DEPTH_CURRENT_OPTIONS } from "./constants";
-import { buttonClasses } from "@/components/ui";
+import { buttonClasses } from "@/components/ui/Button";
 
 type Props = {
   selectedDepthCurrent: string[];

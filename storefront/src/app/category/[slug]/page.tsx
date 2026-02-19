@@ -5,10 +5,6 @@ import Link from "next/link";
 import type { Product, Category } from "@/lib/api";
 import { fetchCategory } from "@/lib/api";
 import ProductCard from "@/components/ProductCard";
-import Breadcrumbs from "@/components/layout/Breadcrumbs";
-import PageHeroBand from "@/components/layout/PageHeroBand";
-import { Container } from "@/components/ui";
-import { SHOP_HERO_IMAGE } from "@/app/shop/constants";
 
 export default function CategoryDetailPage({
   params,
@@ -31,53 +27,46 @@ export default function CategoryDetailPage({
       .finally(() => setLoading(false));
   }, [slug]);
 
-  const heroTitle = category?.name ?? slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-  const heroSubtitle = category ? "Browse products" : loading ? "Loading…" : "Category";
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white" />
+      </div>
+    );
+  }
+
+  if (!category) {
+    return (
+      <div className="text-center py-20">
+        <h1 className="text-2xl font-semibold mb-4">Category not found</h1>
+        <Link href="/category" className="muted hover:text-white underline">
+          View all categories
+        </Link>
+      </div>
+    );
+  }
 
   return (
-    <div className="min-h-screen surface-wash text-slate-900">
-      <PageHeroBand
-        title={heroTitle}
-        subtitle={heroSubtitle}
-        imageSrc={SHOP_HERO_IMAGE}
-        imageClassName="object-[center_45%]"
-      />
-      <Container className="mt-8 md:mt-12 pb-12">
-        {loading ? (
-          <div className="flex items-center justify-center py-20">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900" />
-          </div>
-        ) : !category ? (
-          <div className="text-center py-20">
-            <h2 className="text-2xl font-semibold text-slate-900 mb-4">Category not found</h2>
-            <Link href="/category" className="text-slate-500 hover:text-slate-900 underline">
-              View all categories
-            </Link>
-          </div>
-        ) : (
-          <>
-            <Breadcrumbs
-              items={[
-                { label: "Home", href: "/" },
-                { label: "Categories", href: "/category" },
-                { label: category.name },
-              ]}
-            />
+    <>
+      <nav className="text-sm muted mb-6">
+        <Link href="/" className="hover:text-white">Home</Link>
+        {" → "}
+        <Link href="/category" className="hover:text-white">Categories</Link>
+        {" → "}
+        <span className="text-white">{category.name}</span>
+      </nav>
 
-            <h2 className="text-2xl font-semibold text-slate-900 mb-6">{category.name}</h2>
+      <h1 className="text-2xl font-semibold mb-6">{category.name}</h1>
 
-            {products.length === 0 ? (
-              <p className="text-slate-500 text-center py-20">No products in this category yet.</p>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {products.map((p) => (
-                  <ProductCard key={p.id} product={p} />
-                ))}
-              </div>
-            )}
-          </>
-        )}
-      </Container>
-    </div>
+      {products.length === 0 ? (
+        <p className="muted text-center py-20">No products in this category yet.</p>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {products.map((p) => (
+            <ProductCard key={p.id} product={p} />
+          ))}
+        </div>
+      )}
+    </>
   );
 }

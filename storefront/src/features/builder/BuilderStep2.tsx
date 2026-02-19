@@ -8,7 +8,7 @@ import {
   WATER_TYPE_SLUGS,
   type WaterType,
 } from "./constants";
-import { buttonClasses } from "@/components/ui";
+import { buttonClasses } from "@/components/ui/Button";
 
 type Props = {
   waterType: WaterType;

@@ -7,7 +7,7 @@ import Navbar from "@/components/Navbar";
 import CartDrawer from "@/components/CartDrawer";
 import Footer from "@/components/Footer";
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
+const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "HI Seas Lures",
@@ -21,11 +21,11 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${inter.variable} font-sans bg-white text-slate-900 min-h-screen`}>
+      <body className={`${inter.className} text-white min-h-screen`}>
         <AuthProvider>
           <CartProvider>
             <Navbar />
-            <main>
+            <main className="pt-0 pb-8 bg-white text-slate-900">
               {children}
             </main>
             <Footer />

@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { Menu, Search, MessageSquare, Bell, LogOut, User, Wrench, BookOpen } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { Dropdown, DropdownItem } from "@/components/ui/Dropdown";
-import { djangoBaseUrl, djangoLoginUrl, docsBaseUrl } from "@/lib/django";
+import { djangoBaseUrl, docsBaseUrl } from "@/lib/django";
 import { SHOW_EMERGENCY_ADMIN } from "@/lib/flags";
 import { useMe } from "@/components/bo/me-context";
 
@@ -19,7 +19,7 @@ export default function Topbar({
   const me = useMe();
 
   const logoutUrl = `${djangoBaseUrl()}/accounts/logout/`;
-  const loginUrl = djangoLoginUrl();
+  const loginUrl = `${djangoBaseUrl()}/accounts/login/`;
   const adminUrl = `${djangoBaseUrl()}/admin/`;
 
   const displayName = (me.name?.trim() || me.email?.trim() || "Staff").toString();

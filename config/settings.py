@@ -165,16 +165,11 @@ AUTHENTICATION_BACKENDS = [
 SITE_ID = 1
 
 # Allauth settings
-ACCOUNT_ADAPTER = "config.account_adapter.CustomAccountAdapter"
 ACCOUNT_LOGIN_METHODS = {'email'}
 ACCOUNT_SIGNUP_FIELDS = ['email*', 'password1*', 'password2*']
 ACCOUNT_EMAIL_VERIFICATION = env("ACCOUNT_EMAIL_VERIFICATION", default="optional")  # Use 'mandatory' in production
 LOGIN_REDIRECT_URL = '/'
 LOGOUT_REDIRECT_URL = '/'
-
-# Origins allowed for post-login redirect (e.g. backoffice). Used by CustomAccountAdapter for ?next=.
-_REDIRECT_ALLOWED_DEFAULT = ["http://localhost:3000", "http://127.0.0.1:3000"]
-REDIRECT_ALLOWED_ORIGINS = env.list("REDIRECT_ALLOWED_ORIGINS", default=_REDIRECT_ALLOWED_DEFAULT)
 
 # Email backend (console for dev; override in production via .env)
 EMAIL_BACKEND = env("EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend")

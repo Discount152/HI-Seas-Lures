@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { getMe, type MeResponse } from "@/lib/me";
-import { djangoLoginUrl } from "@/lib/django";
+import { djangoBaseUrl } from "@/lib/django";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { MeProvider } from "@/components/bo/me-context";
@@ -18,7 +18,7 @@ type GateState =
 
 export default function MeGate({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<GateState>({ kind: "loading" });
-  const loginUrl = useMemo(() => djangoLoginUrl(), []);
+  const loginUrl = useMemo(() => `${djangoBaseUrl()}/accounts/login/`, []);
 
   useEffect(() => {
     let alive = true;

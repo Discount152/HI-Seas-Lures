@@ -81,22 +81,6 @@ function Wait-ForTcpPort {
     return $false
 }
 
-function Free-PortIfInUse {
-    param([int[]]$Ports = @(8000, 3000, 3001))
-    foreach ($port in $Ports) {
-        $conn = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($conn) {
-            $pid = $conn.OwningProcess
-            try {
-                Stop-Process -Id $pid -Force -ErrorAction SilentlyContinue
-                Write-Log "Freed port $port (stopped PID $pid)." SUCCESS
-            } catch {
-                Write-Log "Could not free port $port (PID $pid): $_" ERROR
-            }
-        }
-    }
-}
-
 # --- Pre-flight checks ---
 Set-Location $RepoRoot
 if (-not (Test-Path (Join-Path $RepoRoot "pyproject.toml"))) {
@@ -126,53 +110,25 @@ Write-Log "========================================" STEP
 Write-Host ""
 
 # --- Step 1: PostgreSQL ---
-Write-Log "[1/7] Checking PostgreSQL..." STEP
+Write-Log "[1/7] Checking PostgreSQL service..." STEP
 
 $pgService = Get-Service -Name $PgServiceName -ErrorAction SilentlyContinue
-$useDockerPg = $false
-$actualPgPort = $PgPort
-
-if ($pgService) {
-    if ($pgService.Status -ne "Running") {
-        Write-Log "Starting PostgreSQL service..."
-        Start-Service -Name $PgServiceName
-        Start-Sleep -Seconds 3
-    }
-    if (-not (Wait-ForTcpPort -Port $PgPort -TimeoutSeconds 30)) {
-        Write-Log "PostgreSQL is not reachable on port $PgPort. Falling back to Docker." STEP
-        $useDockerPg = $true
-    }
-} else {
-    Write-Log "Windows PostgreSQL service not found. Using Docker Postgres." STEP
-    $useDockerPg = $true
+if (-not $pgService) {
+    Write-Log "PostgreSQL service '$PgServiceName' not found. Install PostgreSQL or update the service name in this script." ERROR
+    exit 1
 }
 
-if ($useDockerPg) {
-    $djangoCompose = Join-Path $RepoRoot "docker-compose.django.yml"
-    if (-not (Test-Path $djangoCompose)) {
-        Write-Log "docker-compose.django.yml not found. Install PostgreSQL or add it." ERROR
-        exit 1
-    }
-    # Django Docker Postgres uses port 5433 on host (to avoid conflict with other Postgres)
-    $actualPgPort = 5433
-    Write-Log "Starting Docker Postgres (port $actualPgPort)..."
-    $prevErrPref = $ErrorActionPreference
-    $ErrorActionPreference = 'SilentlyContinue'
-    & docker compose -f $djangoCompose up -d *>$null
-    $ErrorActionPreference = $prevErrPref
-    if ($LASTEXITCODE -ne 0) {
-        Write-Log "Docker Postgres failed. Ensure .env has DJANGO_DB_PASSWORD and DATABASE_URL=postgresql://postgres:PASSWORD@127.0.0.1:5433/hiseas" ERROR
-        exit 1
-    }
-    Start-Sleep -Seconds 5
-    if (-not (Wait-ForTcpPort -Port $actualPgPort -TimeoutSeconds 60)) {
-        Write-Log "Docker Postgres did not become ready on port $actualPgPort." ERROR
-        exit 1
-    }
-    Write-Log "Docker Postgres is running on port $actualPgPort." SUCCESS
-} else {
-    Write-Log "PostgreSQL is running on port $PgPort." SUCCESS
+if ($pgService.Status -ne "Running") {
+    Write-Log "Starting PostgreSQL service..."
+    Start-Service -Name $PgServiceName
+    Start-Sleep -Seconds 3
 }
+
+if (-not (Wait-ForTcpPort -Port $PgPort -TimeoutSeconds 30)) {
+    Write-Log "PostgreSQL is not reachable on port $PgPort after 30s. Check the service." ERROR
+    exit 1
+}
+Write-Log "PostgreSQL is running on port $PgPort." SUCCESS
 
 # --- Step 2: Migrations ---
 if (-not $SkipMigrate) {
@@ -197,10 +153,6 @@ if (-not $SkipMigrate) {
     Write-Log "[2/7] Skipping migrations (-SkipMigrate)." STEP
 }
 
-# --- Step 2.5: Free ports if already in use (EADDRINUSE prevention) ---
-Write-Log "Checking ports $DjangoPort, $BackofficePort, $StorefrontPort..." STEP
-Free-PortIfInUse -Ports @($DjangoPort, $BackofficePort, $StorefrontPort)
-
 # --- Step 3: Django dev server ---
 Write-Log "[3/7] Starting Django dev server on $DjangoUrl ..." STEP
 $djangoCmd = "Set-Location '$RepoRoot'; poetry run python manage.py runserver localhost:$DjangoPort"
@@ -222,11 +174,8 @@ if (-not $NoBackoffice) {
         $boCmd = "Set-Location '$boPath'; if (-not (Test-Path node_modules)) { pnpm install }; pnpm dev"
         $boProc = Start-Process powershell -ArgumentList "-NoExit", "-Command", $boCmd -PassThru
         $backofficePid = $boProc.Id
-        if (Wait-ForTcpPort -Port $BackofficePort -TimeoutSeconds 90) {
-            Write-Log "Backoffice is running at $BackofficeUrl (PID $backofficePid)" SUCCESS
-        } else {
-            Write-Log "Backoffice did not start on port $BackofficePort. Check the backoffice window for errors." ERROR
-        }
+        Start-Sleep -Seconds 3
+        Write-Log "Backoffice starting at $BackofficeUrl (PID $backofficePid)" SUCCESS
     } else {
         Write-Log "[4/7] Backoffice directory not found. Skipping." STEP
     }
@@ -243,11 +192,8 @@ if (-not $NoStorefront) {
         $sfCmd = "Set-Location '$sfPath'; if (-not (Test-Path node_modules)) { pnpm install }; pnpm dev"
         $sfProc = Start-Process powershell -ArgumentList "-NoExit", "-Command", $sfCmd -PassThru
         $storefrontPid = $sfProc.Id
-        if (Wait-ForTcpPort -Port $StorefrontPort -TimeoutSeconds 90) {
-            Write-Log "Storefront is running at $StorefrontUrl (PID $storefrontPid)" SUCCESS
-        } else {
-            Write-Log "Storefront did not start on port $StorefrontPort. Check the storefront window for errors." ERROR
-        }
+        Start-Sleep -Seconds 3
+        Write-Log "Storefront starting at $StorefrontUrl (PID $storefrontPid)" SUCCESS
     } else {
         Write-Log "[5/7] Storefront directory not found. Skipping." STEP
     }
@@ -282,8 +228,8 @@ if (-not $NoCursor) {
 # --- Step 7: Opera browser ---
 if (-not $NoBrowser) {
     Write-Log "[7/7] Opening Opera browser..." STEP
-    # Servers are already listening (we waited for ports); brief pause for any last startup
-    Start-Sleep -Seconds 1
+    # Give servers a moment to fully initialize
+    Start-Sleep -Seconds 2
 
     $operaPaths = @(
         "$env:LOCALAPPDATA\Programs\Opera\launcher.exe",

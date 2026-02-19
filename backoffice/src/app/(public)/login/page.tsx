@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { djangoLoginUrl } from "@/lib/django";
+import { djangoBaseUrl } from "@/lib/django";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import EmergencyAdminLink from "@/components/bo/EmergencyAdminLink";
 
 export default function LoginPage() {
-  const loginUrl = djangoLoginUrl();
+  const loginUrl = `${djangoBaseUrl()}/accounts/login/`;
   return (
     <main className="min-h-screen flex items-center justify-center p-6 bg-white">
       <div className="w-full max-w-lg">

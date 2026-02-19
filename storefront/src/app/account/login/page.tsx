@@ -4,10 +4,6 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
-import { buttonClasses, Container } from "@/components/ui";
-
-const INPUT =
-  "w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-200";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -33,36 +29,52 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen surface-wash text-slate-900">
-      <Container className="py-12 pb-12">
-        <div className="max-w-md mx-auto">
-          <h1 className="text-2xl font-semibold text-slate-900 mb-6 text-center">Log In</h1>
+    <div className="max-w-md mx-auto py-12">
+      <h1 className="text-2xl font-semibold mb-6 text-center">Log In</h1>
 
-      <div className="rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-6 shadow-[var(--shadow-soft)]">
+      <div className="card rounded-2xl p-6">
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="email" className="block text-sm text-slate-500 mb-2">Email</label>
-            <input type="email" id="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="your@email.com" className={INPUT} />
+            <label htmlFor="email" className="block text-sm muted mb-2">Email</label>
+            <input
+              type="email"
+              id="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              placeholder="your@email.com"
+              className="w-full bg-black/30 border border-white/10 rounded px-4 py-3 text-white placeholder-white/40 focus:outline-none focus:border-white/30"
+            />
           </div>
           <div>
-            <label htmlFor="password" className="block text-sm text-slate-500 mb-2">Password</label>
-            <input type="password" id="password" value={password} onChange={(e) => setPassword(e.target.value)} required placeholder="Password" className={INPUT} />
+            <label htmlFor="password" className="block text-sm muted mb-2">Password</label>
+            <input
+              type="password"
+              id="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              placeholder="Password"
+              className="w-full bg-black/30 border border-white/10 rounded px-4 py-3 text-white placeholder-white/40 focus:outline-none focus:border-white/30"
+            />
           </div>
 
-          {error && <p className="text-red-600 text-sm">{error}</p>}
+          {error && <p className="text-red-400 text-sm">{error}</p>}
 
-          <button type="submit" disabled={submitting} className={buttonClasses({ variant: "primary", size: "md", className: "w-full" })}>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full py-3 bg-white text-black rounded font-medium hover:bg-white/90 disabled:opacity-50"
+          >
             {submitting ? "Logging in..." : "Log In"}
           </button>
         </form>
 
-        <div className="flex justify-between text-xs text-slate-500 mt-4">
-          <Link href="/account/signup" className="hover:text-slate-900">Create account</Link>
-          <Link href="/account/password-reset" className="hover:text-slate-900">Forgot password?</Link>
+        <div className="flex justify-between text-xs muted mt-4">
+          <Link href="/account/signup" className="hover:text-white">Create account</Link>
+          <Link href="/account/password-reset" className="hover:text-white">Forgot password?</Link>
         </div>
       </div>
-        </div>
-      </Container>
     </div>
   );
 }

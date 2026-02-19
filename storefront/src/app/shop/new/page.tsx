@@ -1,22 +1,13 @@
-"use client";
-
-import ShopPLP from "@/features/shop/ShopPLP";
-import PageHeroBand from "@/components/layout/PageHeroBand";
-import { Container } from "@/components/ui";
-import { SHOP_HERO_IMAGE } from "../constants";
+export const dynamic = "force-dynamic";
 
 export default function NewArrivalsPage() {
   return (
-    <div className="min-h-screen surface-wash text-slate-900">
-      <PageHeroBand
-        title="New Arrivals"
-        subtitle="Latest drops"
-        imageSrc={SHOP_HERO_IMAGE}
-        imageClassName="object-[center_45%]"
-      />
-      <Container className="mt-8 md:mt-12 pb-12">
-        <ShopPLP preset="new_arrivals" />
-      </Container>
+    <div className="min-h-screen bg-white text-slate-900 px-6 py-16 space-y-6">
+      <h1 className="text-3xl font-semibold">New Arrivals</h1>
+      <p className="text-slate-600">
+        This view will surface products published in the last seven calendar
+        days. Implementation is pending.
+      </p>
     </div>
   );
 }

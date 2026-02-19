@@ -3,77 +3,36 @@
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import type { PaginatedResponse, Product, TagsByCategory } from "@/lib/api";
-import { fetchProducts, fetchTags } from "@/lib/api";
+import type { PaginatedResponse, Product } from "@/lib/api";
+import { fetchProducts } from "@/lib/api";
 import ProductCard from "@/components/ProductCard";
-import ShopSidebar, { type FilterParams } from "./ShopSidebar";
-import { Filter } from "lucide-react";
 
 export type ShopPreset = "default" | "new_arrivals" | "best_sellers_14d";
 
-const SORT_OPTIONS = [
-  { value: "best_sellers_14d", label: "Best Selling" },
-  { value: "new_arrivals", label: "Newest" },
-  { value: "price_asc", label: "Price (low to high)" },
-  { value: "price_desc", label: "Price (high to low)" },
-  { value: "name", label: "A–Z" },
-] as const;
+const SHAPES = [
+  { slug: "curly_tail_grub", name: "Curly Tail Grub", tagline: "Finesse action that just works.", tags: ["Perch", "Zander", "All-round"] },
+  { slug: "bloodworm", name: "Bloodworm", tagline: "Bites when nothing else does.", tags: ["Perch", "Zander", "Finesse"] },
+  { slug: "silverfish", name: "Silverfish", tagline: "When they want baitfish.", tags: ["Perch", "Pike", "Zander"] },
+  { slug: "shrimp", name: "Shrimp", tagline: "Bottom bites, anywhere.", tags: ["Salt", "Canal", "Harbor"] },
+  { slug: "paddletail", name: "Paddletail", tagline: "Cover water fast.", tags: ["Pike", "Zander", "Salt"] },
+  { slug: "crab", name: "Crab", tagline: "Structure candy.", tags: ["Pike", "Salt", "Brackish"] },
+];
 
 type Props = {
   preset: ShopPreset;
 };
 
-function parseFilterParams(searchParams: URLSearchParams): FilterParams & { sort: string; page: number } {
-  const sort = searchParams.get("sort")?.trim() || "best_sellers_14d";
-  const speciesStr = searchParams.get("species")?.trim() || "";
-  const depthStr = searchParams.get("depth_current")?.trim() || "";
-  return {
-    shape: searchParams.get("shape")?.trim() || "",
-    water_type: searchParams.get("water_type")?.trim() || "",
-    species: speciesStr ? speciesStr.split(",").map((s) => s.trim()).filter(Boolean) : [],
-    depth_current: depthStr ? depthStr.split(",").map((s) => s.trim()).filter(Boolean) : [],
-    sort,
-    page: Math.max(1, parseInt(searchParams.get("page") || "1", 10) || 1),
-  };
-}
-
 function buildParams(
   preset: ShopPreset,
-  filter: FilterParams & { sort: string; page: number }
+  shapeFilter: string,
+  page: number
 ): Record<string, string> {
   const params: Record<string, string> = {};
-  if (preset === "default") {
-    if (filter.shape) params.shape = filter.shape;
-    if (filter.water_type) params.water_type = filter.water_type;
-    if (filter.species.length) params.species = filter.species.join(",");
-    if (filter.depth_current.length) params.depth_current = filter.depth_current.join(",");
-    params.sort = filter.sort;
-  } else if (preset === "new_arrivals") {
-    params.sort = "new_arrivals";
-  } else if (preset === "best_sellers_14d") {
-    params.sort = "best_sellers_14d";
-  }
-  if (filter.page > 1) params.page = String(filter.page);
+  if (preset === "default" && shapeFilter) params.shape = shapeFilter;
+  if (preset === "new_arrivals") params.sort = "new_arrivals";
+  if (preset === "best_sellers_14d") params.sort = "best_sellers_14d";
+  if (page > 1) params.page = String(page);
   return params;
-}
-
-function buildPageHref(
-  preset: ShopPreset,
-  filter: FilterParams & { sort: string; page: number }
-): string {
-  if (preset !== "default") {
-    const base = preset === "new_arrivals" ? "/shop/new" : "/shop/best-sellers";
-    return filter.page > 1 ? `${base}?page=${filter.page}` : base;
-  }
-  const params = new URLSearchParams();
-  if (filter.shape) params.set("shape", filter.shape);
-  if (filter.water_type) params.set("water_type", filter.water_type);
-  if (filter.species.length) params.set("species", filter.species.join(","));
-  if (filter.depth_current.length) params.set("depth_current", filter.depth_current.join(","));
-  if (filter.sort && filter.sort !== "best_sellers_14d") params.set("sort", filter.sort);
-  if (filter.page > 1) params.set("page", String(filter.page));
-  const qs = params.toString();
-  return qs ? `/shop?${qs}` : "/shop";
 }
 
 export default function ShopPLP({ preset }: Props) {
@@ -92,34 +51,24 @@ export default function ShopPLP({ preset }: Props) {
 
 function ShopPLPContent({ preset }: Props) {
   const searchParams = useSearchParams();
-  const filter = parseFilterParams(searchParams);
+  const shapeFilter = preset === "default" ? (searchParams.get("shape") || "") : "";
+  const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10) || 1);
 
   const [data, setData] = useState<PaginatedResponse<Product> | null>(null);
-  const [tags, setTags] = useState<TagsByCategory | null>(null);
   const [loading, setLoading] = useState(true);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
     setLoading(true);
-    const params = buildParams(preset, filter);
+    const params = buildParams(preset, shapeFilter, page);
     fetchProducts(params)
       .then(setData)
       .catch(console.error)
       .finally(() => setLoading(false));
-  }, [preset, filter.shape, filter.water_type, filter.species.join(","), filter.depth_current.join(","), filter.sort, filter.page]);
-
-  useEffect(() => {
-    if (preset === "default") {
-      fetchTags()
-        .then((r) => setTags(r.tags))
-        .catch(console.error);
-    }
-  }, [preset]);
+  }, [preset, shapeFilter, page]);
 
   const products = data?.results ?? [];
   const numPages = data?.num_pages ?? 1;
   const currentPage = data?.page ?? 1;
-  const count = data?.count ?? 0;
   const bestSellersHasSales = data?.best_sellers_has_sales;
 
   const title =
@@ -138,15 +87,6 @@ function ShopPLPContent({ preset }: Props) {
 
   const clearHref = preset !== "default" ? "/shop" : null;
 
-  const filterParams: FilterParams = {
-    shape: filter.shape,
-    water_type: filter.water_type,
-    species: filter.species,
-    depth_current: filter.depth_current,
-  };
-
-  const hasSidebar = preset === "default";
-
   return (
     <>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
@@ -161,127 +101,115 @@ function ShopPLPContent({ preset }: Props) {
         )}
       </div>
 
+      {/* Shape filter cards */}
+      {preset === "default" && (
+        <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+          {SHAPES.map((s) => (
+            <Link
+              key={s.slug}
+              id={`shape-${s.slug}`}
+              href={`/shop?shape=${s.slug}`}
+              className={`block rounded-2xl border bg-white p-3 transition hover:translate-y-[-2px] hover:shadow-[var(--shadow-soft)] scroll-mt-24 ${
+                shapeFilter === s.slug
+                  ? "ring-2 ring-slate-400 border-slate-300"
+                  : "border-slate-200/70"
+              }`}
+            >
+              <div className="flex h-20 items-center justify-center rounded-xl border border-slate-200/70 bg-slate-100">
+                <svg
+                  className="h-10 w-10 text-slate-400"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1}
+                >
+                  <path d="M12 2L2 7l10 5 10-5-10-5z" />
+                  <path d="M2 17l10 5 10-5" />
+                </svg>
+              </div>
+              <div className="mt-2">
+                <div className="text-sm font-medium text-slate-900">{s.name}</div>
+                <div className="text-slate-500 mt-0.5 text-xs">{s.tagline}</div>
+              </div>
+            </Link>
+          ))}
+        </div>
+      )}
+
+      {preset === "default" && shapeFilter && (
+        <div className="mb-4 flex items-center gap-2">
+          <span className="text-slate-500 text-sm">Filtered by shape:</span>
+          <span className="text-sm font-medium text-slate-900">
+            {SHAPES.find((s) => s.slug === shapeFilter)?.name || shapeFilter}
+          </span>
+          <Link href="/shop" className="text-slate-500 ml-2 text-xs underline hover:text-slate-900">
+            Clear filter
+          </Link>
+        </div>
+      )}
+
       {preset === "best_sellers_14d" && bestSellersHasSales === false && (
         <p className="mb-4 text-sm text-slate-500">
           No paid orders in the last 14 days. Showing full catalog by date added.
         </p>
       )}
 
-      <div className="flex gap-8">
-        {/* Sidebar (desktop) or drawer (mobile) */}
-        {hasSidebar && (
-          <>
-            <div className="hidden lg:block w-56 shrink-0">
-              <ShopSidebar tags={tags} filterParams={filterParams} />
-            </div>
-            {/* Mobile filter button */}
-            <div className="lg:hidden fixed bottom-4 left-4 z-30">
-              <button
-                type="button"
-                onClick={() => setSidebarOpen(true)}
-                className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
-              >
-                <Filter size={18} />
-                Filters
-              </button>
-            </div>
-            {/* Mobile sidebar overlay */}
-            {sidebarOpen && (
-              <>
-                <div
-                  className="fixed inset-0 z-40 bg-black/50 lg:hidden"
-                  onClick={() => setSidebarOpen(false)}
-                  aria-hidden
-                />
-                <div className="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] overflow-y-auto bg-white p-4 shadow-xl lg:hidden">
-                  <div className="flex justify-between items-center mb-4">
-                    <h2 className="text-lg font-semibold text-slate-900">Filters</h2>
-                    <button
-                      type="button"
-                      onClick={() => setSidebarOpen(false)}
-                      className="text-slate-500 hover:text-slate-900 text-2xl leading-none"
-                    >
-                      ×
-                    </button>
-                  </div>
-                  <ShopSidebar tags={tags} filterParams={filterParams} onClose={() => setSidebarOpen(false)} />
-                </div>
-              </>
-            )}
-          </>
-        )}
-
-        <div className={`min-w-0 flex-1 ${hasSidebar ? "pb-20 lg:pb-0" : ""}`}>
-          {/* Sort row */}
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-slate-500">
-              {loading ? "…" : `${count} product${count === 1 ? "" : "s"}`}
-            </p>
-            {hasSidebar && (
-              <div className="flex items-center gap-2">
-                <label htmlFor="shop-sort" className="text-sm text-slate-500">
-                  Sort:
-                </label>
-                <select
-                  id="shop-sort"
-                  value={filter.sort}
-                  onChange={(e) => {
-                    const next = { ...filter, sort: e.target.value, page: 1 };
-                    window.location.href = buildPageHref(preset, next);
-                  }}
-                  className="rounded border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-900"
-                >
-                  {SORT_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
+      {loading ? (
+        <div className="flex items-center justify-center py-20">
+          <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
+        </div>
+      ) : products.length === 0 ? (
+        <p className="text-slate-500 py-20 text-center">No products found.</p>
+      ) : (
+        <>
+          <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {products.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
           </div>
 
-          {loading ? (
-            <div className="flex items-center justify-center py-20">
-              <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
-            </div>
-          ) : products.length === 0 ? (
-            <p className="text-slate-500 py-20 text-center">No products found.</p>
-          ) : (
-            <>
-              <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {products.map((p) => (
-                  <ProductCard key={p.id} product={p} />
-                ))}
-              </div>
-
-              {numPages > 1 && (
-                <nav className="flex justify-center gap-2" aria-label="Pagination">
-                  {currentPage > 1 && (
-                    <Link
-                      href={buildPageHref(preset, { ...filter, page: currentPage - 1 })}
-                      className="rounded-full border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
-                    >
-                      Previous
-                    </Link>
-                  )}
-                  <span className="text-slate-500 flex items-center px-4 py-2 text-sm">
-                    Page {currentPage} of {numPages}
-                  </span>
-                  {currentPage < numPages && (
-                    <Link
-                      href={buildPageHref(preset, { ...filter, page: currentPage + 1 })}
-                      className="rounded-full border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
-                    >
-                      Next
-                    </Link>
-                  )}
-                </nav>
+          {numPages > 1 && (
+            <nav className="flex justify-center gap-2" aria-label="Pagination">
+              {currentPage > 1 && (
+                <Link
+                  href={buildPageHref(preset, shapeFilter, currentPage - 1)}
+                  className="rounded-full border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                >
+                  Previous
+                </Link>
               )}
-            </>
+              <span className="text-slate-500 flex items-center px-4 py-2 text-sm">
+                Page {currentPage} of {numPages}
+              </span>
+              {currentPage < numPages && (
+                <Link
+                  href={buildPageHref(preset, shapeFilter, currentPage + 1)}
+                  className="rounded-full border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                >
+                  Next
+                </Link>
+              )}
+            </nav>
           )}
-        </div>
-      </div>
+        </>
+      )}
     </>
   );
+}
+
+function buildPageHref(preset: ShopPreset, shapeFilter: string, page: number): string {
+  if (preset === "default") {
+    const params = new URLSearchParams();
+    if (shapeFilter) params.set("shape", shapeFilter);
+    if (page > 1) params.set("page", String(page));
+    const qs = params.toString();
+    return qs ? `/shop?${qs}` : "/shop";
+  }
+  if (preset === "new_arrivals") {
+    return page > 1 ? `/shop/new?page=${page}` : "/shop/new";
+  }
+  if (preset === "best_sellers_14d") {
+    return page > 1 ? `/shop/best-sellers?page=${page}` : "/shop/best-sellers";
+  }
+  return "/shop";
 }
