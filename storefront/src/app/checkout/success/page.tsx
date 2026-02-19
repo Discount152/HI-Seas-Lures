@@ -4,19 +4,23 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { CheckCircle, Clock, XCircle } from "lucide-react";
-import { buttonClasses } from "@/components/ui";
+import { buttonClasses, Container } from "@/components/ui";
 
 export default function CheckoutSuccessPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex items-center justify-center py-20">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900" />
-        </div>
-      }
-    >
-      <CheckoutSuccessContent />
-    </Suspense>
+    <div className="min-h-screen surface-wash text-slate-900">
+      <Container className="py-12 pb-12">
+        <Suspense
+          fallback={
+            <div className="flex items-center justify-center py-20">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900" />
+            </div>
+          }
+        >
+          <CheckoutSuccessContent />
+        </Suspense>
+      </Container>
+    </div>
   );
 }
 
@@ -37,7 +41,7 @@ function CheckoutSuccessContent() {
   }, [redirectStatus]);
 
   return (
-    <div className="max-w-lg mx-auto text-center py-20 px-4">
+    <div className="max-w-lg mx-auto text-center py-12">
       {status === "paid" && (
         <>
           <CheckCircle size={64} className="text-emerald-500 mx-auto mb-4" />

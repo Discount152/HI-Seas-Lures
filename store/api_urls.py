@@ -23,6 +23,9 @@ urlpatterns = [
     path("categories/", api_views.api_categories, name="categories"),
     path("categories/<slug:slug>/", api_views.api_category_detail, name="category_detail"),
 
+    # Tags (shop sidebar)
+    path("tags/", api_views.api_tags, name="tags"),
+
     # Search
     path("search/", api_views.api_search, name="search"),
 

@@ -4,8 +4,9 @@ import { useState, useEffect } from "react";
 import type { Product } from "@/lib/api";
 import BundleProductCard from "./BundleProductCard";
 import AddBundleButton from "./AddBundleButton";
-import BuilderHeroBand from "../BuilderHeroBand";
-import Container from "@/components/ui/Container";
+import Breadcrumbs from "@/components/layout/Breadcrumbs";
+import PageHeroBand from "@/components/layout/PageHeroBand";
+import { Container } from "@/components/ui";
 
 /** Same surface as builder well, without top margin (panel already has padding) */
 const RESULTS_WELL =
@@ -48,13 +49,21 @@ export default function BundleResultsPage({ products }: Props) {
 
   return (
     <div className="min-h-screen surface-wash text-slate-900">
-      <BuilderHeroBand
+      <PageHeroBand
+        eyebrow="Bait Builder"
         title="Custom bundle for you"
         subtitle="Based on your selections"
         imageSrc="/images/builder-hero.jpg"
       />
 
       <Container className="mt-8 md:mt-12 pb-12">
+        <Breadcrumbs
+          items={[
+            { label: "Home", href: "/" },
+            { label: "Bait Builder", href: "/builder" },
+            { label: "Your bundle" },
+          ]}
+        />
         <div className="rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-6 shadow-[var(--shadow-float)] md:p-8">
           <div className={RESULTS_WELL}>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

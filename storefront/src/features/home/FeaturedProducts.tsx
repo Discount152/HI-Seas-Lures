@@ -12,11 +12,7 @@ type Props = {
 };
 
 export default function FeaturedProducts({ products }: Props) {
-  const topProducts = products.slice(0, 3);
-
-  if (topProducts.length === 0) {
-    return null;
-  }
+  const topProducts = products?.slice(0, 3) ?? [];
 
   return (
     <Section tone="light" size="dense">
@@ -43,9 +39,18 @@ export default function FeaturedProducts({ products }: Props) {
         </div>
 
         <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {topProducts.map((product) => (
-          <ProductHighlightCard key={product.id} product={product} />
-        ))}
+          {topProducts.length > 0 ? (
+            topProducts.map((product) => (
+              <ProductHighlightCard key={product.id} product={product} />
+            ))
+          ) : (
+            <div className="col-span-full rounded-2xl border border-slate-200 bg-slate-50/50 px-6 py-12 text-center text-sm text-slate-600">
+              No featured products right now.{" "}
+              <Link href="/shop" className="font-medium text-slate-900 hover:underline">
+                Browse the full catalog
+              </Link>
+            </div>
+          )}
         </div>
       </Container>
     </Section>

@@ -1,12 +1,22 @@
 "use client";
 
 import ShopPLP from "@/features/shop/ShopPLP";
-import Container from "@/components/ui/Container";
+import PageHeroBand from "@/components/layout/PageHeroBand";
+import { Container } from "@/components/ui";
+import { SHOP_HERO_IMAGE } from "../constants";
 
 export default function NewArrivalsPage() {
   return (
-    <Container className="py-8">
-      <ShopPLP preset="new_arrivals" />
-    </Container>
+    <div className="min-h-screen surface-wash text-slate-900">
+      <PageHeroBand
+        title="New Arrivals"
+        subtitle="Latest drops"
+        imageSrc={SHOP_HERO_IMAGE}
+        imageClassName="object-[center_45%]"
+      />
+      <Container className="mt-8 md:mt-12 pb-12">
+        <ShopPLP preset="new_arrivals" />
+      </Container>
+    </div>
   );
 }

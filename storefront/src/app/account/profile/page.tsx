@@ -6,7 +6,8 @@ import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { fetchProfile, updateProfile, fetchOrders } from "@/lib/api";
 import type { ProfileData, OrderSummary } from "@/lib/api";
-import { buttonClasses } from "@/components/ui";
+import { buttonClasses, Container } from "@/components/ui";
+import { backofficeBaseUrl } from "@/lib/django";
 
 const INPUT =
   "w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-200";
@@ -77,16 +78,38 @@ export default function ProfilePage() {
 
   if (authLoading || loading) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900" />
+      <div className="min-h-screen surface-wash text-slate-900">
+        <Container className="py-20">
+          <div className="flex items-center justify-center">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900" />
+          </div>
+        </Container>
       </div>
     );
   }
 
+  const backofficeDashboardUrl = `${backofficeBaseUrl().replace(/\/$/, "")}/dashboard`;
+
   return (
-    <div className="max-w-4xl mx-auto px-4">
+    <div className="min-h-screen surface-wash text-slate-900">
+      <Container className="py-12 pb-12">
+        <div className="max-w-4xl mx-auto">
       <h1 className="text-2xl font-semibold text-slate-900 mb-2">My Profile</h1>
       <p className="text-slate-500 text-sm mb-8">Signed in as {user?.email}</p>
+
+      {user?.is_superuser && (
+        <div className="mb-8 p-4 rounded-2xl bg-white/5 border border-white/10">
+          <a
+            href={backofficeDashboardUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 px-4 py-3 bg-white text-black rounded-lg font-medium hover:bg-white/90 transition-colors"
+          >
+            Go to Back Office
+          </a>
+          <p className="muted text-xs mt-2">Open the staff dashboard to manage orders, products, and settings.</p>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         {/* Profile Form */}
@@ -176,6 +199,8 @@ export default function ProfilePage() {
           )}
         </div>
       </div>
+        </div>
+      </Container>
     </div>
   );
 }

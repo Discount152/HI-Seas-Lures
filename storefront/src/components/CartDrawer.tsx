@@ -126,7 +126,7 @@ export default function CartDrawer() {
               Looks like you haven&apos;t added anything yet.
             </p>
             <Link
-              href="/products"
+              href="/shop"
               onClick={closeDrawer}
               className={buttonClasses({ variant: "primaryInvert", size: "sm" })}
             >

@@ -2,6 +2,17 @@ export function djangoBaseUrl(): string {
   return process.env.NEXT_PUBLIC_DJANGO_BASE_URL?.trim() || "http://localhost:8000";
 }
 
+/** Base URL of this backoffice app (for redirect after Django login). */
+export function backofficeBaseUrl(): string {
+  return process.env.NEXT_PUBLIC_BACKOFFICE_URL?.trim() || "http://localhost:3000";
+}
+
+/** Django login URL with next=/dashboard so staff land on backoffice dashboard after login. */
+export function djangoLoginUrl(): string {
+  const nextUrl = `${backofficeBaseUrl().replace(/\/$/, "")}/dashboard`;
+  return `${djangoBaseUrl()}/accounts/login/?next=${encodeURIComponent(nextUrl)}`;
+}
+
 /**
  * Resolve a media/image URL from Django. If the path is relative (e.g. /media/...),
  * prepend the Django base URL so images load when the backoffice is on a different origin.

@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import BundleResultsPage from "@/features/builder/results/BundleResultsPage";
 import { fetchBuilderResults } from "@/lib/api";
 import type { Product, PaginatedResponse } from "@/lib/api";
-import { buttonClasses } from "@/components/ui/Button";
+import { buttonClasses, Container } from "@/components/ui";
 
 function BundleResultsContent() {
   const searchParams = useSearchParams();
@@ -43,8 +43,12 @@ function BundleResultsContent() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[50vh] surface-wash">
-        <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
+      <div className="min-h-screen surface-wash text-slate-900">
+        <Container className="py-20">
+          <div className="flex items-center justify-center">
+            <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
+          </div>
+        </Container>
       </div>
     );
   }
@@ -52,15 +56,15 @@ function BundleResultsContent() {
   if (error) {
     return (
       <div className="min-h-screen surface-wash text-slate-900">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-20">
+        <Container className="py-12 pb-12">
           <div className="text-center">
-            <h1 className="text-2xl font-semibold mb-4">Error</h1>
+            <h1 className="text-2xl font-semibold mb-4 text-slate-900">Error</h1>
             <p className="text-slate-600 mb-6">{error}</p>
             <a href="/builder" className={buttonClasses({ variant: "secondary", size: "md" })}>
               Back to Builder
             </a>
           </div>
-        </div>
+        </Container>
       </div>
     );
   }
@@ -68,7 +72,7 @@ function BundleResultsContent() {
   if (!data || data.results.length === 0) {
     return (
       <div className="min-h-screen surface-wash text-slate-900">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-20">
+        <Container className="py-12 pb-12">
           <div className="text-center">
             <h1 className="text-2xl font-semibold mb-4 text-slate-900">
               No products match your selections
@@ -83,7 +87,7 @@ function BundleResultsContent() {
               Back to Builder
             </a>
           </div>
-        </div>
+        </Container>
       </div>
     );
   }
@@ -95,8 +99,12 @@ export default function BuilderResultsRoute() {
   return (
     <Suspense
       fallback={
-        <div className="flex items-center justify-center min-h-[50vh] surface-wash">
-          <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
+        <div className="min-h-screen surface-wash text-slate-900">
+          <Container className="py-20">
+            <div className="flex items-center justify-center">
+              <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
+            </div>
+          </Container>
         </div>
       }
     >

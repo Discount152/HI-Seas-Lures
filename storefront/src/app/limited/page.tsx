@@ -4,21 +4,33 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { Product, PaginatedResponse } from "@/lib/api";
 import { fetchLimitedDrops } from "@/lib/api";
-import ProductCard from "@/components/ProductCard";
+import LimitedProductCard from "@/components/LimitedProductCard";
 import Link from "next/link";
-import Container from "@/components/ui/Container";
+import PageHeroBand from "@/components/layout/PageHeroBand";
+import { Container } from "@/components/ui";
+import { SHOP_HERO_IMAGE } from "@/app/shop/constants";
 
 export default function LimitedDropsPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex items-center justify-center py-20">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900" />
-        </div>
-      }
-    >
-      <LimitedContent />
-    </Suspense>
+    <div className="min-h-screen surface-wash text-slate-900">
+      <PageHeroBand
+        title="Limited Drops"
+        subtitle="Exclusive small batch colors. Once they're gone, they're gone."
+        imageSrc={SHOP_HERO_IMAGE}
+        imageClassName="object-[center_45%]"
+      />
+      <Container className="mt-8 md:mt-12 pb-12">
+        <Suspense
+          fallback={
+            <div className="flex items-center justify-center py-20">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900" />
+            </div>
+          }
+        >
+          <LimitedContent />
+        </Suspense>
+      </Container>
+    </div>
   );
 }
 
@@ -39,10 +51,10 @@ function LimitedContent() {
   }, [sort, page]);
 
   return (
-    <Container className="py-8">
+    <>
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Limited Drops</h1>
+          <h2 className="text-2xl font-semibold text-slate-900">Limited Drops</h2>
           <p className="text-slate-500 text-sm mt-1">Exclusive releases, available while they last.</p>
         </div>
         <div className="flex items-center gap-2 text-sm">
@@ -68,12 +80,23 @@ function LimitedContent() {
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900" />
         </div>
       ) : !data || data.results.length === 0 ? (
-        <p className="text-slate-500 text-center py-20">No limited drops available right now.</p>
+        <div className="flex flex-col items-center justify-center py-20 text-center">
+          <h2 className="text-2xl font-semibold text-slate-900">No Limited Drops Live</h2>
+          <p className="text-slate-500 mt-2 max-w-md">
+            Join the newsletter to be notified when the next drop goes live.
+          </p>
+          <Link
+            href="/shop"
+            className="mt-6 rounded-full border border-slate-300 px-6 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+          >
+            Back to Shop
+          </Link>
+        </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
             {data.results.map((p) => (
-              <ProductCard key={p.id} product={p} />
+              <LimitedProductCard key={p.id} product={p} />
             ))}
           </div>
 
@@ -102,6 +125,6 @@ function LimitedContent() {
           )}
         </>
       )}
-    </Container>
+    </>
   );
 }

@@ -16,7 +16,8 @@ from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .views import require_staff_api
+from .audit import log_action
+from .permissions import require_bo_perm
 
 logger = logging.getLogger(__name__)
 
@@ -103,15 +104,20 @@ def _product_detail_payload(product, request) -> dict:
 # ---------------------------------------------------------------------------
 
 @require_http_methods(["GET", "POST"])
-@require_staff_api
+@require_bo_perm("bo.view_products")
 def products_list(request):
     """
     GET /bo/api/products/ — list with filters.
-    POST /bo/api/products/ — create (requires CSRF).
+    POST /bo/api/products/ — create (requires CSRF + manage_products).
     Query params (GET): q, is_active, archived (default false), page, page_size, ordering.
     Optional: range or date_from/date_to to include units_sold, revenue_cents per item (backward compat).
     """
     if request.method == "POST":
+        if not request.user.has_perm("bo.manage_products"):
+            return JsonResponse(
+                {"detail": "insufficient_permissions", "code": "insufficient_permissions"},
+                status=403,
+            )
         return product_create(request)
 
     from store.models import Product
@@ -205,7 +211,7 @@ def products_list(request):
 # ---------------------------------------------------------------------------
 
 @require_http_methods(["POST"])
-@require_staff_api
+@require_bo_perm("bo.manage_products")
 def product_create(request):
     """POST /bo/api/products/ — create product. Requires CSRF."""
     from store.models import Product
@@ -269,6 +275,7 @@ def product_create(request):
         return JsonResponse({"detail": str(e), "code": "validation_error"}, status=400)
 
     product.save()
+    log_action(request, "product.create", "Product", str(product.id), {"name": product.name, "sku": product.sku})
     return JsonResponse(_product_detail_payload(product, request), status=201)
 
 
@@ -277,10 +284,15 @@ def product_create(request):
 # ---------------------------------------------------------------------------
 
 @require_http_methods(["GET", "PATCH"])
-@require_staff_api
+@require_bo_perm("bo.view_products")
 def product_detail(request, product_id: int):
-    """GET /bo/api/products/<id>/ — detail. PATCH — partial update (requires CSRF)."""
+    """GET /bo/api/products/<id>/ — detail. PATCH — partial update (requires CSRF + manage_products)."""
     if request.method == "PATCH":
+        if not request.user.has_perm("bo.manage_products"):
+            return JsonResponse(
+                {"detail": "insufficient_permissions", "code": "insufficient_permissions"},
+                status=403,
+            )
         return product_patch(request, product_id)
 
     from store.models import Product
@@ -399,6 +411,7 @@ def product_patch(request, product_id: int):
                 defaults={"product": product, "is_active": True},
             )
 
+    log_action(request, "product.update", "Product", str(product.id), {"fields": updated_fields})
     return JsonResponse(_product_detail_payload(product, request))
 
 
@@ -407,7 +420,7 @@ def product_patch(request, product_id: int):
 # ---------------------------------------------------------------------------
 
 @require_POST
-@require_staff_api
+@require_bo_perm("bo.manage_products")
 def product_archive(request, product_id: int):
     """POST /bo/api/products/<id>/archive/ — set is_archived=True. Requires CSRF."""
     from store.models import Product
@@ -420,11 +433,12 @@ def product_archive(request, product_id: int):
     product.is_archived = True
     product.is_published = False
     product.save(update_fields=["is_archived", "is_published"])
+    log_action(request, "product.archive", "Product", str(product.id), {"name": product.name})
     return JsonResponse(_product_detail_payload(product, request))
 
 
 @require_POST
-@require_staff_api
+@require_bo_perm("bo.manage_products")
 def product_unarchive(request, product_id: int):
     """POST /bo/api/products/<id>/unarchive/ — set is_archived=False. Requires CSRF."""
     from store.models import Product
@@ -436,6 +450,7 @@ def product_unarchive(request, product_id: int):
 
     product.is_archived = False
     product.save(update_fields=["is_archived"])
+    log_action(request, "product.unarchive", "Product", str(product.id), {"name": product.name})
     return JsonResponse(_product_detail_payload(product, request))
 
 
@@ -444,7 +459,7 @@ def product_unarchive(request, product_id: int):
 # ---------------------------------------------------------------------------
 
 @require_POST
-@require_staff_api
+@require_bo_perm("bo.manage_products")
 def product_images_upload(request, product_id: int):
     """
     POST /bo/api/products/<id>/images/ — multipart upload.
@@ -483,6 +498,7 @@ def product_images_upload(request, product_id: int):
             next_order += 1
             set_primary = False
         product.refresh_from_db()
+        log_action(request, "product.images_upload", "Product", str(product.id), {"count": len(upload_files)})
         return JsonResponse({
             "images": [
                 {
@@ -502,7 +518,7 @@ def product_images_upload(request, product_id: int):
 
 
 @require_http_methods(["PATCH", "DELETE"])
-@require_staff_api
+@require_bo_perm("bo.manage_products")
 def product_image_patch(request, product_id: int, image_id: int):
     """
     PATCH /bo/api/products/<id>/images/<image_id>/ — partial update (sort_order, is_primary).
@@ -556,7 +572,7 @@ def product_image_patch(request, product_id: int, image_id: int):
 
 
 @require_http_methods(["DELETE"])
-@require_staff_api
+@require_bo_perm("bo.manage_products")
 def product_image_delete(request, product_id: int, image_id: int):
     """DELETE /bo/api/products/<id>/images/<image_id>/"""
     from store.models import Product, ProductImage
@@ -572,6 +588,7 @@ def product_image_delete(request, product_id: int, image_id: int):
         return JsonResponse({"detail": "image not found", "code": "not_found"}, status=404)
 
     was_primary = image.is_primary
+    deleted_id = image.id
     image.delete()
     if was_primary:
         first_remaining = product.gallery_images.order_by("sort_order", "id").first()
@@ -579,4 +596,5 @@ def product_image_delete(request, product_id: int, image_id: int):
             first_remaining.is_primary = True
             first_remaining.save(update_fields=["is_primary"])
 
+    log_action(request, "product.image_delete", "Product", str(product.id), {"image_id": deleted_id})
     return JsonResponse({"status": "deleted"}, status=200)

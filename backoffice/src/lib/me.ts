@@ -7,6 +7,8 @@ export type MeResponse = {
   can_emergency_admin: boolean;
   email: string;
   name: string;
+  permissions: string[];
+  groups: string[];
 };
 
 export async function getMe(): Promise<{ status: number; data: MeResponse | null }> {

@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { requestPasswordReset } from "@/lib/api";
-import { buttonClasses } from "@/components/ui";
+import { buttonClasses, Container } from "@/components/ui";
 
 const INPUT =
   "w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-200";
@@ -31,20 +31,26 @@ export default function PasswordResetPage() {
 
   if (submitted) {
     return (
-      <div className="max-w-md mx-auto py-12 px-4 text-center">
-        <h1 className="text-2xl font-semibold text-slate-900 mb-4">Check Your Email</h1>
-        <p className="text-slate-500 mb-6">
-          If an account exists for {email}, you&apos;ll receive a password reset link shortly.
-        </p>
-        <Link href="/account/login" className={buttonClasses({ variant: "secondary", size: "md" })}>
-          Back to Login
-        </Link>
+      <div className="min-h-screen surface-wash text-slate-900">
+        <Container className="py-12 pb-12">
+          <div className="max-w-md mx-auto text-center">
+            <h1 className="text-2xl font-semibold text-slate-900 mb-4">Check Your Email</h1>
+            <p className="text-slate-500 mb-6">
+              If an account exists for {email}, you&apos;ll receive a password reset link shortly.
+            </p>
+            <Link href="/account/login" className={buttonClasses({ variant: "secondary", size: "md" })}>
+              Back to Login
+            </Link>
+          </div>
+        </Container>
       </div>
     );
   }
 
   return (
-    <div className="max-w-md mx-auto py-12 px-4">
+    <div className="min-h-screen surface-wash text-slate-900">
+      <Container className="py-12 pb-12">
+        <div className="max-w-md mx-auto">
       <h1 className="text-2xl font-semibold text-slate-900 mb-6 text-center">Reset Password</h1>
 
       <div className="rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-6 shadow-[var(--shadow-soft)]">
@@ -69,6 +75,8 @@ export default function PasswordResetPage() {
           <Link href="/account/login" className="hover:text-slate-900">Log in</Link>
         </div>
       </div>
+        </div>
+      </Container>
     </div>
   );
 }

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useCart } from "@/hooks/useCart";
 import type { Product } from "@/lib/api";
-import { buttonClasses } from "@/components/ui/Button";
+import { buttonClasses } from "@/components/ui";
 import { cn } from "@/lib/cn";
 
 type Props = {

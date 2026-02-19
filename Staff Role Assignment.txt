@@ -1,0 +1,184 @@
+================================================================================
+                        STAFF ROLE ASSIGNMENT
+                    HI Seas Lures — Instruction Manual
+================================================================================
+
+TABLE OF CONTENTS
+-----------------
+1. Overview
+2. Staff Roles (The Five Groups)
+3. How to Assign Roles — Backoffice
+4. How to Assign Roles — Django Admin
+5. Converting a Customer to Staff
+6. Reference: Roles and Permissions
+7. Troubleshooting
+
+================================================================================
+1. OVERVIEW
+================================================================================
+
+HI Seas Lures has two types of users:
+
+  • STAFF    — Can access the backoffice to manage orders, products, etc.
+  • CUSTOMER — Can browse the storefront, place orders, manage account
+
+Staff users are assigned ROLES (groups) that control what they can see and do
+in the backoffice. There are five predefined roles:
+
+  Store Manager
+  Customer Service Rep
+  Warehouse Staff
+  Marketing Editor
+  Analytics Viewer
+
+To access the backoffice at all, a user must have "Staff status" (is_staff=True).
+Roles determine which sections and actions they can use.
+
+================================================================================
+2. STAFF ROLES (THE FIVE GROUPS)
+================================================================================
+
+STORE MANAGER
+  Full access to everything: dashboard, orders, products, inventory,
+  customers, discounts, settings.
+
+CUSTOMER SERVICE REP
+  • Dashboard (view)
+  • Orders (view + manage)
+  • Customers (view + manage)
+  • Discounts (view only)
+
+WAREHOUSE STAFF
+  • Dashboard (view)
+  • Orders (view only)
+  • Products (view only)
+  • Inventory (view + manage)
+
+MARKETING EDITOR
+  • Dashboard (view)
+  • Products (view + manage)
+  • Customers (view)
+  • Discounts (view)
+
+ANALYTICS VIEWER
+  View-only access to: dashboard, orders, products, inventory, customers,
+  discounts. No edit or manage permissions.
+
+SUPERUSER
+  Special: bypasses all permission checks. Can manage staff (invite, change
+  roles, deactivate). Created via CLI only: poetry run python manage.py
+  createsuperuser
+
+================================================================================
+3. HOW TO ASSIGN ROLES — BACKOFFICE
+================================================================================
+
+Use the backoffice when you are logged in as a superuser.
+
+STEP 1: Open the backoffice
+  • URL: http://localhost:3000 (or your deployed backoffice URL)
+  • Log in with your superuser account (Django login)
+
+STEP 2: Go to Settings > Staff
+  • Click "Settings" in the left sidebar
+  • Click "Staff" (Staff Management)
+
+STEP 3A: INVITE A NEW STAFF MEMBER
+  • Click "Invite staff member"
+  • Fill in: Email, First name, Last name (optional)
+  • Choose a Role from the dropdown (e.g. Customer Service Rep)
+  • Set a temporary password
+  • Click Invite
+  • Share the email and password with the new staff member
+
+STEP 3B: CHANGE ROLE OF EXISTING STAFF
+  • Find the user in the staff list
+  • Click "Edit" on the right
+  • Select a new Role from the dropdown
+  • Optionally check/uncheck "Account active" to enable/disable
+  • Click "Save changes"
+
+NOTE: Only superusers can access Staff Management. Non-superuser staff will
+see "Only superusers can manage staff accounts."
+
+================================================================================
+4. HOW TO ASSIGN ROLES — DJANGO ADMIN
+================================================================================
+
+Use Django admin when you need to promote an existing customer to staff, or
+when you want more control over user settings.
+
+STEP 1: Open Django admin
+  • URL: http://localhost:8000/admin/
+  • Log in with your superuser account
+
+STEP 2: Go to Users
+  • Under "Authentication and Authorization", click "Users"
+
+STEP 3: Edit a user
+  • Click the username/email of the user you want to edit
+
+STEP 4: Set staff status and group
+  • Check "Staff status" — REQUIRED for backoffice access
+  • In "Groups", move the desired role (e.g. "Store Manager") from
+    "Available groups" to "Chosen groups"
+  • Click "Save"
+
+================================================================================
+5. CONVERTING A CUSTOMER TO STAFF
+================================================================================
+
+If someone already has a storefront account and you want to make them staff:
+
+  • Use DJANGO ADMIN (backoffice staff list only shows existing staff)
+  • Go to http://localhost:8000/admin/ > Users
+  • Find the user by email
+  • Check "Staff status"
+  • Add them to the appropriate Group (e.g. Warehouse Staff)
+  • Save
+
+They can now log in to the backoffice with the same email and password.
+
+================================================================================
+6. REFERENCE: ROLES AND PERMISSIONS
+================================================================================
+
+| Role                  | Dashboard | Orders   | Products | Inventory | Customers | Discounts | Settings |
+|-----------------------|-----------|----------|----------|-----------|-----------|-----------|----------|
+| Store Manager         | view+mgmt | view+mgmt| view+mgmt| view+mgmt | view+mgmt | view+mgmt | manage   |
+| Customer Service Rep  | view      | view+mgmt| —        | —         | view+mgmt | view      | —        |
+| Warehouse Staff       | view      | view     | view     | view+mgmt | —         | —         | —        |
+| Marketing Editor      | view      | —        | view+mgmt| —         | view      | view      | —        |
+| Analytics Viewer      | view      | view     | view     | view      | view      | view      | —        |
+
+view     = Can view the section
+view+mgmt= Can view and create/edit/update/delete
+—        = No access
+
+================================================================================
+7. TROUBLESHOOTING
+================================================================================
+
+"My staff member can't log in to the backoffice"
+  • Ensure they have "Staff status" (is_staff=True) in Django admin
+  • Ensure they use the same email/password as their Django account
+
+"My staff member sees 403 Forbidden on some pages"
+  • Their role may not include that section. Check the table in Section 6.
+  • Assign a role with more permissions if needed (e.g. Store Manager)
+
+"I don't see the Staff Management page"
+  • Only superusers can manage staff. Log in as a superuser, or create one:
+    poetry run python manage.py createsuperuser
+
+"I need to create a superuser"
+  • Run: poetry run python manage.py createsuperuser
+  • Enter email and password when prompted
+
+"The role I want isn't in the dropdown"
+  • The five roles are created by migrations. If you have a fresh database,
+    run: poetry run python manage.py migrate
+
+================================================================================
+End of Staff Role Assignment
+================================================================================

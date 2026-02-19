@@ -25,6 +25,7 @@ from .views import (
     inventory_labels_pdf,
     dashboard_recent_orders,
     dashboard_recent_activity,
+    audit_log_list,
 )
 from .views_products import (
     products_list,
@@ -35,6 +36,8 @@ from .views_products import (
     product_image_patch,
     product_image_delete,
 )
+from .views_staff import staff_list, staff_invite, staff_update
+from .views_tags import tags_list_or_create, tag_detail
 
 urlpatterns = [
     path("", api_root, name="bo_api_root"),
@@ -78,4 +81,13 @@ urlpatterns = [
     # Dashboard
     path("pages/dashboard/recent-orders/", dashboard_recent_orders, name="bo_api_dashboard_recent_orders"),
     path("pages/dashboard/recent-activity/", dashboard_recent_activity, name="bo_api_dashboard_recent_activity"),
+    # Audit log
+    path("audit-log/", audit_log_list, name="bo_api_audit_log"),
+    # Staff management (superuser-only)
+    path("staff/", staff_list, name="bo_api_staff_list"),
+    path("staff/invite/", staff_invite, name="bo_api_staff_invite"),
+    path("staff/<int:user_id>/", staff_update, name="bo_api_staff_update"),
+    # Product tags (shop filter tags; staff with view_product_tags / manage_product_tags)
+    path("tags/", tags_list_or_create, name="bo_api_tags_list"),
+    path("tags/<int:tag_id>/", tag_detail, name="bo_api_tag_detail"),
 ]

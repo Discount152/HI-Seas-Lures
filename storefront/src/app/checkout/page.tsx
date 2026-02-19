@@ -11,7 +11,7 @@ import { initPaymentIntent, fetchProfile } from "@/lib/api";
 import type { ProfileData } from "@/lib/api";
 import { djangoMediaUrl } from "@/lib/django";
 import CheckoutForm from "@/components/CheckoutForm";
-import { buttonClasses } from "@/components/ui";
+import { buttonClasses, Container } from "@/components/ui";
 
 const CARD =
   "rounded-[var(--radius-card)] border border-slate-200/70 bg-white shadow-[var(--shadow-soft)]";
@@ -59,23 +59,31 @@ export default function CheckoutPage() {
 
   if (cartLoading || initializing) {
     return (
-      <div className="flex items-center justify-center min-h-[50vh]">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900 mx-auto mb-3" />
-          <p className="text-slate-500 text-sm">Preparing checkout...</p>
-        </div>
+      <div className="min-h-screen surface-wash text-slate-900">
+        <Container className="py-20">
+          <div className="flex items-center justify-center">
+            <div className="text-center">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900 mx-auto mb-3" />
+              <p className="text-slate-500 text-sm">Preparing checkout...</p>
+            </div>
+          </div>
+        </Container>
       </div>
     );
   }
 
   if (initError) {
     return (
-      <div className="text-center py-20">
-        <h1 className="text-2xl font-semibold text-slate-900 mb-4">Checkout Error</h1>
-        <p className="text-red-600 mb-6">{initError}</p>
-        <Link href="/cart" className={buttonClasses({ variant: "secondary", size: "md" })}>
-          Back to Cart
-        </Link>
+      <div className="min-h-screen surface-wash text-slate-900">
+        <Container className="py-12 pb-12">
+          <div className="text-center py-12">
+            <h1 className="text-2xl font-semibold text-slate-900 mb-4">Checkout Error</h1>
+            <p className="text-red-600 mb-6">{initError}</p>
+            <Link href="/cart" className={buttonClasses({ variant: "secondary", size: "md" })}>
+              Back to Cart
+            </Link>
+          </div>
+        </Container>
       </div>
     );
   }
@@ -102,7 +110,8 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6">
+    <div className="min-h-screen surface-wash text-slate-900">
+      <Container className="py-12 pb-12">
       <nav className="mb-6">
         <Link href="/cart" className="text-slate-500 hover:text-slate-900 transition-colors">
           &larr; Back to cart
@@ -187,6 +196,7 @@ export default function CheckoutPage() {
           </div>
         </div>
       </div>
+      </Container>
     </div>
   );
 }

@@ -1,0 +1,1493 @@
+================================================================================
+SHOP / CATALOG & PRODUCT TAGS — HANDOFF (ALL IMPLEMENTED CODE)
+================================================================================
+Generated from implementation summary. Use with docs/sprints/shop-and-product-tags-implementation-summary.md for full context and verification steps.
+
+DECISIONS (LOCKED):
+- /shop = sole catalog page. /products (list) redirects to /shop. PDP = /products/[slug].
+- CartDrawer "Start Shopping" -> /shop.
+- Hero on shop: keep as-is (no smaller hero).
+- Shape cards removed from main content; shapes only in sidebar.
+- No featured baits row; single grid + sort. Default sort = best_sellers_14d.
+- ProductTag management in Next.js backoffice for staff (view_product_tags, manage_product_tags).
+- Store Manager and Marketing Editor get both tag permissions (migration 0003).
+
+================================================================================
+FILE: storefront/src/app/products/page.tsx
+================================================================================
+
+import { redirect } from "next/navigation";
+
+/**
+ * Product list is no longer a separate page; /shop is the single catalog.
+ * Redirect so bookmarks and old links still work.
+ */
+export default function ProductListRedirect() {
+  redirect("/shop");
+}
+
+
+================================================================================
+FILE: storefront/src/components/CartDrawer.tsx
+================================================================================
+(ONLY THE CHANGED LINK: empty-cart "Start Shopping" uses href="/shop". Rest of file unchanged; excerpt below.)
+
+In the empty-cart block, the Link is:
+            <Link
+              href="/shop"
+              onClick={closeDrawer}
+              className={buttonClasses({ variant: "primaryInvert", size: "sm" })}
+            >
+              Start Shopping
+            </Link>
+
+
+================================================================================
+FILE: storefront/src/lib/api.ts — TAGS ADDITION (after Categories, before Search)
+================================================================================
+
+// Tags (shop sidebar filters)
+export type TagsByCategory = Record<string, { slug: string; name: string }[]>;
+
+export const fetchTags = () =>
+  get<{ tags: TagsByCategory }>("/api/tags/");
+
+
+================================================================================
+FILE: storefront/src/features/shop/ShopSidebar.tsx (NEW FILE — FULL)
+================================================================================
+
+"use client";
+
+import Link from "next/link";
+import type { TagsByCategory } from "@/lib/api";
+
+const SHAPES = [
+  { slug: "curly_tail_grub", name: "Curly Tail Grub" },
+  { slug: "bloodworm", name: "Bloodworm" },
+  { slug: "silverfish", name: "Silverfish" },
+  { slug: "shrimp", name: "Shrimp" },
+  { slug: "paddletail", name: "Paddletail" },
+  { slug: "crab", name: "Crab" },
+];
+
+type FilterParams = {
+  shape: string;
+  water_type: string;
+  species: string[];
+  depth_current: string[];
+};
+
+function buildFilterUrl(
+  base: FilterParams,
+  updates: Partial<{
+    shape: string;
+    water_type: string;
+    species: string[];
+    depth_current: string[];
+  }>
+): string {
+  const params = new URLSearchParams();
+  const shape = updates.shape !== undefined ? updates.shape : base.shape;
+  const water_type = updates.water_type !== undefined ? updates.water_type : base.water_type;
+  const species = updates.species !== undefined ? updates.species : base.species;
+  const depth_current = updates.depth_current !== undefined ? updates.depth_current : base.depth_current;
+
+  if (shape) params.set("shape", shape);
+  if (water_type) params.set("water_type", water_type);
+  if (species.length) params.set("species", species.join(","));
+  if (depth_current.length) params.set("depth_current", depth_current.join(","));
+  const qs = params.toString();
+  return qs ? `/shop?${qs}` : "/shop";
+}
+
+function toggleInList(current: string[], slug: string): string[] {
+  if (current.includes(slug)) return current.filter((s) => s !== slug);
+  return [...current, slug];
+}
+
+type Props = {
+  tags: TagsByCategory | null;
+  filterParams: FilterParams;
+  onClose?: () => void;
+};
+
+export default function ShopSidebar({ tags, filterParams, onClose }: Props) {
+  const waterTypes = tags?.water_type ?? [];
+  const speciesList = tags?.species ?? [];
+  const environments = tags?.depth_current ?? [];
+
+  const linkClass =
+    "block py-1.5 px-2 rounded text-sm transition-colors hover:bg-slate-100 text-slate-700 hover:text-slate-900";
+  const activeClass = "font-medium text-slate-900 bg-slate-100";
+
+  return (
+    <aside className="flex flex-col gap-6" onClick={onClose}>
+      {/* Water Type - always show section */}
+      <div>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">
+          Water Type
+        </h3>
+        {waterTypes.length > 0 ? (
+          <ul className="space-y-0.5">
+            {waterTypes.map((t) => (
+              <li key={t.slug}>
+                <Link
+                  href={buildFilterUrl(filterParams, { water_type: filterParams.water_type === t.slug ? "" : t.slug })}
+                  className={`${linkClass} ${filterParams.water_type === t.slug ? activeClass : ""}`}
+                >
+                  {t.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-slate-400 py-1">No options yet</p>
+        )}
+      </div>
+
+      {/* Shape */}
+      <div>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">
+          Shape
+        </h3>
+        <ul className="space-y-0.5">
+          {SHAPES.map((s) => (
+            <li key={s.slug}>
+              <Link
+                href={buildFilterUrl(filterParams, { shape: filterParams.shape === s.slug ? "" : s.slug })}
+                className={`${linkClass} ${filterParams.shape === s.slug ? activeClass : ""}`}
+              >
+                {s.name}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {/* Species - always show section */}
+      <div>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">
+          Species
+        </h3>
+        {speciesList.length > 0 ? (
+          <ul className="space-y-0.5">
+            {speciesList.map((t) => {
+              const active = filterParams.species.includes(t.slug);
+              const newSpecies = toggleInList(filterParams.species, t.slug);
+              return (
+                <li key={t.slug}>
+                  <Link
+                    href={buildFilterUrl(filterParams, { species: newSpecies })}
+                    className={`${linkClass} ${active ? activeClass : ""}`}
+                  >
+                    {t.name}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="text-sm text-slate-400 py-1">No options yet</p>
+        )}
+      </div>
+
+      {/* Environment (Depth & Current) - always show section */}
+      <div>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">
+          Environment
+        </h3>
+        {environments.length > 0 ? (
+          <ul className="space-y-0.5">
+            {environments.map((t) => {
+              const active = filterParams.depth_current.includes(t.slug);
+              const newDepth = toggleInList(filterParams.depth_current, t.slug);
+              return (
+                <li key={t.slug}>
+                  <Link
+                    href={buildFilterUrl(filterParams, { depth_current: newDepth })}
+                    className={`${linkClass} ${active ? activeClass : ""}`}
+                  >
+                    {t.name}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="text-sm text-slate-400 py-1">No options yet</p>
+        )}
+      </div>
+
+      <Link
+        href="/shop"
+        className="text-sm text-slate-500 hover:text-slate-900 underline mt-2"
+      >
+        Clear all filters
+      </Link>
+    </aside>
+  );
+}
+
+export { buildFilterUrl, type FilterParams };
+
+
+================================================================================
+FILE: storefront/src/features/shop/ShopPLP.tsx (FULL — REPLACES PREVIOUS)
+================================================================================
+
+"use client";
+
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import type { PaginatedResponse, Product, TagsByCategory } from "@/lib/api";
+import { fetchProducts, fetchTags } from "@/lib/api";
+import ProductCard from "@/components/ProductCard";
+import ShopSidebar, { type FilterParams } from "./ShopSidebar";
+import { Filter } from "lucide-react";
+
+export type ShopPreset = "default" | "new_arrivals" | "best_sellers_14d";
+
+const SORT_OPTIONS = [
+  { value: "best_sellers_14d", label: "Best Selling" },
+  { value: "new_arrivals", label: "Newest" },
+  { value: "price_asc", label: "Price (low to high)" },
+  { value: "price_desc", label: "Price (high to low)" },
+  { value: "name", label: "A–Z" },
+] as const;
+
+type Props = {
+  preset: ShopPreset;
+};
+
+function parseFilterParams(searchParams: URLSearchParams): FilterParams & { sort: string; page: number } {
+  const sort = searchParams.get("sort")?.trim() || "best_sellers_14d";
+  const speciesStr = searchParams.get("species")?.trim() || "";
+  const depthStr = searchParams.get("depth_current")?.trim() || "";
+  return {
+    shape: searchParams.get("shape")?.trim() || "",
+    water_type: searchParams.get("water_type")?.trim() || "",
+    species: speciesStr ? speciesStr.split(",").map((s) => s.trim()).filter(Boolean) : [],
+    depth_current: depthStr ? depthStr.split(",").map((s) => s.trim()).filter(Boolean) : [],
+    sort,
+    page: Math.max(1, parseInt(searchParams.get("page") || "1", 10) || 1),
+  };
+}
+
+function buildParams(
+  preset: ShopPreset,
+  filter: FilterParams & { sort: string; page: number }
+): Record<string, string> {
+  const params: Record<string, string> = {};
+  if (preset === "default") {
+    if (filter.shape) params.shape = filter.shape;
+    if (filter.water_type) params.water_type = filter.water_type;
+    if (filter.species.length) params.species = filter.species.join(",");
+    if (filter.depth_current.length) params.depth_current = filter.depth_current.join(",");
+    params.sort = filter.sort;
+  } else if (preset === "new_arrivals") {
+    params.sort = "new_arrivals";
+  } else if (preset === "best_sellers_14d") {
+    params.sort = "best_sellers_14d";
+  }
+  if (filter.page > 1) params.page = String(filter.page);
+  return params;
+}
+
+function buildPageHref(
+  preset: ShopPreset,
+  filter: FilterParams & { sort: string; page: number }
+): string {
+  if (preset !== "default") {
+    const base = preset === "new_arrivals" ? "/shop/new" : "/shop/best-sellers";
+    return filter.page > 1 ? `${base}?page=${filter.page}` : base;
+  }
+  const params = new URLSearchParams();
+  if (filter.shape) params.set("shape", filter.shape);
+  if (filter.water_type) params.set("water_type", filter.water_type);
+  if (filter.species.length) params.set("species", filter.species.join(","));
+  if (filter.depth_current.length) params.set("depth_current", filter.depth_current.join(","));
+  if (filter.sort && filter.sort !== "best_sellers_14d") params.set("sort", filter.sort);
+  if (filter.page > 1) params.set("page", String(filter.page));
+  const qs = params.toString();
+  return qs ? `/shop?${qs}` : "/shop";
+}
+
+export default function ShopPLP({ preset }: Props) {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex items-center justify-center py-20">
+          <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
+        </div>
+      }
+    >
+      <ShopPLPContent preset={preset} />
+    </Suspense>
+  );
+}
+
+function ShopPLPContent({ preset }: Props) {
+  const searchParams = useSearchParams();
+  const filter = parseFilterParams(searchParams);
+
+  const [data, setData] = useState<PaginatedResponse<Product> | null>(null);
+  const [tags, setTags] = useState<TagsByCategory | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    setLoading(true);
+    const params = buildParams(preset, filter);
+    fetchProducts(params)
+      .then(setData)
+      .catch(console.error)
+      .finally(() => setLoading(false));
+  }, [preset, filter.shape, filter.water_type, filter.species.join(","), filter.depth_current.join(","), filter.sort, filter.page]);
+
+  useEffect(() => {
+    if (preset === "default") {
+      fetchTags()
+        .then((r) => setTags(r.tags))
+        .catch(console.error);
+    }
+  }, [preset]);
+
+  const products = data?.results ?? [];
+  const numPages = data?.num_pages ?? 1;
+  const currentPage = data?.page ?? 1;
+  const count = data?.count ?? 0;
+  const bestSellersHasSales = data?.best_sellers_has_sales;
+
+  const title =
+    preset === "new_arrivals"
+      ? "New Arrivals"
+      : preset === "best_sellers_14d"
+        ? "Best Sellers"
+        : "All Baits";
+
+  const presetBadge =
+    preset === "new_arrivals"
+      ? "New Arrivals"
+      : preset === "best_sellers_14d"
+        ? "Best Sellers – Last 14 days"
+        : null;
+
+  const clearHref = preset !== "default" ? "/shop" : null;
+
+  const filterParams: FilterParams = {
+    shape: filter.shape,
+    water_type: filter.water_type,
+    species: filter.species,
+    depth_current: filter.depth_current,
+  };
+
+  const hasSidebar = preset === "default";
+
+  return (
+    <>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
+        {presetBadge && clearHref && (
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-slate-500">{presetBadge}</span>
+            <Link href={clearHref} className="text-xs text-slate-500 hover:text-slate-900 underline">
+              Clear
+            </Link>
+          </div>
+        )}
+      </div>
+
+      {preset === "best_sellers_14d" && bestSellersHasSales === false && (
+        <p className="mb-4 text-sm text-slate-500">
+          No paid orders in the last 14 days. Showing full catalog by date added.
+        </p>
+      )}
+
+      <div className="flex gap-8">
+        {hasSidebar && (
+          <>
+            <div className="hidden lg:block w-56 shrink-0">
+              <ShopSidebar tags={tags} filterParams={filterParams} />
+            </div>
+            <div className="lg:hidden fixed bottom-4 left-4 z-30">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
+              >
+                <Filter size={18} />
+                Filters
+              </button>
+            </div>
+            {sidebarOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-40 bg-black/50 lg:hidden"
+                  onClick={() => setSidebarOpen(false)}
+                  aria-hidden
+                />
+                <div className="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] overflow-y-auto bg-white p-4 shadow-xl lg:hidden">
+                  <div className="flex justify-between items-center mb-4">
+                    <h2 className="text-lg font-semibold text-slate-900">Filters</h2>
+                    <button
+                      type="button"
+                      onClick={() => setSidebarOpen(false)}
+                      className="text-slate-500 hover:text-slate-900 text-2xl leading-none"
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <ShopSidebar tags={tags} filterParams={filterParams} onClose={() => setSidebarOpen(false)} />
+                </div>
+              </>
+            )}
+          </>
+        )}
+
+        <div className={`min-w-0 flex-1 ${hasSidebar ? "pb-20 lg:pb-0" : ""}`}>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-slate-500">
+              {loading ? "…" : `${count} product${count === 1 ? "" : "s"}`}
+            </p>
+            {hasSidebar && (
+              <div className="flex items-center gap-2">
+                <label htmlFor="shop-sort" className="text-sm text-slate-500">
+                  Sort:
+                </label>
+                <select
+                  id="shop-sort"
+                  value={filter.sort}
+                  onChange={(e) => {
+                    const next = { ...filter, sort: e.target.value, page: 1 };
+                    window.location.href = buildPageHref(preset, next);
+                  }}
+                  className="rounded border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-900"
+                >
+                  {SORT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          {loading ? (
+            <div className="flex items-center justify-center py-20">
+              <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
+            </div>
+          ) : products.length === 0 ? (
+            <p className="text-slate-500 py-20 text-center">No products found.</p>
+          ) : (
+            <>
+              <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {products.map((p) => (
+                  <ProductCard key={p.id} product={p} />
+                ))}
+              </div>
+
+              {numPages > 1 && (
+                <nav className="flex justify-center gap-2" aria-label="Pagination">
+                  {currentPage > 1 && (
+                    <Link
+                      href={buildPageHref(preset, { ...filter, page: currentPage - 1 })}
+                      className="rounded-full border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                    >
+                      Previous
+                    </Link>
+                  )}
+                  <span className="text-slate-500 flex items-center px-4 py-2 text-sm">
+                    Page {currentPage} of {numPages}
+                  </span>
+                  {currentPage < numPages && (
+                    <Link
+                      href={buildPageHref(preset, { ...filter, page: currentPage + 1 })}
+                      className="rounded-full border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                    >
+                      Next
+                    </Link>
+                  )}
+                </nav>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+
+================================================================================
+FILE: storefront/src/app/shop/best-sellers/page.tsx
+================================================================================
+(ONLY CHANGE: import from "../constants" not "../../constants". Full file below.)
+
+"use client";
+
+import ShopPLP from "@/features/shop/ShopPLP";
+import PageHeroBand from "@/components/layout/PageHeroBand";
+import { Container } from "@/components/ui";
+import { SHOP_HERO_IMAGE } from "../constants";
+
+export default function BestSellersPage() {
+  return (
+    <div className="min-h-screen surface-wash text-slate-900">
+      <PageHeroBand
+        title="Best Sellers"
+        subtitle="Top performers"
+        imageSrc={SHOP_HERO_IMAGE}
+        imageClassName="object-[center_45%]"
+      />
+      <Container className="mt-8 md:mt-12 pb-12">
+        <ShopPLP preset="best_sellers_14d" />
+      </Container>
+    </div>
+  );
+}
+
+
+================================================================================
+FILE: store/api_views.py — ADDITION 1 (inside api_products, after q_search block, before # Sorting)
+================================================================================
+
+    # Optional tag filters (AND: product must have all selected tags)
+    water_type = request.GET.get("water_type", "").strip()
+    species_str = request.GET.get("species", "").strip()
+    depth_current_str = request.GET.get("depth_current", "").strip()
+    required_tag_slugs = []
+    if water_type:
+        required_tag_slugs.append(water_type)
+    if species_str:
+        required_tag_slugs.extend(s.strip() for s in species_str.split(",") if s.strip())
+    if depth_current_str:
+        required_tag_slugs.extend(s.strip() for s in depth_current_str.split(",") if s.strip())
+    if required_tag_slugs:
+        tags = ProductTag.objects.filter(slug__in=required_tag_slugs)
+        tag_slugs_found = set(tags.values_list("slug", flat=True))
+        tag_slugs_requested = set(required_tag_slugs)
+        if tag_slugs_requested <= tag_slugs_found:
+            qs = qs.filter(tags__in=tags).annotate(
+                matching_tag_count=Count("tags", filter=Q(tags__in=tags))
+            ).filter(matching_tag_count=len(required_tag_slugs)).distinct()
+
+
+================================================================================
+FILE: store/api_views.py — ADDITION 2 (new section after api_category_detail, before # Search)
+================================================================================
+
+# ---------------------------------------------------------------------------
+# Tags (for shop sidebar filters)
+# ---------------------------------------------------------------------------
+
+@require_GET
+def api_tags(request) -> JsonResponse:
+    """List product tags grouped by category (water_type, species, depth_current).
+    Excludes color; used by the shop sidebar.
+    Always returns all three keys so the sidebar can show section headings even when empty."""
+    categories_for_sidebar = [
+        ProductTag.Category.WATER_TYPE,
+        ProductTag.Category.SPECIES,
+        ProductTag.Category.DEPTH_CURRENT,
+    ]
+    tags = ProductTag.objects.filter(
+        category__in=categories_for_sidebar
+    ).order_by("category", "name")
+    grouped = {cat: [] for cat in categories_for_sidebar}
+    for t in tags:
+        grouped[t.category].append({"slug": t.slug, "name": t.name})
+    return JsonResponse({"tags": grouped})
+
+
+================================================================================
+FILE: store/api_urls.py (FULL)
+================================================================================
+
+"""
+Public storefront API URL routing.
+
+Mounted at /api/ in config/urls.py.
+"""
+from django.urls import path
+from . import api_views
+
+app_name = "store_api"
+
+urlpatterns = [
+    # Store config
+    path("config/", api_views.api_config, name="config"),
+
+    # Homepage
+    path("home/", api_views.api_home, name="home"),
+
+    # Products
+    path("products/", api_views.api_products, name="products"),
+    path("products/<slug:slug>/", api_views.api_product_detail, name="product_detail"),
+
+    # Categories
+    path("categories/", api_views.api_categories, name="categories"),
+    path("categories/<slug:slug>/", api_views.api_category_detail, name="category_detail"),
+
+    # Tags (shop sidebar)
+    path("tags/", api_views.api_tags, name="tags"),
+
+    # Search
+    path("search/", api_views.api_search, name="search"),
+
+    # Limited drops
+    path("limited-drops/", api_views.api_limited_drops, name="limited_drops"),
+
+    # Builder results
+    path("builder/results/", api_views.api_builder_results, name="builder_results"),
+
+    # Auth
+    path("auth/me/", api_views.api_auth_me, name="auth_me"),
+    path("auth/login/", api_views.api_auth_login, name="auth_login"),
+    path("auth/logout/", api_views.api_auth_logout, name="auth_logout"),
+    path("auth/signup/", api_views.api_auth_signup, name="auth_signup"),
+    path("auth/password-reset/", api_views.api_auth_password_reset, name="auth_password_reset"),
+
+    # Profile
+    path("profile/", api_views.api_profile, name="profile"),
+    path("profile/update/", api_views.api_profile_update, name="profile_update"),
+
+    # Orders (user history)
+    path("orders/", api_views.api_orders, name="orders"),
+]
+
+
+================================================================================
+FILE: bo/models.py — PERMISSIONS ADDITION (inside BackofficePermission.Meta.permissions list)
+================================================================================
+
+            ("view_product_tags", "Can view product tags (shop filters)"),
+            ("manage_product_tags", "Can create/edit/delete product tags"),
+
+
+================================================================================
+FILE: bo/migrations/0003_add_product_tags_permissions.py (NEW FILE — FULL)
+================================================================================
+
+"""
+Add view_product_tags and manage_product_tags; assign to Store Manager and Marketing Editor.
+Idempotent — safe to re-run.
+"""
+from django.db import migrations
+
+PERMISSIONS_TO_ADD = [
+    ("view_product_tags", "Can view product tags (shop filters)"),
+    ("manage_product_tags", "Can create/edit/delete product tags"),
+]
+
+# Groups that get both view and manage
+GROUPS_MANAGE_TAGS = ["Store Manager", "Marketing Editor"]
+# Groups that get view only (optional; add if you want e.g. Analytics Viewer to see tags)
+GROUPS_VIEW_TAGS = []
+
+
+def add_permissions_and_assign(apps, schema_editor):
+    Permission = apps.get_model("auth", "Permission")
+    Group = apps.get_model("auth", "Group")
+    ContentType = apps.get_model("contenttypes", "ContentType")
+
+    ct = ContentType.objects.get(app_label="bo", model="backofficepermission")
+    for codename, name in PERMISSIONS_TO_ADD:
+        Permission.objects.get_or_create(
+            content_type=ct,
+            codename=codename,
+            defaults={"name": name},
+        )
+
+    view_perm = Permission.objects.get(content_type=ct, codename="view_product_tags")
+    manage_perm = Permission.objects.get(content_type=ct, codename="manage_product_tags")
+
+    for group_name in GROUPS_MANAGE_TAGS:
+        group = Group.objects.filter(name=group_name).first()
+        if group:
+            group.permissions.add(view_perm, manage_perm)
+
+    for group_name in GROUPS_VIEW_TAGS:
+        group = Group.objects.filter(name=group_name).first()
+        if group:
+            group.permissions.add(view_perm)
+
+
+def remove_assignments_and_permissions(apps, schema_editor):
+    Permission = apps.get_model("auth", "Permission")
+    Group = apps.get_model("auth", "Group")
+    ContentType = apps.get_model("contenttypes", "ContentType")
+
+    ct = ContentType.objects.filter(app_label="bo", model="backofficepermission").first()
+    if not ct:
+        return
+    perms = Permission.objects.filter(
+        content_type=ct,
+        codename__in=[p[0] for p in PERMISSIONS_TO_ADD],
+    )
+    for group in Group.objects.all():
+        group.permissions.remove(*perms)
+    perms.delete()
+
+
+class Migration(migrations.Migration):
+
+    dependencies = [
+        ("bo", "0002_create_staff_groups"),
+    ]
+
+    operations = [
+        migrations.RunPython(add_permissions_and_assign, remove_assignments_and_permissions),
+    ]
+
+
+================================================================================
+FILE: bo/views_tags.py (NEW FILE — FULL)
+================================================================================
+
+"""
+Staff-only ProductTag CRUD API (JSON).
+Used by the backoffice so staff can manage shop filter tags without Django admin.
+CSRF required for writes.
+"""
+from __future__ import annotations
+
+import json
+
+from django.http import JsonResponse
+from django.utils.text import slugify
+from django.views.decorators.http import require_http_methods
+
+from .audit import log_action
+from .permissions import require_bo_perm
+
+
+def _parse_json_body(request):
+    if not request.body:
+        return {}
+    try:
+        return json.loads(request.body.decode("utf-8"))
+    except (ValueError, TypeError):
+        return None
+
+
+def _tag_to_dict(tag) -> dict:
+    return {
+        "id": tag.id,
+        "name": tag.name,
+        "slug": tag.slug,
+        "category": tag.category,
+        "created_at": tag.created_at.isoformat(),
+    }
+
+
+@require_http_methods(["GET", "POST"])
+@require_bo_perm("bo.view_product_tags")
+def tags_list_or_create(request):
+    """
+    GET /bo/api/tags/ — list all ProductTags, optionally filtered by category.
+    POST /bo/api/tags/ — create (requires manage_product_tags + CSRF).
+    """
+    from store.models import ProductTag
+
+    if request.method == "POST":
+        if not request.user.has_perm("bo.manage_product_tags"):
+            return JsonResponse(
+                {"detail": "insufficient_permissions", "code": "insufficient_permissions"},
+                status=403,
+            )
+        return _tag_create(request)
+
+    category = request.GET.get("category", "").strip()
+    qs = ProductTag.objects.all().order_by("category", "name")
+    if category and category in dict(ProductTag.Category.choices):
+        qs = qs.filter(category=category)
+    results = [_tag_to_dict(t) for t in qs]
+    return JsonResponse({"results": results, "count": len(results)})
+
+
+def _tag_create(request):
+    """
+    POST /bo/api/tags/ — create a ProductTag.
+    Body: { "name": "...", "slug": "... (optional)", "category": "water_type" | "species" | "depth_current" | "color" }.
+    """
+    from store.models import ProductTag
+
+    body = _parse_json_body(request)
+    if body is None:
+        return JsonResponse(
+            {"detail": "Invalid JSON body", "code": "invalid_json"},
+            status=400,
+        )
+    body = body or {}
+
+    name = (body.get("name") or "").strip()
+    category = (body.get("category") or "").strip()
+    slug = (body.get("slug") or "").strip() or slugify(name)
+
+    if not name:
+        return JsonResponse(
+            {"detail": "name is required", "code": "validation_error"},
+            status=400,
+        )
+    if not category or category not in dict(ProductTag.Category.choices):
+        return JsonResponse(
+            {"detail": "category must be one of: water_type, species, depth_current, color", "code": "validation_error"},
+            status=400,
+        )
+
+    slug = slug or slugify(name)
+    if not slug:
+        return JsonResponse(
+            {"detail": "slug could not be derived from name", "code": "validation_error"},
+            status=400,
+        )
+
+    if ProductTag.objects.filter(slug=slug).exists():
+        return JsonResponse(
+            {"detail": "A tag with this slug already exists", "code": "duplicate_slug"},
+            status=400,
+        )
+    if ProductTag.objects.filter(name=name).exists():
+        return JsonResponse(
+            {"detail": "A tag with this name already exists", "code": "duplicate_name"},
+            status=400,
+        )
+
+    tag = ProductTag.objects.create(name=name, slug=slug, category=category)
+    log_action(
+        request,
+        action="product_tag.create",
+        target_type="product_tag",
+        target_id=str(tag.id),
+        detail={"name": tag.name, "slug": tag.slug, "category": tag.category},
+    )
+    return JsonResponse(_tag_to_dict(tag), status=201)
+
+
+@require_http_methods(["GET", "PATCH", "DELETE"])
+@require_bo_perm("bo.view_product_tags")
+def tag_detail(request, tag_id: int):
+    """
+    GET /bo/api/tags/<id>/ — retrieve one tag.
+    PATCH — update (requires manage_product_tags).
+    DELETE — delete (requires manage_product_tags).
+    """
+    from store.models import ProductTag
+
+    tag = ProductTag.objects.filter(id=tag_id).first()
+    if not tag:
+        return JsonResponse(
+            {"detail": "Product tag not found", "code": "not_found"},
+            status=404,
+        )
+
+    if request.method == "GET":
+        return JsonResponse(_tag_to_dict(tag))
+
+    if request.method == "PATCH":
+        if not request.user.has_perm("bo.manage_product_tags"):
+            return JsonResponse(
+                {"detail": "insufficient_permissions", "code": "insufficient_permissions"},
+                status=403,
+            )
+        body = _parse_json_body(request)
+        if body is None:
+            return JsonResponse(
+                {"detail": "Invalid JSON body", "code": "invalid_json"},
+                status=400,
+            )
+        body = body or {}
+
+        name = body.get("name")
+        slug = body.get("slug")
+        category = body.get("category")
+
+        if name is not None:
+            name = str(name).strip()
+            if name:
+                tag.name = name
+        if slug is not None:
+            slug = str(slug).strip() or slugify(tag.name)
+            if slug and slug != tag.slug and ProductTag.objects.filter(slug=slug).exists():
+                return JsonResponse(
+                    {"detail": "A tag with this slug already exists", "code": "duplicate_slug"},
+                    status=400,
+                )
+            if slug:
+                tag.slug = slug
+        if category is not None and category in dict(ProductTag.Category.choices):
+            tag.category = category
+
+        tag.save()
+        log_action(
+            request,
+            action="product_tag.update",
+            target_type="product_tag",
+            target_id=str(tag.id),
+            detail={"name": tag.name, "slug": tag.slug, "category": tag.category},
+        )
+        return JsonResponse(_tag_to_dict(tag))
+
+    if request.method == "DELETE":
+        if not request.user.has_perm("bo.manage_product_tags"):
+            return JsonResponse(
+                {"detail": "insufficient_permissions", "code": "insufficient_permissions"},
+                status=403,
+            )
+        tag_name, tag_slug = tag.name, tag.slug
+        tag.delete()
+        log_action(
+            request,
+            action="product_tag.delete",
+            target_type="product_tag",
+            target_id=str(tag_id),
+            detail={"name": tag_name, "slug": tag_slug},
+        )
+        return JsonResponse({"ok": True}, status=204)
+
+    return JsonResponse({"detail": "Method not allowed"}, status=405)
+
+
+================================================================================
+FILE: bo/api_urls.py — ADDITIONS (import + two path entries at end of urlpatterns)
+================================================================================
+
+Import add:
+from .views_tags import tags_list_or_create, tag_detail
+
+Path entries add at end of urlpatterns (before ]):
+    # Product tags (shop filter tags; staff with view_product_tags / manage_product_tags)
+    path("tags/", tags_list_or_create, name="bo_api_tags_list"),
+    path("tags/<int:tag_id>/", tag_detail, name="bo_api_tag_detail"),
+
+
+================================================================================
+FILE: backoffice/src/lib/tags.ts (NEW FILE — FULL)
+================================================================================
+
+/**
+ * Product tags API client (shop filter tags).
+ * Writes require CSRF (X-CSRFToken from cookie).
+ */
+import { djangoBaseUrl, getCsrfToken } from "@/lib/django";
+
+export type ProductTagCategory =
+  | "water_type"
+  | "species"
+  | "depth_current"
+  | "color";
+
+export type ProductTagItem = {
+  id: number;
+  name: string;
+  slug: string;
+  category: ProductTagCategory;
+  created_at: string;
+};
+
+export type TagsListResponse = {
+  results: ProductTagItem[];
+  count: number;
+};
+
+export type TagCreatePayload = {
+  name: string;
+  category: ProductTagCategory;
+  slug?: string;
+};
+
+export type TagUpdatePayload = {
+  name?: string;
+  slug?: string;
+  category?: ProductTagCategory;
+};
+
+function csrfHeaders(): Record<string, string> {
+  const token = getCsrfToken();
+  return {
+    Accept: "application/json",
+    ...(token ? { "X-CSRFToken": token } : {}),
+  };
+}
+
+export async function listTags(params?: {
+  category?: ProductTagCategory;
+}): Promise<{ status: number; data: TagsListResponse | null }> {
+  const searchParams = new URLSearchParams();
+  if (params?.category) searchParams.set("category", params.category);
+
+  const url =
+    searchParams.toString() === ""
+      ? `${djangoBaseUrl()}/bo/api/tags/`
+      : `${djangoBaseUrl()}/bo/api/tags/?${searchParams.toString()}`;
+  const res = await fetch(url, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+
+  let data: TagsListResponse | null = null;
+  try {
+    data = (await res.json()) as TagsListResponse;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export async function createTag(
+  payload: TagCreatePayload
+): Promise<{ status: number; data: ProductTagItem | null; errorBody?: { detail?: string; code?: string } }> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/tags/`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...csrfHeaders(),
+    },
+    body: JSON.stringify(payload),
+  });
+
+  let data: ProductTagItem | null = null;
+  let errorBody: { detail?: string; code?: string } | undefined;
+  try {
+    const json = await res.json();
+    if (res.ok) data = json as ProductTagItem;
+    else errorBody = json as { detail?: string; code?: string };
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data, errorBody };
+}
+
+export async function patchTag(
+  tagId: number,
+  payload: TagUpdatePayload
+): Promise<{ status: number; data: ProductTagItem | null; errorBody?: { detail?: string; code?: string } }> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/tags/${tagId}/`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...csrfHeaders(),
+    },
+    body: JSON.stringify(payload),
+  });
+
+  let data: ProductTagItem | null = null;
+  let errorBody: { detail?: string; code?: string } | undefined;
+  try {
+    const json = await res.json();
+    if (res.ok) data = json as ProductTagItem;
+    else errorBody = json as { detail?: string; code?: string };
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data, errorBody };
+}
+
+export async function deleteTag(
+  tagId: number
+): Promise<{ status: number; errorBody?: { detail?: string; code?: string } }> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/tags/${tagId}/`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: csrfHeaders(),
+  });
+
+  let errorBody: { detail?: string; code?: string } | undefined;
+  if (!res.ok) {
+    try {
+      errorBody = (await res.json()) as { detail?: string; code?: string };
+    } catch {
+      errorBody = undefined;
+    }
+  }
+  return { status: res.status, errorBody };
+}
+
+export const CATEGORY_LABELS: Record<ProductTagCategory, string> = {
+  water_type: "Water Type",
+  species: "Species",
+  depth_current: "Depth & Current",
+  color: "Color",
+};
+
+
+================================================================================
+FILE: backoffice/src/app/(bo)/settings/page.tsx (FULL)
+================================================================================
+
+"use client";
+
+import Link from "next/link";
+import { Shield, ScrollText, Tags } from "lucide-react";
+import PageHeader from "@/components/bo/PageHeader";
+import { Card, CardContent } from "@/components/ui/Card";
+import { useMe } from "@/components/bo/me-context";
+
+const sections: Array<{
+  href: string;
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  description: string;
+  permission?: string;
+}> = [
+  {
+    href: "/settings/staff",
+    icon: Shield,
+    title: "Staff Management",
+    description: "Invite staff, assign roles, deactivate accounts.",
+  },
+  {
+    href: "/settings/activity",
+    icon: ScrollText,
+    title: "Activity Log",
+    description: "Audit trail of all staff actions in the backoffice.",
+  },
+  {
+    href: "/settings/tags",
+    icon: Tags,
+    title: "Product Tags",
+    description: "Manage shop filter tags (water type, species, environment).",
+    permission: "bo.view_product_tags",
+  },
+];
+
+export default function SettingsPage() {
+  const me = useMe();
+  const visibleSections = sections.filter(
+    (s) => !s.permission || (me.permissions && me.permissions.includes(s.permission))
+  );
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Settings" subtitle="Manage your backoffice configuration." />
+      <div className="grid gap-4 sm:grid-cols-2">
+        {visibleSections.map((s) => (
+          <Link key={s.href} href={s.href}>
+            <Card className="hover:border-indigo-300 transition cursor-pointer h-full">
+              <CardContent className="flex items-start gap-4 p-5">
+                <div className="rounded-lg bg-indigo-50 p-2.5 text-indigo-600">
+                  <s.icon className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900">{s.title}</h3>
+                  <p className="mt-1 text-xs text-gray-500">{s.description}</p>
+                </div>
+              </CardContent>
+            </Card>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+
+================================================================================
+FILE: backoffice/src/app/(bo)/settings/tags/page.tsx (NEW FILE — FULL)
+================================================================================
+
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import PageHeader from "@/components/bo/PageHeader";
+import { Card, CardContent } from "@/components/ui/Card";
+import { DataTable, THead, TH, TBody, TR, TD } from "@/components/ui/Table";
+import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
+import { useMe } from "@/components/bo/me-context";
+import {
+  listTags,
+  createTag,
+  patchTag,
+  deleteTag,
+  CATEGORY_LABELS,
+  type ProductTagItem,
+  type ProductTagCategory,
+} from "@/lib/tags";
+
+const CATEGORIES: ProductTagCategory[] = [
+  "water_type",
+  "species",
+  "depth_current",
+  "color",
+];
+
+export default function ProductTagsPage() {
+  const me = useMe();
+  const canView = me.permissions?.includes("bo.view_product_tags") ?? false;
+  const canManage = me.permissions?.includes("bo.manage_product_tags") ?? false;
+
+  const [data, setData] = useState<{ results: ProductTagItem[]; count: number } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [categoryFilter, setCategoryFilter] = useState<ProductTagCategory | "">("");
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingTag, setEditingTag] = useState<ProductTagItem | null>(null);
+  const [formName, setFormName] = useState("");
+  const [formSlug, setFormSlug] = useState("");
+  const [formCategory, setFormCategory] = useState<ProductTagCategory>("water_type");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+
+  const fetchTags = useCallback(async () => {
+    setLoading(true);
+    const { status, data: res } = await listTags(
+      categoryFilter ? { category: categoryFilter as ProductTagCategory } : undefined
+    );
+    if (status === 200 && res) setData(res);
+    else setData({ results: [], count: 0 });
+    setLoading(false);
+  }, [categoryFilter]);
+
+  useEffect(() => {
+    if (canView) fetchTags();
+  }, [canView, fetchTags]);
+
+  const openCreate = () => {
+    setEditingTag(null);
+    setFormName("");
+    setFormSlug("");
+    setFormCategory("water_type");
+    setError(null);
+    setModalOpen(true);
+  };
+
+  const openEdit = (tag: ProductTagItem) => {
+    setEditingTag(tag);
+    setFormName(tag.name);
+    setFormSlug(tag.slug);
+    setFormCategory(tag.category);
+    setError(null);
+    setModalOpen(true);
+  };
+
+  const closeModal = () => {
+    setModalOpen(false);
+    setEditingTag(null);
+    setError(null);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    if (editingTag) {
+      const { status, data: updated, errorBody } = await patchTag(editingTag.id, {
+        name: formName.trim(),
+        slug: formSlug.trim() || undefined,
+        category: formCategory,
+      });
+      setSaving(false);
+      if (status === 200 && updated) {
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                results: prev.results.map((t) => (t.id === updated.id ? updated : t)),
+                count: prev.count,
+              }
+            : null
+        );
+        closeModal();
+      } else {
+        setError(errorBody?.detail ?? "Update failed");
+      }
+    } else {
+      const { status, data: created, errorBody } = await createTag({
+        name: formName.trim(),
+        category: formCategory,
+        slug: formSlug.trim() || undefined,
+      });
+      setSaving(false);
+      if (status === 201 && created) {
+        setData((prev) =>
+          prev
+            ? { results: [created, ...prev.results], count: prev.count + 1 }
+            : { results: [created], count: 1 }
+        );
+        closeModal();
+      } else {
+        setError(errorBody?.detail ?? "Create failed");
+      }
+    }
+  };
+
+  const handleDelete = async (tag: ProductTagItem) => {
+    if (!confirm(`Delete tag "${tag.name}"? This will not remove it from products that already use it.`)) return;
+    setDeletingId(tag.id);
+    const { status, errorBody } = await deleteTag(tag.id);
+    setDeletingId(null);
+    if (status === 204) {
+      setData((prev) =>
+        prev
+          ? {
+              results: prev.results.filter((t) => t.id !== tag.id),
+              count: prev.count - 1,
+            }
+          : null
+      );
+    } else {
+      alert(errorBody?.detail ?? "Delete failed");
+    }
+  };
+
+  if (!canView) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Product Tags" />
+        <Card>
+          <CardContent>
+            <div className="p-5 text-sm text-gray-600">
+              You don't have permission to view product tags. Ask an admin to assign you the "Can view product tags" permission.
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Product Tags"
+        subtitle="Tags power the shop sidebar filters (water type, species, environment). Only water type, species, and depth/current appear on the storefront."
+        right={
+          canManage ? (
+            <Button variant="primary" onClick={openCreate}>
+              Add tag
+            </Button>
+          ) : undefined
+        }
+      />
+
+      <Card>
+        <CardContent className="p-4">
+          <div className="flex flex-wrap items-center gap-4 mb-4">
+            <label className="text-sm font-medium text-gray-700">Category</label>
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value as ProductTagCategory | "")}
+              className="rounded border border-gray-300 px-3 py-1.5 text-sm text-gray-900"
+            >
+              <option value="">All</option>
+              {CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {CATEGORY_LABELS[c]}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {loading && !data ? (
+            <div className="p-8 text-center text-sm text-gray-500">Loading...</div>
+          ) : data && data.results.length === 0 ? (
+            <div className="p-8 text-center text-sm text-gray-500">
+              No tags yet. {canManage ? "Add one to get started." : ""}
+            </div>
+          ) : data ? (
+            <DataTable>
+              <THead density="compact">
+                <TH density="compact">Name</TH>
+                <TH density="compact">Slug</TH>
+                <TH density="compact">Category</TH>
+                {canManage && <TH density="compact" align="right">Actions</TH>}
+              </THead>
+              <TBody>
+                {data.results.map((tag) => (
+                  <TR key={tag.id} hoverable={false}>
+                    <TD density="compact">{tag.name}</TD>
+                    <TD density="compact">{tag.slug}</TD>
+                    <TD density="compact">{CATEGORY_LABELS[tag.category]}</TD>
+                    {canManage && (
+                      <TD density="compact" align="right">
+                        <div className="flex justify-end gap-2">
+                          <Button variant="secondary" size="sm" onClick={() => openEdit(tag)}>
+                            Edit
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => handleDelete(tag)}
+                            disabled={deletingId === tag.id}
+                          >
+                            {deletingId === tag.id ? "…" : "Delete"}
+                          </Button>
+                        </div>
+                      </TD>
+                    )}
+                  </TR>
+                ))}
+              </TBody>
+            </DataTable>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      <Modal open={modalOpen} onClose={closeModal} title={editingTag ? "Edit tag" : "Add tag"}>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {error && (
+            <div className="rounded bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-800">
+              {error}
+            </div>
+          )}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Name</label>
+            <input
+              type="text"
+              value={formName}
+              onChange={(e) => setFormName(e.target.value)}
+              required
+              maxLength={50}
+              className="w-full rounded border border-gray-300 px-3 py-2 text-sm text-gray-900"
+              placeholder="e.g. Freshwater"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Slug (optional)</label>
+            <input
+              type="text"
+              value={formSlug}
+              onChange={(e) => setFormSlug(e.target.value)}
+              maxLength={50}
+              className="w-full rounded border border-gray-300 px-3 py-2 text-sm text-gray-900"
+              placeholder="Leave empty to generate from name"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
+            <select
+              value={formCategory}
+              onChange={(e) => setFormCategory(e.target.value as ProductTagCategory)}
+              className="w-full rounded border border-gray-300 px-3 py-2 text-sm text-gray-900"
+            >
+              {CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {CATEGORY_LABELS[c]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={closeModal}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" disabled={saving}>
+              {saving ? "Saving…" : editingTag ? "Save" : "Create"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
+
+
+================================================================================
+END OF HANDOFF — See docs/sprints/shop-and-product-tags-implementation-summary.md for verification and API reference.
+================================================================================

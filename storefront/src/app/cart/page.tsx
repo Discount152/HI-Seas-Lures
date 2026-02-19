@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCart } from "@/hooks/useCart";
 import { djangoMediaUrl } from "@/lib/django";
 import { Minus, Plus, Trash2, ShoppingBag } from "lucide-react";
-import { buttonClasses } from "@/components/ui";
+import { buttonClasses, Container } from "@/components/ui";
 
 const CARD =
   "rounded-[var(--radius-card)] border border-slate-200/70 bg-white shadow-[var(--shadow-soft)]";
@@ -14,8 +14,12 @@ export default function CartPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900" />
+      <div className="min-h-screen surface-wash text-slate-900">
+        <Container className="py-20">
+          <div className="flex items-center justify-center">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900" />
+          </div>
+        </Container>
       </div>
     );
   }
@@ -24,19 +28,25 @@ export default function CartPage() {
 
   if (items.length === 0) {
     return (
-      <div className="text-center py-20 px-4">
-        <ShoppingBag size={64} className="text-slate-300 mx-auto mb-4" strokeWidth={1} />
-        <h1 className="text-2xl font-semibold text-slate-900 mb-2">Your cart is empty</h1>
-        <p className="text-slate-500 mb-6">Looks like you haven&apos;t added anything yet.</p>
-        <Link href="/shop" className={buttonClasses({ variant: "primary", size: "md" })}>
-          Start Shopping
-        </Link>
+      <div className="min-h-screen surface-wash text-slate-900">
+        <Container className="py-12 pb-12">
+          <div className="text-center py-12">
+            <ShoppingBag size={64} className="text-slate-300 mx-auto mb-4" strokeWidth={1} />
+            <h1 className="text-2xl font-semibold text-slate-900 mb-2">Your cart is empty</h1>
+            <p className="text-slate-500 mb-6">Looks like you haven&apos;t added anything yet.</p>
+            <Link href="/shop" className={buttonClasses({ variant: "primary", size: "md" })}>
+              Start Shopping
+            </Link>
+          </div>
+        </Container>
       </div>
     );
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-4">
+    <div className="min-h-screen surface-wash text-slate-900">
+      <Container className="py-12 pb-12">
+        <div className="max-w-4xl mx-auto">
       <h1 className="text-2xl font-semibold text-slate-900 mb-6">Your Cart</h1>
 
       <div className="space-y-4">
@@ -110,6 +120,8 @@ export default function CartPage() {
           Checkout
         </Link>
       </div>
+        </div>
+      </Container>
     </div>
   );
 }

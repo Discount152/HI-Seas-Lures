@@ -5,19 +5,31 @@ import { useSearchParams, useRouter } from "next/navigation";
 import type { Product } from "@/lib/api";
 import { fetchSearch } from "@/lib/api";
 import ProductCard from "@/components/ProductCard";
-import Container from "@/components/ui/Container";
+import PageHeroBand from "@/components/layout/PageHeroBand";
+import { Container } from "@/components/ui";
+import { SHOP_HERO_IMAGE } from "@/app/shop/constants";
 
 export default function SearchPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex items-center justify-center py-20">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900" />
-        </div>
-      }
-    >
-      <SearchContent />
-    </Suspense>
+    <div className="min-h-screen surface-wash text-slate-900">
+      <PageHeroBand
+        title="Search"
+        subtitle="Find your next lure"
+        imageSrc={SHOP_HERO_IMAGE}
+        imageClassName="object-[center_45%]"
+      />
+      <Container className="mt-8 md:mt-12 pb-12">
+        <Suspense
+          fallback={
+            <div className="flex items-center justify-center py-20">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900" />
+            </div>
+          }
+        >
+          <SearchContent />
+        </Suspense>
+      </Container>
+    </div>
   );
 }
 
@@ -47,8 +59,7 @@ function SearchContent() {
   }, [query, router]);
 
   return (
-    <Container className="py-8">
-      <h1 className="text-2xl font-semibold text-slate-900 mb-2">Search</h1>
+    <>
       {query && (
         <p className="text-slate-500 text-sm mb-6">
           Showing results for &ldquo;{query}&rdquo;
@@ -70,6 +81,6 @@ function SearchContent() {
           ))}
         </div>
       )}
-    </Container>
+    </>
   );
 }

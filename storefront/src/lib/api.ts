@@ -29,6 +29,8 @@ export type Product = {
   limited_drop_released_at: string | null;
   image_url: string;
   created_at: string;
+  // limited-drops and other endpoints that include stock:
+  available_quantity?: number | null;
   // detail-only:
   images?: ProductImage[];
   category?: Category | null;
@@ -96,6 +98,8 @@ export type AuthUser = {
   id: number;
   email: string;
   is_member: boolean;
+  is_staff: boolean;
+  is_superuser: boolean;
 };
 
 export type ProfileData = {
@@ -267,6 +271,12 @@ export const fetchCategories = () =>
 
 export const fetchCategory = (slug: string) =>
   get<{ category: Category; products: Product[] }>(`/api/categories/${slug}/`);
+
+// Tags (shop sidebar filters)
+export type TagsByCategory = Record<string, { slug: string; name: string }[]>;
+
+export const fetchTags = () =>
+  get<{ tags: TagsByCategory }>("/api/tags/");
 
 // Search
 export const fetchSearch = (query: string) =>

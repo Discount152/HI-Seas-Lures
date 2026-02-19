@@ -16,20 +16,8 @@ from django.http import HttpResponse, JsonResponse, StreamingHttpResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-
-def require_staff_api(view_func):
-    """
-    Decorator for API endpoints that require staff authentication.
-    Returns 401 if unauthenticated, 403 if authenticated but not staff.
-    """
-    @wraps(view_func)
-    def wrapper(request, *args, **kwargs):
-        if not request.user.is_authenticated:
-            return JsonResponse({"detail": "unauthenticated", "code": "unauthenticated"}, status=401)
-        if not getattr(request.user, "is_staff", False):
-            return JsonResponse({"detail": "forbidden", "code": "forbidden"}, status=403)
-        return view_func(request, *args, **kwargs)
-    return wrapper
+from .audit import log_action
+from .permissions import require_bo_perm, require_staff_api  # noqa: F401 – re-export for backward compat
 
 
 def _order_model():
@@ -180,7 +168,7 @@ def _display_name(user) -> str:
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm()
 def api_root(request):
     """
     API root endpoint - returns available API endpoints.
@@ -230,7 +218,7 @@ def api_root(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm()
 def me(request):
     """
     Staff-gated identity endpoint for Next.js backoffice.
@@ -270,16 +258,23 @@ def me(request):
         "can_emergency_admin": can_emergency_admin,
         "email": getattr(user, "email", "") or "",
         "name": _display_name(user),
+        "permissions": [],
+        "groups": [],
     }
 
     if not is_staff:
         return JsonResponse(payload, status=403)
 
+    payload["permissions"] = sorted(
+        p for p in user.get_all_permissions() if p.startswith("bo.")
+    )
+    payload["groups"] = sorted(g.name for g in user.groups.all())
+
     return JsonResponse(payload, status=200)
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_dashboard")
 def net_sales(request):
     """
     Net sales = gross sales - returns - discounts - allowances - shipping costs.
@@ -340,7 +335,7 @@ def net_sales(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_dashboard")
 def net_sales_week_compare(request):
     """
     Calendar week comparison (Sunday → Saturday).
@@ -456,7 +451,7 @@ def _fulfilled_queryset(Order, qs):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_dashboard")
 def fulfilled_orders_week_compare(request):
     """
     Calendar week comparison (Sunday → Saturday) for fulfilled orders.
@@ -505,7 +500,7 @@ def fulfilled_orders_week_compare(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_dashboard")
 def visitors_week_compare(request):
     """
     Unique visitors:
@@ -590,7 +585,7 @@ def _detect_total_cents_field(Order) -> str | None:
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_dashboard")
 def revenue_analytics(request):
     """
     Card [4] data:
@@ -735,7 +730,7 @@ def _normalize_email(email: str) -> str:
 # =====================================================
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_orders")
 def orders_list(request):
     """List orders with filtering, pagination, sorting."""
     
@@ -834,7 +829,7 @@ def orders_list(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_orders")
 def order_detail(request, order_id: int):
     """Get single order detail."""
     
@@ -880,7 +875,7 @@ def order_detail(request, order_id: int):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_orders")
 def orders_summary(request):
     """Orders page summary: KPIs, charts, breakdowns."""
     
@@ -1020,7 +1015,7 @@ def orders_summary(request):
 # =====================================================
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_products")
 def products_list(request):
     """List products with filtering, pagination, sorting."""
     
@@ -1107,7 +1102,7 @@ def products_list(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_products")
 def product_detail(request, product_id: int):
     """Get single product detail."""
     
@@ -1138,7 +1133,7 @@ def product_detail(request, product_id: int):
 
 
 @require_http_methods(["PATCH"])
-@require_staff_api
+@require_bo_perm("bo.manage_products")
 def product_update(request, product_id: int):
     """
     Update product fields: price_cents, weight_grams, description, is_active, sku.
@@ -1218,7 +1213,9 @@ def product_update(request, product_id: int):
                 sku=old_sku_for_alias,
                 defaults={"product": product, "is_active": True},
             )
-    
+
+    log_action(request, "product.update", "Product", str(product.id), {"fields": updated_fields})
+
     return JsonResponse({
         "id": product.id,
         "name": product.name,
@@ -1233,7 +1230,7 @@ def product_update(request, product_id: int):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_products")
 def products_summary(request):
     """Products page summary: KPIs, charts, top products."""
     
@@ -1366,7 +1363,7 @@ def products_summary(request):
 # =====================================================
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_customers")
 def customers_list(request):
     """List customers (grouped by email) with filtering, pagination."""
     
@@ -1477,7 +1474,7 @@ def customers_list(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_customers")
 def customer_detail(request, email_key: str):
     """Get customer detail by normalized email key."""
     
@@ -1547,7 +1544,7 @@ def customer_detail(request, email_key: str):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_customers")
 def customers_summary(request):
     """Customers page summary: KPIs — computed via DB aggregation."""
     Order = _order_model()
@@ -1626,7 +1623,7 @@ def customers_summary(request):
 # =====================================================
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_discounts")
 def discounts_summary(request):
     """Discounts page summary: discount impact analytics."""
     
@@ -1721,7 +1718,7 @@ def discounts_summary(request):
 # =====================================================
 
 @require_POST
-@require_staff_api
+@require_bo_perm("bo.manage_orders")
 def orders_bulk_status(request):
     """
     Bulk update order statuses.
@@ -1794,6 +1791,15 @@ def orders_bulk_status(request):
                 errors.append({"order_id": order.id, "reason": str(e)})
                 failed += 1
     
+    if updated:
+        log_action(
+            request,
+            "order.bulk_status_update",
+            "Order",
+            ",".join(str(i) for i in order_ids[:20]),
+            {"status": status, "updated": updated, "failed": failed},
+        )
+
     return JsonResponse({
         "updated": updated,
         "failed": failed,
@@ -1802,7 +1808,7 @@ def orders_bulk_status(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_orders")
 def orders_export_csv(request):
     """
     Export orders as CSV with exact same filters as orders_list.
@@ -1904,7 +1910,7 @@ def orders_export_csv(request):
 # =====================================================
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_inventory")
 def inventory_lookup(request):
     """
     Lookup product and stock level by SKU or product_id.
@@ -1975,16 +1981,20 @@ def inventory_lookup(request):
 
 
 @require_http_methods(["GET", "POST"])
-@require_staff_api
+@require_bo_perm("bo.view_inventory")
 def inventory_movements(request):
     """
     GET: List stock movements (ledger) with filtering and pagination.
-    POST: Create a stock movement.
+    POST: Create a stock movement (requires manage_inventory — checked inside).
     """
     if request.method == "GET":
         return inventory_movements_list(request)
-    else:
-        return inventory_movements_create(request)
+    if not request.user.has_perm("bo.manage_inventory"):
+        return JsonResponse(
+            {"detail": "insufficient_permissions", "code": "insufficient_permissions"},
+            status=403,
+        )
+    return inventory_movements_create(request)
 
 
 @transaction.atomic
@@ -2126,12 +2136,23 @@ def inventory_movements_create(request):
     if is_idempotent:
         response_data["code"] = "idempotent_replay"
         return JsonResponse(response_data, status=200)
-    else:
-        return JsonResponse(response_data, status=201)
+
+    log_action(
+        request,
+        "inventory.movement_create",
+        "StockMovement",
+        str(movement.movement_id),
+        {
+            "product_id": movement.product_id,
+            "movement_type": movement.movement_type,
+            "quantity_delta": movement.quantity_delta,
+        },
+    )
+    return JsonResponse(response_data, status=201)
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_inventory")
 def inventory_movement_detail(request, movement_id: str):
     """Get single movement detail by movement_id UUID."""
     from store.models import StockMovement
@@ -2181,7 +2202,7 @@ def inventory_movement_detail(request, movement_id: str):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_inventory")
 def inventory_levels_list(request):
     """List stock levels with filtering and pagination."""
     from store.models import StockLevel, Product
@@ -2263,7 +2284,7 @@ def inventory_levels_list(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_inventory")
 def inventory_movements_list(request):
     """List stock movements (ledger) with filtering and pagination."""
     from store.models import StockMovement, Product
@@ -2356,7 +2377,7 @@ def inventory_movements_list(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_inventory")
 def inventory_summary(request):
     """Inventory dashboard summary: KPIs and metrics."""
     from store.models import StockLevel, StockMovement
@@ -2408,7 +2429,7 @@ def inventory_summary(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_inventory")
 def inventory_labels_pdf(request):
     """
     Generate a PDF of product labels (name, SKU, QR code).
@@ -2527,7 +2548,7 @@ def inventory_labels_pdf(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_dashboard")
 def dashboard_recent_orders(request):
     """
     Last N orders for dashboard Recent Orders card.
@@ -2558,7 +2579,7 @@ def dashboard_recent_orders(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_dashboard")
 def dashboard_recent_activity(request):
     """
     Recent activity feed for dashboard: paid orders and low-stock alerts.
@@ -2602,3 +2623,63 @@ def dashboard_recent_activity(request):
     activities.sort(key=lambda a: a["at"], reverse=True)
     activities = activities[:limit]
     return JsonResponse({"results": activities})
+
+
+# =====================================================
+# AUDIT LOG ENDPOINT
+# =====================================================
+
+@require_GET
+@require_bo_perm()
+def audit_log_list(request):
+    """
+    Audit log viewer.
+    - Superusers see all entries.
+    - Other staff see only their own entries.
+    """
+    from .models import AuditLog
+
+    qs = AuditLog.objects.select_related("user").all()
+
+    if not request.user.is_superuser:
+        qs = qs.filter(user=request.user)
+
+    # Filters
+    action = request.GET.get("action", "").strip()
+    if action:
+        qs = qs.filter(action=action)
+
+    target_type = request.GET.get("target_type", "").strip()
+    if target_type:
+        qs = qs.filter(target_type=target_type)
+
+    user_id = request.GET.get("user_id", "").strip()
+    if user_id and request.user.is_superuser:
+        try:
+            qs = qs.filter(user_id=int(user_id))
+        except (ValueError, TypeError):
+            pass
+
+    # Paginate
+    page_data = _paginate_queryset(qs, request, page_size=50)
+
+    results = []
+    for entry in page_data["results"]:
+        results.append({
+            "id": entry.id,
+            "user": {
+                "id": entry.user.id,
+                "email": entry.user.email,
+            } if entry.user else None,
+            "action": entry.action,
+            "target_type": entry.target_type,
+            "target_id": entry.target_id,
+            "detail": entry.detail,
+            "ip_address": entry.ip_address,
+            "created_at": entry.created_at.isoformat(),
+        })
+
+    return JsonResponse({
+        **page_data,
+        "results": results,
+    })
