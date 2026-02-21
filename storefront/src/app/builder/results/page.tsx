@@ -5,7 +5,8 @@ import { useSearchParams } from "next/navigation";
 import BundleResultsPage from "@/features/builder/results/BundleResultsPage";
 import { fetchBuilderResults } from "@/lib/api";
 import type { Product, PaginatedResponse } from "@/lib/api";
-import { buttonClasses } from "@/components/ui/Button";
+import PageStateWithHero from "@/components/layout/PageStateWithHero";
+import { buttonClasses } from "@/components/ui";
 
 function BundleResultsContent() {
   const searchParams = useSearchParams();
@@ -43,48 +44,53 @@ function BundleResultsContent() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[50vh] surface-wash">
-        <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
-      </div>
+      <PageStateWithHero
+        eyebrow="Bait Builder"
+        title="Loading your results"
+        subtitle="Finding the best baits for you"
+      >
+        <div className="flex min-h-[60vh] flex-col items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
+        </div>
+      </PageStateWithHero>
     );
   }
 
   if (error) {
     return (
-      <div className="min-h-screen surface-wash text-slate-900">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-20">
-          <div className="text-center">
-            <h1 className="text-2xl font-semibold mb-4">Error</h1>
-            <p className="text-slate-600 mb-6">{error}</p>
-            <a href="/builder" className={buttonClasses({ variant: "secondary", size: "md" })}>
-              Back to Builder
-            </a>
-          </div>
+      <PageStateWithHero
+        eyebrow="Bait Builder"
+        title="Results"
+      >
+        <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
+          <h2 className="text-2xl font-semibold text-slate-900 mb-2">Something went wrong</h2>
+          <p className="text-slate-600 mb-6 max-w-md">{error}</p>
+          <a href="/builder" className={buttonClasses({ variant: "secondary", size: "md" })}>
+            Back to Builder
+          </a>
         </div>
-      </div>
+      </PageStateWithHero>
     );
   }
 
   if (!data || data.results.length === 0) {
     return (
-      <div className="min-h-screen surface-wash text-slate-900">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-20">
-          <div className="text-center">
-            <h1 className="text-2xl font-semibold mb-4 text-slate-900">
-              No products match your selections
-            </h1>
-            <p className="text-slate-600 mb-6">
-              Try adjusting your criteria to see more products.
-            </p>
-            <a
-              href="/builder"
-              className={buttonClasses({ variant: "secondary", size: "md" })}
-            >
-              Back to Builder
-            </a>
-          </div>
+      <PageStateWithHero
+        eyebrow="Bait Builder"
+        title="No products match your selections"
+      >
+        <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
+          <p className="text-slate-600 mb-6 max-w-md">
+            Try adjusting your criteria to see more products.
+          </p>
+          <a
+            href="/builder"
+            className={buttonClasses({ variant: "secondary", size: "md" })}
+          >
+            Back to Builder
+          </a>
         </div>
-      </div>
+      </PageStateWithHero>
     );
   }
 
@@ -95,9 +101,15 @@ export default function BuilderResultsRoute() {
   return (
     <Suspense
       fallback={
-        <div className="flex items-center justify-center min-h-[50vh] surface-wash">
-          <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
-        </div>
+        <PageStateWithHero
+          eyebrow="Bait Builder"
+          title="Loading your results"
+          subtitle="Finding the best baits for you"
+        >
+          <div className="flex min-h-[60vh] flex-col items-center justify-center">
+            <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
+          </div>
+        </PageStateWithHero>
       }
     >
       <BundleResultsContent />

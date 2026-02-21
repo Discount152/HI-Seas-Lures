@@ -35,6 +35,7 @@ export default function StaffManagementPage() {
   const [loading, setLoading] = useState(true);
   const [showInvite, setShowInvite] = useState(false);
   const [editUser, setEditUser] = useState<StaffUser | null>(null);
+  const [promoteUser, setPromoteUser] = useState<StaffUser | null>(null);
 
   const fetchStaff = useCallback(async () => {
     setLoading(true);
@@ -130,13 +131,23 @@ export default function StaffManagementPage() {
                     </TD>
                     <TD density="compact" align="right">
                       {!user.is_superuser && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setEditUser(user)}
-                        >
-                          Edit
-                        </Button>
+                        <span className="flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setEditUser(user)}
+                          >
+                            Edit
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setPromoteUser(user)}
+                            className="text-amber-600 hover:text-amber-700 hover:bg-amber-50"
+                          >
+                            Promote to superuser
+                          </Button>
+                        </span>
                       )}
                     </TD>
                   </TR>
@@ -171,6 +182,17 @@ export default function StaffManagementPage() {
           }}
         />
       )}
+
+      {data && (
+        <PromoteSuperuserModal
+          user={promoteUser}
+          onClose={() => setPromoteUser(null)}
+          onSuccess={() => {
+            setPromoteUser(null);
+            fetchStaff();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -195,6 +217,7 @@ function InviteModal({
   const [lastName, setLastName] = useState("");
   const [group, setGroup] = useState(groups[0] ?? "");
   const [password, setPassword] = useState("");
+  const [forcePasswordChange, setForcePasswordChange] = useState(true);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -216,6 +239,7 @@ function InviteModal({
           last_name: lastName,
           group,
           password,
+          force_password_change: forcePasswordChange,
         }),
       });
       if (res.ok) {
@@ -282,8 +306,23 @@ function InviteModal({
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
-            placeholder="They should change this on first login"
+            placeholder="Share this securely; they will use it to log in once"
           />
+          <p className="mt-1 text-xs text-gray-500">
+            They will use this to log in. We recommend requiring a password change on first login (below).
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            id="force_password_change"
+            checked={forcePasswordChange}
+            onChange={(e) => setForcePasswordChange(e.target.checked)}
+            className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+          />
+          <label htmlFor="force_password_change" className="text-sm text-gray-700">
+            Require password change on first login
+          </label>
         </div>
         {error && <p className="text-sm text-red-600">{error}</p>}
         <div className="flex justify-end gap-2 pt-2">
@@ -397,6 +436,69 @@ function EditRoleModal({
           </Button>
         </div>
       </form>
+    </Modal>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Promote to superuser confirmation                                  */
+/* ------------------------------------------------------------------ */
+
+function PromoteSuperuserModal({
+  user,
+  onClose,
+  onSuccess,
+}: {
+  user: StaffUser | null;
+  onClose: () => void;
+  onSuccess: () => void;
+}) {
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleConfirm = async () => {
+    if (!user) return;
+    setError("");
+    setSubmitting(true);
+    try {
+      const res = await fetch(`${djangoBaseUrl()}/bo/api/staff/${user.id}/`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": getCsrfToken() ?? "",
+        },
+        body: JSON.stringify({ is_superuser: true }),
+      });
+      if (res.ok) {
+        onSuccess();
+      } else {
+        const data = await res.json().catch(() => null);
+        setError(data?.detail ?? `Error ${res.status}`);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (!user) return null;
+
+  return (
+    <Modal isOpen={!!user} onClose={onClose} title="Promote to superuser">
+      <div className="space-y-4">
+        <p className="text-sm text-gray-600">
+          Promote <strong>{user.email}</strong> to superuser? They will have full access to the backoffice and Django admin. This action cannot be undone from this page.
+        </p>
+        {error && <p className="text-sm text-red-600">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose} disabled={submitting}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={handleConfirm} disabled={submitting}>
+            {submitting ? "Promoting…" : "Promote to superuser"}
+          </Button>
+        </div>
+      </div>
     </Modal>
   );
 }

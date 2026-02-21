@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Search, Download, RefreshCw } from "lucide-react";
+import { Search, Download, RefreshCw, ExternalLink, ShoppingCart } from "lucide-react";
 import PageHeader from "@/components/bo/PageHeader";
+import { SummaryKpiCard } from "@/components/bo/SummaryKpiCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import StatusPill from "@/components/ui/StatusPill";
@@ -15,12 +16,16 @@ import {
   getOrdersSummary,
   bulkUpdateOrderStatus,
   exportOrdersCSV,
-  type OrderListItem,
-  type OrdersSummaryResponse,
 } from "@/lib/metrics";
 import { useBoFetch } from "@/lib/useBoFetch";
 import { saveFilterPreset, loadFilterPresets, deleteFilterPreset, type FilterPreset } from "@/lib/filters";
 import { formatCents } from "@/lib/format";
+import { storefrontBaseUrl } from "@/lib/django";
+import { useDebounce } from "@/hooks/useDebounce";
+import { usePermissions } from "@/hooks/usePermissions";
+import { PermissionGuard } from "@/components/bo/PermissionGuard";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { polyline } from "@/lib/chart-utils";
 
 type FilterState = {
   date_from?: string;
@@ -36,20 +41,11 @@ type FilterState = {
 
 const POLL_INTERVAL_MS = 30000; // 30 seconds
 
-function polyline(values: number[], width: number, height: number, pad: number): string {
-  const n = values.length;
-  if (n === 0) return "";
-  const maxV = Math.max(...values, 1);
-  const w = Math.max(width - pad * 2, 1);
-  const h = Math.max(height - pad * 2, 1);
-  return values
-    .map((v, i) => {
-      const x = pad + (n === 1 ? w / 2 : (i / (n - 1)) * w);
-      const y = pad + (1 - v / maxV) * h;
-      return `${x.toFixed(2)},${y.toFixed(2)}`;
-    })
-    .join(" ");
-}
+const RANGE_LABELS: Record<string, string> = {
+  "7d": "Last 7 days",
+  "14d": "Last 14 days",
+  "30d": "Last 30 days",
+};
 
 export default function OrdersPage() {
   const [filters, setFilters] = useState<FilterState>({});
@@ -62,18 +58,28 @@ export default function OrdersPage() {
   const [pageMessage, setPageMessage] = useState<{ type: "error" | "success"; text: string } | null>(null);
   const [exportLoading, setExportLoading] = useState(false);
   const [showSavePresetModal, setShowSavePresetModal] = useState(false);
+  
+  // Debounce search query to avoid excessive API calls
+  const debouncedSearchQuery = useDebounce(filters.q, 400);
   const [presetNameInput, setPresetNameInput] = useState("");
   const [bulkConfirmStatus, setBulkConfirmStatus] = useState<"paid" | "pending" | null>(null);
+  
+  // Permission checks
+  const { can } = usePermissions();
+  const canManageOrders = can("bo.manage_orders");
 
   const ordersFetcher = useCallback(
-    () => getOrdersList({ ...filters, page }),
-    [filters, page]
+    () => getOrdersList({ ...filters, q: debouncedSearchQuery, page }),
+    [filters, debouncedSearchQuery, page]
   );
   const { data: ordersData, isLoading, error, refetch: refetchOrders } = useBoFetch({
     fetcher: ordersFetcher,
   });
   const orders = ordersData?.results ?? [];
   const totalCount = ordersData?.count ?? 0;
+  const hasNext = ordersData?.has_next ?? false;
+  const hasPrevious = ordersData?.has_previous ?? false;
+  const pageSize = ordersData?.page_size ?? 50;
 
   const summaryFetcher = useCallback(
     () => getOrdersSummary({ range, compare, status: filters.status?.toLowerCase() }),
@@ -82,6 +88,10 @@ export default function OrdersPage() {
   const { data: summary, isLoading: isLoadingSummary, error: summaryError, refetch: refetchSummary } = useBoFetch({
     fetcher: summaryFetcher,
   });
+
+  // Unified loading: one block until first successful list + summary load to avoid layout jump
+  const unifiedLoading =
+    (isLoading && ordersData === undefined) || (isLoadingSummary && !summary && !summaryError);
 
   // Load presets
   useEffect(() => {
@@ -100,6 +110,23 @@ export default function OrdersPage() {
 
   const handleFilterChange = (key: keyof FilterState, value: string | undefined) => {
     setFilters((prev) => ({ ...prev, [key]: value || undefined }));
+    setPage(1);
+    setSelectedOrders(new Set());
+  };
+
+  const hasActiveFilters = !!(
+    filters.date_from ||
+    filters.date_to ||
+    filters.status ||
+    filters.q ||
+    filters.min_total ||
+    filters.max_total ||
+    filters.country ||
+    filters.user_type
+  );
+
+  const clearFilters = () => {
+    setFilters({});
     setPage(1);
     setSelectedOrders(new Set());
   };
@@ -146,6 +173,10 @@ export default function OrdersPage() {
 
   const handleBulkStatusUpdate = async (newStatus: string) => {
     if (selectedOrders.size === 0) return;
+    if (!canManageOrders) {
+      setPageMessage({ type: "error", text: "You don't have permission to manage orders." });
+      return;
+    }
     
     const orderIds = Array.from(selectedOrders);
     const { status, data } = await bulkUpdateOrderStatus(orderIds, newStatus as "paid" | "pending" | "failed");
@@ -172,9 +203,14 @@ export default function OrdersPage() {
   };
 
   const handleExport = async () => {
+    if (!canManageOrders) {
+      setPageMessage({ type: "error", text: "You don't have permission to export orders." });
+      return;
+    }
     setExportLoading(true);
     setPageMessage(null);
     try {
+      // Export uses the same filter set as the list (backend orders_export_csv mirrors orders_list).
       await exportOrdersCSV({
         date_from: filters.date_from,
         date_to: filters.date_to,
@@ -214,6 +250,8 @@ export default function OrdersPage() {
     };
   }, [summary]);
 
+  const rangeLabel = RANGE_LABELS[range] || range;
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -221,11 +259,22 @@ export default function OrdersPage() {
         subtitle="Net Merchandise Sales analytics and order management"
         right={
           <div className="flex items-center gap-2">
-            <Button variant="secondary" size="sm" onClick={handleExport} disabled={exportLoading}>
-              <Download className="h-4 w-4 mr-1" />
-              {exportLoading ? "Preparing…" : "Export"}
-            </Button>
-            <Button variant="secondary" size="sm" onClick={() => { refetchOrders(); refetchSummary(); }}>
+            <a
+              href={storefrontBaseUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-sm text-gray-600 hover:text-gray-900 border border-gray-300 rounded-lg hover:bg-gray-50"
+            >
+              <ExternalLink className="h-4 w-4" />
+              View storefront
+            </a>
+            <PermissionGuard permission="bo.manage_orders">
+              <Button variant="secondary" size="sm" onClick={handleExport} disabled={exportLoading} aria-label={exportLoading ? "Preparing export" : "Export orders as CSV"}>
+                <Download className="h-4 w-4 mr-1" />
+                {exportLoading ? "Preparing…" : "Export"}
+              </Button>
+            </PermissionGuard>
+            <Button variant="secondary" size="sm" onClick={() => { refetchOrders(); refetchSummary(); }} aria-label="Refresh orders and summary">
               <RefreshCw className="h-4 w-4 mr-1" />
               Refresh
             </Button>
@@ -366,11 +415,31 @@ export default function OrdersPage() {
                   </>
                 )}
               </Dropdown>
+              <PermissionGuard permission="bo.manage_orders">
+                <Button variant="secondary" size="sm" onClick={handleExport} disabled={exportLoading}>
+                  <Download className="h-4 w-4 mr-1" />
+                  {exportLoading ? "Preparing…" : "Export"}
+                </Button>
+              </PermissionGuard>
             </div>
           </div>
+          {hasActiveFilters && (
+            <div className="mt-3 pt-3 border-t border-gray-200">
+              <Button variant="outline" size="sm" onClick={clearFilters}>
+                Clear all filters
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
 
+      {/* Main content: unified loading or KPIs + charts + table */}
+      {unifiedLoading ? (
+        <Card>
+          <CardContent className="py-16 text-center text-gray-500">Loading…</CardContent>
+        </Card>
+      ) : (
+        <>
       {/* KPIs */}
       {summaryError && !summary ? (
         <Card>
@@ -384,64 +453,104 @@ export default function OrdersPage() {
           </CardContent>
         </Card>
       ) : summary ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">Net Merchandise Sales</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-gray-900">{formatCents(summary.kpis.net_merch_sales_cents)}</div>
-              {summary.compare && (
-                <div className="mt-1 text-xs text-gray-500">
-                  Prev: {formatCents(summary.compare.net_merch_sales_cents)}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">Orders Paid</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-gray-900">{summary.kpis.orders_paid}</div>
-              {summary.compare && (
-                <div className="mt-1 text-xs text-gray-500">Prev: {summary.compare.orders_paid}</div>
-              )}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">AOV</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-gray-900">{formatCents(summary.kpis.aov_cents)}</div>
-              <div className="mt-1 text-xs text-gray-500">
+        <>
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={compare}
+                onChange={(e) => setCompare(e.target.checked)}
+                className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              Compare to previous period
+            </label>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <SummaryKpiCard
+              title="Net Merchandise Sales"
+              subtitle={rangeLabel}
+              value={formatCents(summary.kpis.net_merch_sales_cents)}
+              delta={
+                summary.compare
+                  ? summary.compare.net_merch_sales_cents !== 0
+                    ? `${(summary.kpis.net_merch_sales_cents - summary.compare.net_merch_sales_cents) / summary.compare.net_merch_sales_cents >= 0 ? "+" : ""}${(((summary.kpis.net_merch_sales_cents - summary.compare.net_merch_sales_cents) / summary.compare.net_merch_sales_cents) * 100).toFixed(1)}%`
+                    : "—"
+                  : null
+              }
+              deltaClassName={
+                summary.compare && summary.compare.net_merch_sales_cents !== 0
+                  ? summary.kpis.net_merch_sales_cents >= summary.compare.net_merch_sales_cents
+                    ? "text-green-600"
+                    : "text-red-600"
+                  : "text-gray-500"
+              }
+            />
+            <SummaryKpiCard
+              title="Orders Paid"
+              subtitle={rangeLabel}
+              value={summary.kpis.orders_paid}
+              delta={
+                summary.compare
+                  ? summary.compare.orders_paid !== 0
+                    ? `${(summary.kpis.orders_paid - summary.compare.orders_paid) / summary.compare.orders_paid >= 0 ? "+" : ""}${(((summary.kpis.orders_paid - summary.compare.orders_paid) / summary.compare.orders_paid) * 100).toFixed(1)}%`
+                    : "—"
+                  : null
+              }
+              deltaClassName={
+                summary.compare && summary.compare.orders_paid !== 0
+                  ? (summary.kpis.orders_paid ?? 0) >= (summary.compare.orders_paid ?? 0)
+                    ? "text-green-600"
+                    : "text-red-600"
+                  : "text-gray-500"
+              }
+            />
+            <SummaryKpiCard
+              title="AOV"
+              subtitle={rangeLabel}
+              value={formatCents(summary.kpis.aov_cents)}
+              delta={
+                summary.compare
+                  ? summary.compare.aov_cents !== 0
+                    ? `${(summary.kpis.aov_cents - summary.compare.aov_cents) / summary.compare.aov_cents >= 0 ? "+" : ""}${(((summary.kpis.aov_cents - summary.compare.aov_cents) / summary.compare.aov_cents) * 100).toFixed(1)}%`
+                    : "—"
+                  : null
+              }
+              deltaClassName={
+                summary.compare && summary.compare.aov_cents !== 0
+                  ? summary.kpis.aov_cents >= summary.compare.aov_cents
+                    ? "text-green-600"
+                    : "text-red-600"
+                  : "text-gray-500"
+              }
+            >
+              <p className="text-xs text-gray-500 mt-1">
                 Discount rate: {(summary.kpis.discount_rate_bps / 100).toFixed(2)}%
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">Status Breakdown</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-1 text-sm">
-                <div className="flex justify-between">
-                  <span>Paid:</span>
-                  <span className="font-medium">{summary.status_breakdown.paid}</span>
+              </p>
+            </SummaryKpiCard>
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">Status Breakdown</CardTitle>
+                <p className="text-xs text-gray-500 mt-0.5">{rangeLabel}</p>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-1 text-sm">
+                  <div className="flex justify-between">
+                    <span>Paid:</span>
+                    <span className="font-medium">{summary.status_breakdown.paid}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Pending:</span>
+                    <span className="font-medium">{summary.status_breakdown.pending}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Failed:</span>
+                    <span className="font-medium">{summary.status_breakdown.failed}</span>
+                  </div>
                 </div>
-                <div className="flex justify-between">
-                  <span>Pending:</span>
-                  <span className="font-medium">{summary.status_breakdown.pending}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Failed:</span>
-                  <span className="font-medium">{summary.status_breakdown.failed}</span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+              </CardContent>
+            </Card>
+          </div>
+        </>
       ) : null}
 
       {/* Charts */}
@@ -515,28 +624,74 @@ export default function OrdersPage() {
         </div>
       )}
 
-      {/* Bulk Actions */}
-      {selectedOrders.size > 0 && (
+      {/* Top shipping countries */}
+      {summary?.top_shipping_countries && summary.top_shipping_countries.length > 0 && (
         <Card>
-          <CardContent className="p-4">
+          <CardHeader>
             <div className="flex items-center justify-between">
-              <span className="text-sm text-gray-600">
-                {selectedOrders.size} order{selectedOrders.size !== 1 ? "s" : ""} selected
-              </span>
-              <div className="flex items-center gap-2">
-                <Button variant="secondary" size="sm" onClick={() => requestBulkStatusUpdate("paid")}>
-                  Mark Paid
-                </Button>
-                <Button variant="secondary" size="sm" onClick={() => requestBulkStatusUpdate("pending")}>
-                  Mark Pending
-                </Button>
-                <Button variant="secondary" size="sm" onClick={() => setSelectedOrders(new Set())}>
-                  Clear
-                </Button>
-              </div>
+              <CardTitle>Top shipping countries</CardTitle>
+              <span className="text-xs text-gray-500">{rangeLabel}</span>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3">
+              {summary.top_shipping_countries.slice(0, 10).map((c) => {
+                const totalOrders = summary.kpis.orders_paid || 1;
+                const pct = (c.orders / totalOrders) * 100;
+                return (
+                  <div key={c.country}>
+                    <div className="flex justify-between text-sm mb-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleFilterChange("country", c.country);
+                        }}
+                        className="text-gray-700 hover:text-indigo-600 font-medium"
+                      >
+                        {c.country}
+                      </button>
+                      <span className="text-gray-600">
+                        {c.orders.toLocaleString()} ({pct.toFixed(0)}%)
+                      </span>
+                    </div>
+                    <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-indigo-500"
+                        style={{ width: `${Math.min(100, pct)}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </CardContent>
         </Card>
+      )}
+
+      {/* Bulk Actions */}
+      {selectedOrders.size > 0 && (
+        <PermissionGuard permission="bo.manage_orders">
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-gray-600">
+                  {selectedOrders.size} order{selectedOrders.size !== 1 ? "s" : ""} selected
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => requestBulkStatusUpdate("paid")}>
+                    Mark Paid
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => requestBulkStatusUpdate("pending")}>
+                    Mark Pending
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => setSelectedOrders(new Set())}>
+                    Clear
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </PermissionGuard>
       )}
 
       {/* Orders Table */}
@@ -569,7 +724,12 @@ export default function OrdersPage() {
               </Button>
             </div>
           ) : orders.length === 0 ? (
-            <div className="text-center text-gray-500 py-12">No orders found</div>
+            <EmptyState
+              icon={ShoppingCart}
+              title={hasActiveFilters ? "No orders match your filters" : "No orders yet"}
+              description={hasActiveFilters ? "Try clearing some filters to see more results." : undefined}
+              action={hasActiveFilters ? <Button variant="secondary" size="sm" onClick={clearFilters}>Clear filters</Button> : undefined}
+            />
           ) : (
             <>
               <DataTable>
@@ -653,14 +813,14 @@ export default function OrdersPage() {
               {/* Pagination */}
               <div className="px-4 py-3 border-t border-gray-200 flex items-center justify-between">
                 <div className="text-sm text-gray-600">
-                  Page {page} of {Math.ceil(totalCount / 50)}
+                  Page {page} of {Math.ceil(totalCount / pageSize) || 1} · {totalCount.toLocaleString()} order{totalCount !== 1 ? "s" : ""}
                 </div>
                 <div className="flex items-center gap-2">
                   <Button
                     variant="secondary"
                     size="sm"
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    disabled={page === 1}
+                    disabled={!hasPrevious}
                   >
                     Previous
                   </Button>
@@ -668,7 +828,7 @@ export default function OrdersPage() {
                     variant="secondary"
                     size="sm"
                     onClick={() => setPage((p) => p + 1)}
-                    disabled={orders.length < 50}
+                    disabled={!hasNext}
                   >
                     Next
                   </Button>
@@ -678,6 +838,9 @@ export default function OrdersPage() {
           )}
         </CardContent>
       </Card>
+
+        </>
+      )}
 
       {/* Bulk status confirmation */}
       <Modal

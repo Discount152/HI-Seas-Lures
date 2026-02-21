@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -43,9 +44,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Use ref to ensure stable reference for useEffect
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    refreshRef.current();
+  }, []); // Empty deps - only run on mount
 
   const login = useCallback(
     async (email: string, password: string) => {

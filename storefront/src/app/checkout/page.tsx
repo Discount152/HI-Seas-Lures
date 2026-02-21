@@ -11,6 +11,8 @@ import { initPaymentIntent, fetchProfile } from "@/lib/api";
 import type { ProfileData } from "@/lib/api";
 import { djangoMediaUrl } from "@/lib/django";
 import CheckoutForm from "@/components/CheckoutForm";
+import PageStateWithHero from "@/components/layout/PageStateWithHero";
+import { buttonClasses, Container } from "@/components/ui";
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -57,24 +59,26 @@ export default function CheckoutPage() {
 
   if (cartLoading || initializing) {
     return (
-      <div className="flex items-center justify-center min-h-[50vh]">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white mx-auto mb-3" />
-          <p className="muted text-sm">Preparing checkout...</p>
+      <PageStateWithHero title="Checkout" subtitle="Preparing your order…">
+        <div className="flex min-h-[60vh] flex-col items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
+          <p className="mt-3 text-slate-600 text-sm">Preparing checkout...</p>
         </div>
-      </div>
+      </PageStateWithHero>
     );
   }
 
   if (initError) {
     return (
-      <div className="text-center py-20">
-        <h1 className="text-2xl font-semibold mb-4">Checkout Error</h1>
-        <p className="text-red-400 mb-6">{initError}</p>
-        <Link href="/cart" className="px-6 py-3 border border-white/20 rounded font-medium hover:bg-white/10">
-          Back to Cart
-        </Link>
-      </div>
+      <PageStateWithHero title="Checkout">
+        <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
+          <h2 className="text-2xl font-semibold text-slate-900 mb-2">Something went wrong</h2>
+          <p className="text-red-600 mb-6 max-w-md">{initError}</p>
+          <Link href="/cart" className={buttonClasses({ variant: "secondary", size: "md" })}>
+            Back to Cart
+          </Link>
+        </div>
+      </PageStateWithHero>
     );
   }
 
@@ -85,8 +89,8 @@ export default function CheckoutPage() {
   const elementsOptions: any = {
     clientSecret,
     appearance: {
-      theme: "night" as const,
-      variables: { colorPrimary: "#ffffff", colorBackground: "#0f1623" },
+      theme: "stripe" as const,
+      variables: { colorPrimary: "#0f172a", borderRadius: "8px" },
     },
   };
   if (customerSessionSecret) {
@@ -94,85 +98,84 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto">
-      <nav className="mb-6">
-        <Link href="/cart" className="muted hover:text-white transition-colors">
-          ← Back to cart
-        </Link>
-      </nav>
+    <div className="min-h-screen surface-wash text-slate-900">
+      <Container className="py-12 pb-12">
+        <nav className="mb-6">
+          <Link href="/cart" className="text-slate-600 hover:text-slate-900 transition-colors">
+            ← Back to cart
+          </Link>
+        </nav>
 
-      <h1 className="text-2xl font-semibold mb-8">Checkout</h1>
+        <h1 className="text-2xl font-semibold text-slate-900 mb-8">Checkout</h1>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2">
-          <Elements stripe={stripePromise} options={elementsOptions}>
-            <CheckoutForm
-              cart={cart}
-              profile={profile}
-              onSummaryChange={(shippingCents, shippingFormatted) =>
-                setSummaryShipping({ shippingCents, shippingFormatted })
-              }
-            />
-          </Elements>
-        </div>
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
+          <div className="lg:col-span-2">
+            <Elements stripe={stripePromise} options={elementsOptions}>
+              <CheckoutForm
+                cart={cart}
+                profile={profile}
+                onSummaryChange={(shippingCents, shippingFormatted) =>
+                  setSummaryShipping({ shippingCents, shippingFormatted })
+                }
+              />
+            </Elements>
+          </div>
 
-        {/* Order Summary Sidebar (desktop) */}
-        <div className="hidden lg:block lg:col-span-1">
-          <div className="card rounded-2xl p-6 sticky top-4">
-            <h2 className="text-lg font-semibold mb-4">Order Summary</h2>
-            <div className="space-y-3 mb-4 max-h-64 overflow-y-auto">
-              {cart.items.map((item) => (
-                <div key={item.id} className="flex gap-3">
-                  <div className="relative">
-                    <div className="w-16 h-16 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center overflow-hidden">
-                      {item.image_url ? (
-                        <img
-                          src={djangoMediaUrl(item.image_url)}
-                          alt={item.name}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="muted text-xs">No img</div>
-                      )}
+          <div className="hidden lg:block lg:col-span-1">
+            <div className="sticky top-4 rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-6 shadow-[var(--shadow-soft)]">
+              <h2 className="text-lg font-semibold text-slate-900 mb-4">Order Summary</h2>
+              <div className="mb-4 max-h-64 space-y-3 overflow-y-auto">
+                {cart.items.map((item) => (
+                  <div key={item.id} className="flex gap-3">
+                    <div className="relative">
+                      <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-lg border border-slate-200/70 bg-slate-50">
+                        {item.image_url ? (
+                          <img
+                            src={djangoMediaUrl(item.image_url)}
+                            alt={item.name}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <span className="text-xs text-slate-400">No img</span>
+                        )}
+                      </div>
+                      <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">
+                        {item.quantity}
+                      </span>
                     </div>
-                    <span className="absolute -top-1 -right-1 bg-white text-black text-xs font-bold rounded-full h-5 w-5 flex items-center justify-center">
-                      {item.quantity}
-                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-slate-900">{item.name}</p>
+                      <p className="text-xs text-slate-600">{item.price_formatted} each</p>
+                    </div>
+                    <div className="text-sm font-medium text-slate-900">{item.line_total_formatted}</div>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">{item.name}</p>
-                    <p className="text-xs muted">{item.price_formatted} each</p>
+                ))}
+              </div>
+              <div className="space-y-2 border-t border-slate-200/70 pt-4">
+                <div className="flex justify-between text-sm">
+                  <span className="text-slate-600">Subtotal</span>
+                  <span className="text-slate-900">{cart.subtotal_formatted}</span>
+                </div>
+                {isMember && discountCents > 0 && (
+                  <div className="flex justify-between text-sm text-green-600">
+                    <span>Member discount (10%)</span>
+                    <span>-€{(discountCents / 100).toFixed(2)}</span>
                   </div>
-                  <div className="text-sm font-medium">{item.line_total_formatted}</div>
+                )}
+                <div className="flex justify-between text-sm">
+                  <span className="text-slate-600">Shipping</span>
+                  <span className={summaryShipping.shippingCents > 0 ? "text-slate-900" : "text-slate-500"}>
+                    {summaryShipping.shippingFormatted || "—"}
+                  </span>
                 </div>
-              ))}
-            </div>
-            <div className="border-t border-white/10 pt-4 space-y-2">
-              <div className="flex justify-between text-sm">
-                <span className="muted">Subtotal</span>
-                <span>{cart.subtotal_formatted}</span>
-              </div>
-              {isMember && discountCents > 0 && (
-                <div className="flex justify-between text-sm text-green-400">
-                  <span>Member discount (10%)</span>
-                  <span>-€{(discountCents / 100).toFixed(2)}</span>
+                <div className="flex justify-between border-t border-slate-200/70 pt-2 text-lg font-semibold text-slate-900">
+                  <span>Total</span>
+                  <span>
+                    €{((cart.subtotal_cents - discountCents + summaryShipping.shippingCents) / 100).toFixed(2)}
+                  </span>
                 </div>
-              )}
-              <div className="flex justify-between text-sm">
-                <span className="muted">Shipping</span>
-                <span className={summaryShipping.shippingCents > 0 ? "" : "muted"}>
-                  {summaryShipping.shippingFormatted || "—"}
-                </span>
               </div>
-              <div className="flex justify-between font-semibold text-lg pt-2 border-t border-white/10">
-                <span>Total</span>
-                <span>
-                  €{((cart.subtotal_cents - discountCents + summaryShipping.shippingCents) / 100).toFixed(2)}
-                </span>
-              </div>
-            </div>
-            <div className="mt-6 pt-4 border-t border-white/10">
-              <div className="flex items-center gap-2 text-xs muted">
+              <div className="mt-6 flex items-center gap-2 border-t border-slate-200/70 pt-4 text-xs text-slate-600">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
                   <path d="M7 11V7a5 5 0 0110 0v4" />
@@ -182,7 +185,7 @@ export default function CheckoutPage() {
             </div>
           </div>
         </div>
-      </div>
+      </Container>
     </div>
   );
 }

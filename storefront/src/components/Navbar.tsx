@@ -1,13 +1,14 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, type FormEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Search, User, Menu, X } from "lucide-react";
-import { buttonClasses } from "@/components/ui";
+import { Menu, X } from "lucide-react";
 import { useCart } from "@/hooks/useCart";
 import { useAuth } from "@/hooks/useAuth";
-import { djangoMediaUrl } from "@/lib/django";
+import { NavbarSearch } from "@/components/navbar/NavbarSearch";
+import { NavbarUserMenu } from "@/components/navbar/NavbarUserMenu";
+import { NavbarShopDropdown } from "@/components/navbar/NavbarShopDropdown";
 
 const SHAPES = [
   { slug: "curly_tail_grub", name: "Curly Tail Grub" },
@@ -20,58 +21,32 @@ const SHAPES = [
 
 export default function Navbar() {
   const { cart, openDrawer } = useCart();
-  const { user, isAuthenticated, logout } = useAuth();
-  const [shopOpen, setShopOpen] = useState(false);
-  const [userOpen, setUserOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
+  const { user, isAuthenticated, login, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const shopRef = useRef<HTMLDivElement>(null);
-  const userRef = useRef<HTMLDivElement>(null);
-  const searchRef = useRef<HTMLFormElement>(null);
-  const searchInputRef = useRef<HTMLInputElement>(null);
+  const [mobileEmail, setMobileEmail] = useState("");
+  const [mobilePassword, setMobilePassword] = useState("");
+  const [mobileLoginError, setMobileLoginError] = useState("");
+  const [mobileSubmitting, setMobileSubmitting] = useState(false);
+
+  async function handleMobileLogin(e: FormEvent) {
+    e.preventDefault();
+    setMobileLoginError("");
+    setMobileSubmitting(true);
+    try {
+      await login(mobileEmail, mobilePassword);
+      setMobileEmail("");
+      setMobilePassword("");
+      setMobileLoginError("");
+      setMobileOpen(false);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Invalid email or password";
+      setMobileLoginError(message);
+    } finally {
+      setMobileSubmitting(false);
+    }
+  }
 
   const itemCount = cart?.item_count ?? 0;
-
-  // Close dropdowns on outside click
-  useEffect(() => {
-    function handleClick(e: MouseEvent) {
-      if (shopRef.current && !shopRef.current.contains(e.target as Node))
-        setShopOpen(false);
-      if (userRef.current && !userRef.current.contains(e.target as Node))
-        setUserOpen(false);
-      if (
-        searchRef.current &&
-        !searchRef.current.contains(e.target as Node) &&
-        searchOpen
-      )
-        setSearchOpen(false);
-    }
-    document.addEventListener("click", handleClick);
-    return () => document.removeEventListener("click", handleClick);
-  }, [searchOpen]);
-
-  // Keyboard shortcuts
-  useEffect(() => {
-    function handleKey(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        setSearchOpen(false);
-        setMobileOpen(false);
-      }
-      if (
-        e.key === "/" &&
-        !["INPUT", "TEXTAREA"].includes(
-          (document.activeElement?.tagName ?? "")
-        )
-      ) {
-        e.preventDefault();
-        setSearchOpen(true);
-        setTimeout(() => searchInputRef.current?.focus(), 50);
-      }
-    }
-    document.addEventListener("keydown", handleKey);
-    return () => document.removeEventListener("keydown", handleKey);
-  }, []);
 
   // Lock body scroll on mobile menu
   useEffect(() => {
@@ -97,60 +72,7 @@ export default function Navbar() {
             <Link href="/" className="hover:opacity-80 py-3 min-h-[44px] flex items-center">
               Home
             </Link>
-            <div className="relative" ref={shopRef}>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShopOpen(!shopOpen);
-                }}
-                className="inline-flex items-center gap-1 hover:opacity-80 py-3 min-h-[44px]"
-              >
-                <span>Shop</span>
-                <span className="text-xs">▼</span>
-              </button>
-              {shopOpen && (
-                <div className="absolute left-0 mt-2 min-w-[200px] rounded-md bg-slate-800 border border-white/10 py-2 text-sm z-[100]">
-                  <Link
-                    href="/shop"
-                    className="block px-4 py-3 hover:bg-white/10"
-                    onClick={() => setShopOpen(false)}
-                  >
-                    All Baits
-                  </Link>
-                  <div className="px-4 py-2 text-xs uppercase tracking-wide text-white/60">
-                    By Shape
-                  </div>
-                  {SHAPES.map((s) => (
-                    <Link
-                      key={s.slug}
-                      href={`/shop?shape=${s.slug}#shape-${s.slug}`}
-                      className="block px-4 py-2 hover:bg-white/10 pl-6"
-                      onClick={() => setShopOpen(false)}
-                    >
-                      {s.name}
-                    </Link>
-                  ))}
-                  <hr className="my-1 border-white/10" />
-                  <Link
-                    href="/limited"
-                    className="block px-4 py-3 hover:bg-white/10"
-                    onClick={() => setShopOpen(false)}
-                  >
-                    Limited Drops
-                  </Link>
-                  <Link
-                    href="/colors"
-                    className="block px-4 py-3 hover:bg-white/10"
-                    onClick={() => setShopOpen(false)}
-                  >
-                    Color Library
-                  </Link>
-                  <span className="block px-4 py-3 text-white/60 cursor-not-allowed">
-                    Bundles (Coming soon)
-                  </span>
-                </div>
-              )}
-            </div>
+            <NavbarShopDropdown />
             <Link href="/limited" className="hover:opacity-80 py-3 min-h-[44px] flex items-center">
               Limited
             </Link>
@@ -167,116 +89,8 @@ export default function Navbar() {
 
           {/* Desktop right icons */}
           <div className="hidden md:flex items-center gap-2 text-white shrink-0 pr-6">
-            {/* Search */}
-            <div className="relative flex items-center">
-              {searchOpen && (
-                <form
-                  ref={searchRef}
-                  action="/search"
-                  method="get"
-                  className="absolute right-full mr-3"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <input
-                    ref={searchInputRef}
-                    name="q"
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search products..."
-                    className="w-48 sm:w-64 bg-slate-800 border border-white/10 rounded px-3 py-2 text-white text-sm"
-                    autoComplete="off"
-                    autoFocus
-                  />
-                </form>
-              )}
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSearchOpen(!searchOpen);
-                  if (!searchOpen)
-                    setTimeout(() => searchInputRef.current?.focus(), 50);
-                }}
-                className="p-3 hover:opacity-80"
-                title="Search (press /)"
-                aria-label="Search"
-              >
-                <Search size={24} />
-              </button>
-            </div>
-
-            {/* User */}
-            <div className="relative" ref={userRef}>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setUserOpen(!userOpen);
-                }}
-                className="p-3 hover:opacity-80"
-                title="Account"
-                aria-label="Account"
-              >
-                <User size={24} />
-              </button>
-              {userOpen && (
-                <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl bg-slate-900 border border-white/10 p-4 z-[100]">
-                  {isAuthenticated ? (
-                    <>
-                      <p className="text-xs text-white/60 mb-3">
-                        Signed in as{" "}
-                        <span className="text-white">{user?.email}</span>
-                      </p>
-                      <Link
-                        href="/account/profile"
-                        className="block w-full text-center py-3 border border-white/10 rounded mb-2 hover:bg-white/10"
-                        onClick={() => setUserOpen(false)}
-                      >
-                        My Profile
-                      </Link>
-                      <button
-                        onClick={async () => {
-                          await logout();
-                          setUserOpen(false);
-                        }}
-                        className="w-full py-3 border border-white/10 rounded hover:bg-white/10"
-                      >
-                        Log out
-                      </button>
-                    </>
-                  ) : (
-                    <div className="space-y-3">
-                      <Link
-                        href="/account/login"
-                        className={buttonClasses({
-                          variant: "primaryInvert",
-                          size: "sm",
-                          className: "block w-full text-center",
-                        })}
-                        onClick={() => setUserOpen(false)}
-                      >
-                        Log in
-                      </Link>
-                      <div className="flex justify-between text-xs text-white/60">
-                        <Link
-                          href="/account/signup"
-                          className="hover:text-white"
-                          onClick={() => setUserOpen(false)}
-                        >
-                          Create account
-                        </Link>
-                        <Link
-                          href="/account/password-reset"
-                          className="hover:text-white"
-                          onClick={() => setUserOpen(false)}
-                        >
-                          Forgot password?
-                        </Link>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+            <NavbarSearch />
+            <NavbarUserMenu />
 
             {/* Cart */}
             <button
@@ -352,13 +166,13 @@ export default function Navbar() {
               aria-label="Home"
               className="pointer-events-auto flex items-center shrink-0"
             >
-              <img
+              <Image
                 src="/images/logo.png"
                 alt="HI Seas Lures"
+                width={840}
+                height={192}
                 className="h-36 md:h-48 w-auto object-contain max-w-[660px] md:max-w-[calc(50vw-18rem)] 2xl:max-w-[840px]"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).style.display = "none";
-                }}
+                priority
               />
             </Link>
           </div>
@@ -435,18 +249,41 @@ export default function Navbar() {
                 </>
               ) : (
                 <div className="space-y-3">
-                  <Link
-                    href="/account/login"
-                    className={buttonClasses({
-                      variant: "primaryInvert",
-                      size: "sm",
-                      className: "block w-full text-center",
-                    })}
-                    onClick={() => setMobileOpen(false)}
-                  >
-                    Log in
-                  </Link>
-                      <div className="flex justify-between text-xs text-white/60">
+                  <form onSubmit={handleMobileLogin} className="space-y-3">
+                    <div>
+                      <input
+                        type="email"
+                        value={mobileEmail}
+                        onChange={(e) => setMobileEmail(e.target.value)}
+                        required
+                        placeholder="Email"
+                        autoComplete="email"
+                        className="w-full rounded-md border border-white/10 bg-white/5 px-4 py-3 text-sm text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-white/30"
+                      />
+                    </div>
+                    <div>
+                      <input
+                        type="password"
+                        value={mobilePassword}
+                        onChange={(e) => setMobilePassword(e.target.value)}
+                        required
+                        placeholder="Password"
+                        autoComplete="current-password"
+                        className="w-full rounded-md border border-white/10 bg-white/5 px-4 py-3 text-sm text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-white/30"
+                      />
+                    </div>
+                    {mobileLoginError && (
+                      <p className="text-xs text-red-400">{mobileLoginError}</p>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={mobileSubmitting}
+                      className="w-full rounded-full bg-white px-4 py-3 text-sm font-semibold text-slate-900 transition hover:bg-white/90 disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                      {mobileSubmitting ? "Logging in\u2026" : "Log in"}
+                    </button>
+                  </form>
+                  <div className="flex justify-between text-xs text-white/60">
                     <Link href="/account/signup" className="hover:text-white min-h-[44px] flex items-center" onClick={() => setMobileOpen(false)}>
                       Create account
                     </Link>

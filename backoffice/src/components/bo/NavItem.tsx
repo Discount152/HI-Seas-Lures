@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { memo } from "react";
 import { cn } from "@/lib/cn";
 
 export type NavItemProps = {
@@ -12,7 +13,7 @@ export type NavItemProps = {
   onNavigate?: () => void;
 };
 
-export default function NavItem({ href, label, icon: Icon, active, collapsed, onNavigate }: NavItemProps) {
+function NavItem({ href, label, icon: Icon, active, collapsed, onNavigate }: NavItemProps) {
   return (
     <Link
       href={href}
@@ -39,3 +40,6 @@ export default function NavItem({ href, label, icon: Icon, active, collapsed, on
     </Link>
   );
 }
+
+// Memoize to prevent unnecessary re-renders when sidebar state changes
+export default memo(NavItem);

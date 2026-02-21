@@ -2,49 +2,56 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { djangoMediaUrl } from "@/lib/django";
+import type { Product } from "@/lib/api";
+import ProductImageRotator, { ROTATOR_AUTOPLAY_MS } from "./ProductImageRotator";
 
 type Highlight = {
   title: string;
   description: string;
-  image: string;
-  imageAlt: string;
   href: string;
   buttonLabel: string;
   buttonHref?: string;
   onButtonClick?: () => void;
+  products: Product[];
 };
 
-export default function HighlightsRow() {
+type HighlightsRowProps = {
+  newArrivals: Product[];
+  limitedDrops: Product[];
+  bestSellers: Product[];
+};
+
+export default function HighlightsRow({
+  newArrivals,
+  limitedDrops,
+  bestSellers,
+}: HighlightsRowProps) {
   const [showModal, setShowModal] = useState(false);
 
   const highlights: Highlight[] = [
     {
       title: "New Arrivals",
       description: "Fresh pours from the last seven days.",
-      image: djangoMediaUrl("/static/store/images/banner-image.png"),
-      imageAlt: "Newly released lure assortment",
       href: "/shop/new",
       buttonLabel: "Shop Now",
       buttonHref: "/shop/new",
+      products: newArrivals,
     },
     {
       title: "Limited Drops",
       description: "One-off colorways and seasonal collabs.",
-      image: djangoMediaUrl("/static/store/images/limited-drop-placeholder.png"),
-      imageAlt: "Limited edition lure preview",
       href: "/limited",
       buttonLabel: "Sign up for alerts",
       onButtonClick: () => setShowModal(true),
+      products: limitedDrops,
     },
     {
       title: "Best Sellers",
       description: "Top performers from the past two weeks.",
-      image: djangoMediaUrl("/static/store/images/banner-image.png"),
-      imageAlt: "Top selling lures assortment",
       href: "/shop/best-sellers",
       buttonLabel: "See Top 10",
       buttonHref: "/shop/best-sellers",
+      products: bestSellers,
     },
   ];
 
@@ -123,19 +130,22 @@ function HighlightCard({
 }) {
   return (
     <article className="flex h-full flex-col overflow-hidden rounded-3xl border border-white/40 bg-slate-100 shadow-[0_30px_80px_-30px_rgba(15,23,42,0.45)]">
-      <Link href={highlight.href} className="relative block overflow-hidden">
-        <img
-          src={highlight.image}
-          alt={highlight.imageAlt}
-          className="h-52 w-full object-cover transition duration-500 hover:scale-105"
-          loading="lazy"
+      <div className="pt-3 px-3">
+        <ProductImageRotator
+          products={highlight.products}
+          maxItems={4}
+          autoplayMs={ROTATOR_AUTOPLAY_MS}
+          mode="random-on-mount"
+          linkTo={highlight.href}
         />
-      </Link>
+      </div>
       <div className="flex flex-1 flex-col gap-4 px-6 py-6">
         <div className="space-y-2">
-          <h3 className="text-lg font-semibold text-slate-900">
-            {highlight.title}
-          </h3>
+          <Link href={highlight.href}>
+            <h3 className="text-lg font-semibold text-slate-900 hover:text-slate-700 transition-colors">
+              {highlight.title}
+            </h3>
+          </Link>
           <p className="text-sm text-slate-600">{highlight.description}</p>
         </div>
         <div className="mt-auto">

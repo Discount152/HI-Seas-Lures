@@ -72,7 +72,7 @@ ROOT_URLCONF = 'config.urls'
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
+        'DIRS': [BASE_DIR / "config" / "templates"],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -82,6 +82,7 @@ TEMPLATES = [
                 'store.context_processors.categories',
                 'store.context_processors.docs_url',
                 'store.context_processors.store_ux',
+                'config.context_processors.backoffice_url',
             ],
         },
     },
@@ -133,6 +134,7 @@ USE_TZ = True
 
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+STATICFILES_DIRS = [BASE_DIR / "config" / "static"]
 
 # Media files (user uploads) — must be defined before STORAGES["default"]
 MEDIA_URL = '/media/'
@@ -165,11 +167,27 @@ AUTHENTICATION_BACKENDS = [
 SITE_ID = 1
 
 # Allauth settings
+ACCOUNT_ADAPTER = "config.account_adapter.CustomAccountAdapter"
 ACCOUNT_LOGIN_METHODS = {'email'}
 ACCOUNT_SIGNUP_FIELDS = ['email*', 'password1*', 'password2*']
 ACCOUNT_EMAIL_VERIFICATION = env("ACCOUNT_EMAIL_VERIFICATION", default="optional")  # Use 'mandatory' in production
-LOGIN_REDIRECT_URL = '/'
-LOGOUT_REDIRECT_URL = '/'
+
+# Origins allowed for post-login/logout redirect (backoffice + storefront). Used by CustomAccountAdapter for ?next= and logout.
+_REDIRECT_ALLOWED_DEFAULT = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:3001",
+    "http://127.0.0.1:3001",
+]
+REDIRECT_ALLOWED_ORIGINS = env.list("REDIRECT_ALLOWED_ORIGINS", default=_REDIRECT_ALLOWED_DEFAULT)
+# Base URL of the back office (for "Back to back office" link and default post-login redirect).
+BACKOFFICE_BASE_URL = env("BACKOFFICE_BASE_URL", default="http://localhost:3000").rstrip("/")
+# Base URL of the customer storefront (for post-logout redirect so staff land on storefront, not Django root).
+STOREFRONT_BASE_URL = env("STOREFRONT_BASE_URL", default="http://localhost:3001").rstrip("/")
+
+# Default redirects for staff using Django account pages (localhost:8000/accounts/...).
+LOGIN_REDIRECT_URL = BACKOFFICE_BASE_URL + "/dashboard"
+LOGOUT_REDIRECT_URL = STOREFRONT_BASE_URL
 
 # Email backend (console for dev; override in production via .env)
 EMAIL_BACKEND = env("EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend")

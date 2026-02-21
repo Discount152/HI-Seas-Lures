@@ -12,7 +12,7 @@ from django.core.paginator import Paginator
 from django.db import models, transaction
 from django.db.models import Max, Q, Sum, Value
 from django.db.models.functions import Coalesce
-from django.http import JsonResponse
+from django.http import JsonResponse, StreamingHttpResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
@@ -95,6 +95,10 @@ def _product_detail_payload(product, request) -> dict:
         "updated_at": product.updated_at.isoformat(),
         "primary_image_url": _primary_image_url(product, request),
         "images": images,
+        "tags": [
+            {"id": t.id, "name": t.name, "slug": t.slug, "category": t.category}
+            for t in product.tags.all()
+        ],
     }
 
 
@@ -117,11 +121,11 @@ def products_list(request):
     from store.models import Product
     from .views import _parse_date_range, _paginate_queryset, _order_model
 
-    qs = Product.objects.all()
+    qs = Product.objects.prefetch_related("gallery_images")
 
     q = request.GET.get("q", "").strip()
     if q:
-        qs = qs.filter(Q(name__icontains=q) | Q(slug__icontains=q))
+        qs = qs.filter(Q(name__icontains=q) | Q(slug__icontains=q) | Q(sku__icontains=q))
 
     is_active = request.GET.get("is_active")
     if is_active == "true":
@@ -134,6 +138,19 @@ def products_list(request):
         qs = qs.filter(is_archived=True)
     else:
         qs = qs.filter(is_archived=False)
+
+    is_published = request.GET.get("is_published")
+    if is_published == "true":
+        qs = qs.filter(is_published=True)
+    elif is_published == "false":
+        qs = qs.filter(is_published=False)
+
+    tag_id = request.GET.get("tag")
+    if tag_id:
+        try:
+            qs = qs.filter(tags__id=int(tag_id))
+        except (ValueError, TypeError):
+            pass
 
     ordering = request.GET.get("ordering", "-updated_at")
     allowed = ["-updated_at", "updated_at", "name", "-name", "-created_at", "created_at", "price_cents", "-price_cents"]
@@ -269,6 +286,35 @@ def product_create(request):
         return JsonResponse({"detail": str(e), "code": "validation_error"}, status=400)
 
     product.save()
+
+    initial_stock = data.get("initial_stock_quantity")
+    if initial_stock is not None:
+        try:
+            qty = int(initial_stock)
+            if qty > 0:
+                from store.inventory import create_stock_movement
+                loc = (data.get("location_id") or "").strip() or "main"
+                create_stock_movement(
+                    product=product,
+                    movement_type="receipt",
+                    quantity_delta=qty,
+                    location_id=loc,
+                    user=request.user if request.user.is_authenticated else None,
+                    notes="Initial stock (product create)",
+                )
+        except (ValueError, TypeError):
+            pass
+
+    tag_ids_raw = data.get("tag_ids")
+    if isinstance(tag_ids_raw, list):
+        try:
+            from store.models import ProductTag
+            tag_ids = [int(tid) for tid in tag_ids_raw]
+            valid_ids = list(ProductTag.objects.filter(id__in=tag_ids).values_list("id", flat=True))
+            product.tags.set(valid_ids)
+        except (ValueError, TypeError):
+            pass
+
     return JsonResponse(_product_detail_payload(product, request), status=201)
 
 
@@ -286,7 +332,7 @@ def product_detail(request, product_id: int):
     from store.models import Product
 
     try:
-        product = Product.objects.prefetch_related("gallery_images").get(id=product_id)
+        product = Product.objects.prefetch_related("gallery_images", "tags").get(id=product_id)
     except Product.DoesNotExist:
         return JsonResponse({"detail": "not found", "code": "not_found"}, status=404)
 
@@ -376,7 +422,23 @@ def product_patch(request, product_id: int):
         product.is_limited_drop = bool(data["is_limited_drop"])
         updated_fields.append("is_limited_drop")
 
-    if not updated_fields:
+    # Tag assignment (M2M, handled separately from scalar fields)
+    tag_ids_raw = data.get("tag_ids")
+    tag_ids_to_set = None
+    if tag_ids_raw is not None:
+        if not isinstance(tag_ids_raw, list):
+            return JsonResponse({"detail": "tag_ids must be a list", "code": "invalid_tag_ids"}, status=400)
+        try:
+            tag_ids_to_set = [int(tid) for tid in tag_ids_raw]
+        except (ValueError, TypeError):
+            return JsonResponse({"detail": "tag_ids must be a list of integers", "code": "invalid_tag_ids"}, status=400)
+        from store.models import ProductTag
+        valid_ids = set(ProductTag.objects.filter(id__in=tag_ids_to_set).values_list("id", flat=True))
+        invalid = [tid for tid in tag_ids_to_set if tid not in valid_ids]
+        if invalid:
+            return JsonResponse({"detail": f"Unknown tag ids: {invalid}", "code": "invalid_tag_ids"}, status=400)
+
+    if not updated_fields and tag_ids_to_set is None:
         return JsonResponse({"detail": "no fields to update", "code": "no_fields"}, status=400)
 
     if "sku" in updated_fields:
@@ -388,16 +450,18 @@ def product_patch(request, product_id: int):
             return JsonResponse({"detail": str(e), "code": "invalid_sku"}, status=400)
 
     with transaction.atomic():
-        # When touching is_published or is_limited_drop, full save so Product.save() transition logic persists limited_drop_released_at
-        if "is_published" in updated_fields or "is_limited_drop" in updated_fields:
-            product.save()
-        else:
-            product.save(update_fields=updated_fields)
+        if updated_fields:
+            if "is_published" in updated_fields or "is_limited_drop" in updated_fields:
+                product.save()
+            else:
+                product.save(update_fields=updated_fields)
         if old_sku_for_alias:
             ProductSkuAlias.objects.get_or_create(
                 sku=old_sku_for_alias,
                 defaults={"product": product, "is_active": True},
             )
+        if tag_ids_to_set is not None:
+            product.tags.set(tag_ids_to_set)
 
     return JsonResponse(_product_detail_payload(product, request))
 
@@ -580,3 +644,142 @@ def product_image_delete(request, product_id: int, image_id: int):
             first_remaining.save(update_fields=["is_primary"])
 
     return JsonResponse({"status": "deleted"}, status=200)
+
+
+# ---------------------------------------------------------------------------
+# Bulk operations
+# ---------------------------------------------------------------------------
+
+@require_POST
+@require_staff_api
+def products_bulk_action(request):
+    """
+    POST /bo/api/products/bulk/ — bulk publish, unpublish, or archive.
+
+    Body: {
+        "product_ids": [1, 2, 3],
+        "action": "publish" | "unpublish" | "archive"
+    }
+
+    Returns: { "updated": N, "skipped": N, "errors": [...] }
+    """
+    from store.models import Product
+
+    try:
+        data = json.loads(request.body)
+        product_ids = data.get("product_ids", [])
+        action = data.get("action", "").strip().lower()
+    except (json.JSONDecodeError, KeyError, ValueError):
+        return JsonResponse({"detail": "invalid request body", "code": "invalid_body"}, status=400)
+
+    if not isinstance(product_ids, list) or not product_ids:
+        return JsonResponse({"detail": "product_ids must be a non-empty list", "code": "invalid_ids"}, status=400)
+
+    valid_actions = ("publish", "unpublish", "archive")
+    if action not in valid_actions:
+        return JsonResponse(
+            {"detail": f"action must be one of: {', '.join(valid_actions)}", "code": "invalid_action"},
+            status=400,
+        )
+
+    products = list(Product.objects.filter(id__in=product_ids))
+    found_ids = {p.id for p in products}
+    missing = [pid for pid in product_ids if pid not in found_ids]
+
+    updated = 0
+    skipped = 0
+    errors = []
+
+    with transaction.atomic():
+        for p in products:
+            if action == "publish":
+                if p.is_archived:
+                    skipped += 1
+                    errors.append(f"{p.name}: cannot publish an archived product")
+                    continue
+                if not p.is_published:
+                    p.is_published = True
+                    p.save(update_fields=["is_published"])
+                    updated += 1
+                else:
+                    skipped += 1
+            elif action == "unpublish":
+                if p.is_published:
+                    p.is_published = False
+                    p.save(update_fields=["is_published"])
+                    updated += 1
+                else:
+                    skipped += 1
+            elif action == "archive":
+                if not p.is_archived:
+                    p.is_archived = True
+                    p.is_published = False
+                    p.save(update_fields=["is_archived", "is_published"])
+                    updated += 1
+                else:
+                    skipped += 1
+
+    if missing:
+        errors.append(f"Product IDs not found: {missing}")
+
+    return JsonResponse({"updated": updated, "skipped": skipped, "errors": errors})
+
+
+# ---------------------------------------------------------------------------
+# CSV Export
+# ---------------------------------------------------------------------------
+
+@require_GET
+@require_staff_api
+def products_export_csv(request):
+    """GET /bo/api/products/export.csv — streamed CSV with same filters as list."""
+    from store.models import Product
+
+    qs = Product.objects.all()
+
+    q = request.GET.get("q", "").strip()
+    if q:
+        qs = qs.filter(Q(name__icontains=q) | Q(slug__icontains=q) | Q(sku__icontains=q))
+
+    is_active = request.GET.get("is_active")
+    if is_active == "true":
+        qs = qs.filter(is_active=True)
+    elif is_active == "false":
+        qs = qs.filter(is_active=False)
+
+    archived = request.GET.get("archived", "false").lower()
+    if archived == "true":
+        qs = qs.filter(is_archived=True)
+    else:
+        qs = qs.filter(is_archived=False)
+
+    is_published = request.GET.get("is_published")
+    if is_published == "true":
+        qs = qs.filter(is_published=True)
+    elif is_published == "false":
+        qs = qs.filter(is_published=False)
+
+    ordering = request.GET.get("ordering", "-updated_at")
+    allowed = ["-updated_at", "updated_at", "name", "-name", "-created_at", "created_at", "price_cents", "-price_cents"]
+    qs = qs.order_by(ordering if ordering in allowed else "-updated_at")
+
+    def generate():
+        yield "Name,SKU,Slug,Price,Weight (g),Active,Published,Limited Drop,Archived,Created,Updated\n"
+        for p in qs.iterator(chunk_size=200):
+            yield (
+                f'"{p.name}",'
+                f'"{p.sku or ""}",'
+                f'"{p.slug}",'
+                f"{p.price_cents},"
+                f"{p.weight_grams},"
+                f"{p.is_active},"
+                f"{p.is_published},"
+                f"{p.is_limited_drop},"
+                f"{p.is_archived},"
+                f"{p.created_at.isoformat()},"
+                f"{p.updated_at.isoformat()}\n"
+            )
+
+    response = StreamingHttpResponse(generate(), content_type="text/csv")
+    response["Content-Disposition"] = 'attachment; filename="products_export.csv"'
+    return response

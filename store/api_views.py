@@ -9,12 +9,17 @@ import json
 from django.conf import settings as django_settings
 from django.contrib.auth import authenticate, login, logout
 from django.core.paginator import Paginator
-from django.db.models import F, Q
+from django.db.models import Count, F, Q, Sum
+from django.db.models.functions import Coalesce
+from django.utils import timezone
 from django.http import JsonResponse
 from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.cache import cache_page
+from django.core.cache import cache
+from django_ratelimit.decorators import ratelimit
 
 from .categories import CATEGORIES, CATEGORY_BY_SLUG
-from .models import Order, OrderItem, Product, Profile
+from .models import Order, OrderItem, Product, ProductTag, Profile
 from .shapes import SHAPES
 from . import cart as cart_module
 from . import shipping
@@ -24,7 +29,7 @@ from . import shipping
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _product_to_dict(product: Product, *, include_gallery: bool = False) -> dict:
+def _product_to_dict(product: Product, *, include_gallery: bool = False, include_variants: bool = False, include_stock: bool = False) -> dict:
     """Serialize a Product to a JSON-safe dict."""
     data = {
         "id": product.id,
@@ -57,6 +62,23 @@ def _product_to_dict(product: Product, *, include_gallery: bool = False) -> dict
                 "is_primary": img.is_primary,
             })
         data["images"] = images
+    if include_variants:
+        variants = []
+        for variant in product.variants.all():
+            variants.append({
+                "id": variant.id,
+                "color_name": variant.color_name,
+                "color_hex": variant.color_hex,
+                "image_url": variant.image_url,
+                "is_default": variant.is_default,
+            })
+        data["variants"] = variants
+    if include_stock:
+        main_level = next(
+            (s for s in product.stock_levels.all() if s.location_id == "main"),
+            None,
+        )
+        data["available_quantity"] = main_level.available_quantity if main_level else None
     return data
 
 
@@ -89,7 +111,7 @@ def api_products(request) -> JsonResponse:
     """List active, published products with optional filters."""
     qs = Product.objects.filter(
         is_archived=False, is_published=True
-    ).prefetch_related("gallery_images")
+    ).prefetch_related("gallery_images", "tags")
 
     # Optional filters
     shape = request.GET.get("shape", "").strip()
@@ -117,22 +139,64 @@ def api_products(request) -> JsonResponse:
         for t in tokens:
             qs = qs.filter(Q(name__icontains=t) | Q(description__icontains=t))
 
+    # Optional tag filters (AND: product must have all selected tags)
+    water_type = request.GET.get("water_type", "").strip()
+    species_str = request.GET.get("species", "").strip()
+    depth_current_str = request.GET.get("depth_current", "").strip()
+    required_tag_slugs = []
+    if water_type:
+        required_tag_slugs.append(water_type)
+    if species_str:
+        required_tag_slugs.extend(s.strip() for s in species_str.split(",") if s.strip())
+    if depth_current_str:
+        required_tag_slugs.extend(s.strip() for s in depth_current_str.split(",") if s.strip())
+    if required_tag_slugs:
+        tags = ProductTag.objects.filter(slug__in=required_tag_slugs)
+        tag_slugs_found = set(tags.values_list("slug", flat=True))
+        tag_slugs_requested = set(required_tag_slugs)
+        if tag_slugs_requested <= tag_slugs_found:
+            qs = qs.filter(tags__in=tags).annotate(
+                matching_tag_count=Count("tags", filter=Q(tags__in=tags))
+            ).filter(matching_tag_count=len(required_tag_slugs)).distinct()
+
     # Sorting
     sort = request.GET.get("sort", "newest").strip().lower()
+    best_sellers_has_sales = None
+
     if sort == "price_asc":
         qs = qs.order_by("price_cents")
     elif sort == "price_desc":
         qs = qs.order_by("-price_cents")
     elif sort == "name":
         qs = qs.order_by("name")
+    elif sort in ("newest", "new_arrivals"):
+        qs = qs.order_by("-created_at")
+    elif sort == "best_sellers_14d":
+        cutoff = timezone.now() - timezone.timedelta(days=14)
+        paid_filter = Q(
+            order_items__order__status=Order.Status.PAID,
+            order_items__order__created_at__gte=cutoff,
+        )
+        qs = qs.annotate(
+            unique_orders_14d=Coalesce(
+                Count("order_items__order", distinct=True, filter=paid_filter), 0
+            ),
+            units_sold_14d=Coalesce(
+                Sum("order_items__quantity", filter=paid_filter), 0
+            ),
+        )
+        best_sellers_has_sales = Order.objects.filter(
+            status=Order.Status.PAID, created_at__gte=cutoff
+        ).exists()
+        qs = qs.order_by("-unique_orders_14d", "-units_sold_14d", "-created_at", "-id")
     else:
         qs = qs.order_by("-created_at")
 
     meta, items = _paginate(qs, request)
-    return JsonResponse({
-        **meta,
-        "results": [_product_to_dict(p) for p in items],
-    })
+    resp = {**meta, "results": [_product_to_dict(p) for p in items]}
+    if best_sellers_has_sales is not None:
+        resp["best_sellers_has_sales"] = best_sellers_has_sales
+    return JsonResponse(resp)
 
 
 @require_GET
@@ -164,9 +228,9 @@ def api_product_detail(request, slug: str) -> JsonResponse:
         kw_q = Q()
         for kw in cat["keywords"]:
             kw_q |= Q(name__icontains=kw) | Q(slug__icontains=kw)
-        related = Product.objects.filter(related_q & kw_q)[:8]
+        related = Product.objects.filter(related_q & kw_q).prefetch_related("gallery_images")[:8]
     else:
-        related = Product.objects.filter(related_q)[:8]
+        related = Product.objects.filter(related_q).prefetch_related("gallery_images")[:8]
 
     data = _product_to_dict(product, include_gallery=True)
     data["category"] = cat
@@ -179,6 +243,7 @@ def api_product_detail(request, slug: str) -> JsonResponse:
 # ---------------------------------------------------------------------------
 
 @require_GET
+@cache_page(60 * 60)  # Cache for 1 hour
 def api_categories(request) -> JsonResponse:
     """List all categories."""
     return JsonResponse({"categories": CATEGORIES})
@@ -203,6 +268,39 @@ def api_category_detail(request, slug: str) -> JsonResponse:
         "category": cat,
         "products": [_product_to_dict(p) for p in products],
     })
+
+
+# ---------------------------------------------------------------------------
+# Tags (for shop sidebar filters)
+# ---------------------------------------------------------------------------
+
+@require_GET
+@cache_page(60 * 60)  # Cache for 1 hour
+def api_tags(request) -> JsonResponse:
+    """List product tags grouped by category (water_type, species, depth_current).
+    Excludes color; used by the shop sidebar.
+    Always returns all three keys so the sidebar can show section headings even when empty."""
+    # Try cache first
+    cache_key = "api_tags_response"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return JsonResponse(cached)
+    
+    categories_for_sidebar = [
+        ProductTag.Category.WATER_TYPE,
+        ProductTag.Category.SPECIES,
+        ProductTag.Category.DEPTH_CURRENT,
+    ]
+    tags = ProductTag.objects.filter(
+        category__in=categories_for_sidebar
+    ).order_by("category", "name")
+    grouped = {cat: [] for cat in categories_for_sidebar}
+    for t in tags:
+        grouped[t.category].append({"slug": t.slug, "name": t.name})
+    
+    response_data = {"tags": grouped}
+    cache.set(cache_key, response_data, 60 * 60)  # Cache for 1 hour
+    return JsonResponse(response_data)
 
 
 # ---------------------------------------------------------------------------
@@ -236,7 +334,9 @@ def api_search(request) -> JsonResponse:
     for t in tokens:
         qs = qs.filter(Q(name__icontains=t) | Q(description__icontains=t))
 
-    products = list(qs.order_by("name")[:100])
+    # Paginated results
+    meta, items = _paginate(qs.order_by("name"), request, per_page=20)
+    products = items
 
     # Single result for multi-word query
     if len(tokens) > 1 and len(products) == 1:
@@ -248,8 +348,10 @@ def api_search(request) -> JsonResponse:
         })
 
     return JsonResponse({
+        **meta,
         "results": [_product_to_dict(p) for p in products],
         "query": q,
+        "exact_match": False,
     })
 
 
@@ -262,7 +364,7 @@ def api_limited_drops(request) -> JsonResponse:
     """Limited drop products (paginated, sortable)."""
     qs = Product.objects.filter(
         is_archived=False, is_published=True, is_limited_drop=True
-    ).prefetch_related("gallery_images")
+    ).prefetch_related("gallery_images", "stock_levels")
 
     sort = (request.GET.get("sort") or "newest").strip().lower()
     if sort == "oldest":
@@ -273,7 +375,7 @@ def api_limited_drops(request) -> JsonResponse:
     meta, items = _paginate(qs, request)
     return JsonResponse({
         **meta,
-        "results": [_product_to_dict(p) for p in items],
+        "results": [_product_to_dict(p, include_gallery=True, include_stock=True) for p in items],
         "sort": sort if sort in ("newest", "oldest") else "newest",
     })
 
@@ -284,17 +386,33 @@ def api_limited_drops(request) -> JsonResponse:
 
 @require_GET
 def api_home(request) -> JsonResponse:
-    """Homepage data: featured products, limited drop sidebar, shapes, shipping threshold."""
+    """Homepage data: featured products, highlight card products, shapes, shipping threshold."""
     from django.db.models.functions import Random
 
-    featured = Product.objects.filter(
-        is_archived=False, is_published=True
-    ).order_by("-created_at")[:8]
+    base_qs = Product.objects.filter(is_archived=False, is_published=True)
 
-    limited_qs = Product.objects.filter(
-        is_archived=False, is_published=True, is_limited_drop=True
-    )
+    featured = base_qs.order_by("-created_at")[:8]
+
+    limited_qs = base_qs.filter(is_limited_drop=True)
     limited_drop_product = limited_qs.order_by(Random()).first()
+
+    # Highlight card products (up to 4 each, randomized)
+    highlights_new = list(base_qs.order_by("-created_at")[:8])
+    highlights_limited = list(limited_qs.order_by(Random())[:4])
+
+    # Best sellers: top 4 by units sold in last 14 days
+    cutoff = timezone.now() - timezone.timedelta(days=14)
+    paid_filter = Q(
+        order_items__order__status=Order.Status.PAID,
+        order_items__order__created_at__gte=cutoff,
+    )
+    best_qs = base_qs.annotate(
+        units_sold_14d=Coalesce(Sum("order_items__quantity", filter=paid_filter), 0)
+    ).order_by("-units_sold_14d", "-created_at")[:4]
+    best_list = list(best_qs)
+    has_actual_sales = any(getattr(p, "units_sold_14d", 0) > 0 for p in best_list)
+    if not has_actual_sales:
+        best_list = list(base_qs.order_by(Random())[:4])
 
     threshold_cents = shipping.FREE_SHIPPING_THRESHOLD_CENTS
     return JsonResponse({
@@ -302,6 +420,9 @@ def api_home(request) -> JsonResponse:
         "limited_drop_product": (
             _product_to_dict(limited_drop_product) if limited_drop_product else None
         ),
+        "highlights_new": [_product_to_dict(p) for p in highlights_new],
+        "highlights_limited": [_product_to_dict(p) for p in highlights_limited],
+        "highlights_best_sellers": [_product_to_dict(p) for p in best_list],
         "shapes": SHAPES,
         "free_shipping_threshold_cents": threshold_cents,
         "free_shipping_threshold_formatted": (
@@ -316,6 +437,7 @@ def api_home(request) -> JsonResponse:
 # ---------------------------------------------------------------------------
 
 @require_GET
+@cache_page(60 * 30)  # Cache for 30 minutes (config may change more frequently)
 def api_config(request) -> JsonResponse:
     """Store configuration data (shapes, categories, shipping threshold)."""
     threshold_cents = shipping.FREE_SHIPPING_THRESHOLD_CENTS
@@ -328,6 +450,74 @@ def api_config(request) -> JsonResponse:
         ),
         "show_limited_drop": getattr(django_settings, "LIMITED_DROP_ENABLED", False),
     })
+
+
+# ---------------------------------------------------------------------------
+# Builder Results
+# ---------------------------------------------------------------------------
+
+@require_GET
+def api_builder_results(request) -> JsonResponse:
+    """Filter products by builder selections using AND logic (must have ALL tags)."""
+    water_type = request.GET.get("water_type", "").strip()
+    species_str = request.GET.get("species", "").strip()
+    depth_current_str = request.GET.get("depth_current", "").strip()
+    
+    if not water_type:
+        return JsonResponse({"error": "water_type is required"}, status=400)
+    
+    # Build list of required tag slugs
+    required_tag_slugs = []
+    
+    # Add water type tag
+    required_tag_slugs.append(water_type)
+    
+    # Add species tags
+    if species_str:
+        species_list = [s.strip() for s in species_str.split(",") if s.strip()]
+        required_tag_slugs.extend(species_list)
+    
+    # Add depth/current tags
+    if depth_current_str:
+        depth_current_list = [d.strip() for d in depth_current_str.split(",") if d.strip()]
+        required_tag_slugs.extend(depth_current_list)
+    
+    if not required_tag_slugs:
+        return JsonResponse({"error": "At least one selection is required"}, status=400)
+    
+    # Get ProductTag objects for the slugs
+    tags = ProductTag.objects.filter(slug__in=required_tag_slugs)
+    tag_slugs_found = set(tags.values_list("slug", flat=True))
+    tag_slugs_requested = set(required_tag_slugs)
+    
+    # Check if all requested tags exist
+    if tag_slugs_found != tag_slugs_requested:
+        missing = tag_slugs_requested - tag_slugs_found
+        return JsonResponse({
+            "error": f"Invalid tag slugs: {', '.join(missing)}"
+        }, status=400)
+    
+    # Filter products that have ALL required tags (AND logic)
+    # We use annotation to count matching tags and filter for exact match
+    qs = Product.objects.filter(
+        is_archived=False,
+        is_published=True,
+        tags__in=tags
+    ).prefetch_related("gallery_images", "variants", "tags").annotate(
+        matching_tag_count=Count("tags", filter=Q(tags__in=tags))
+    ).filter(
+        matching_tag_count=len(required_tag_slugs)  # Must have all tags
+    ).distinct()
+    
+    # Sort by creation date (newest first)
+    qs = qs.order_by("-created_at")
+    
+    meta, items = _paginate(qs, request)
+    resp = {
+        **meta,
+        "results": [_product_to_dict(p, include_variants=True) for p in items]
+    }
+    return JsonResponse(resp)
 
 
 # ---------------------------------------------------------------------------
@@ -350,13 +540,20 @@ def api_auth_me(request) -> JsonResponse:
             "id": request.user.id,
             "email": request.user.email,
             "is_member": profile_obj.is_member if profile_obj else False,
+            "is_staff": request.user.is_staff,
+            "is_superuser": request.user.is_superuser,
         },
     })
 
 
 @require_POST
+@ratelimit(key='ip', rate='5/m', method='POST', block=True)
 def api_auth_login(request) -> JsonResponse:
     """JSON login endpoint (wraps Django auth)."""
+    # Rate limit check (handled by decorator, but check if already rate limited)
+    if getattr(request, 'limited', False):
+        return JsonResponse({"error": "Too many login attempts. Please try again later."}, status=429)
+    
     try:
         data = json.loads(request.body)
     except json.JSONDecodeError:
@@ -391,6 +588,8 @@ def api_auth_login(request) -> JsonResponse:
             "id": user.id,
             "email": user.email,
             "is_member": profile_obj.is_member if profile_obj else False,
+            "is_staff": user.is_staff,
+            "is_superuser": user.is_superuser,
         },
     })
 
@@ -403,8 +602,13 @@ def api_auth_logout(request) -> JsonResponse:
 
 
 @require_POST
+@ratelimit(key='ip', rate='3/m', method='POST', block=True)
 def api_auth_signup(request) -> JsonResponse:
     """JSON signup endpoint (creates user via Django)."""
+    # Rate limit check
+    if getattr(request, 'limited', False):
+        return JsonResponse({"error": "Too many signup attempts. Please try again later."}, status=429)
+    
     try:
         data = json.loads(request.body)
     except json.JSONDecodeError:
@@ -449,8 +653,13 @@ def api_auth_signup(request) -> JsonResponse:
 
 
 @require_POST
+@ratelimit(key='ip', rate='3/m', method='POST', block=True)
 def api_auth_password_reset(request) -> JsonResponse:
     """JSON password reset request (sends email via allauth)."""
+    # Rate limit check
+    if getattr(request, 'limited', False):
+        return JsonResponse({"success": True}, status=200)  # Always return success to prevent email enumeration
+    
     try:
         data = json.loads(request.body)
     except json.JSONDecodeError:
@@ -540,11 +749,11 @@ def api_orders(request) -> JsonResponse:
     if not request.user.is_authenticated:
         return JsonResponse({"error": "Authentication required"}, status=401)
 
-    orders = (
-        Order.objects.filter(user=request.user)
-        .prefetch_related("items")
-        .order_by("-created_at")[:20]
-    )
+    # Paginated order history
+    qs = Order.objects.filter(user=request.user).prefetch_related("items").order_by("-created_at")
+    meta, items = _paginate(qs, request, per_page=20)
+    
+    orders = items
 
     results = []
     for order in orders:
@@ -569,4 +778,7 @@ def api_orders(request) -> JsonResponse:
             ],
         })
 
-    return JsonResponse({"orders": results})
+    return JsonResponse({
+        **meta,
+        "orders": results,
+    })

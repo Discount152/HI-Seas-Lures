@@ -1,11 +1,17 @@
+"use client";
+
 import Link from "next/link";
-import { djangoBaseUrl } from "@/lib/django";
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import { djangoLoginUrl } from "@/lib/django";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import EmergencyAdminLink from "@/components/bo/EmergencyAdminLink";
 
-export default function LoginPage() {
-  const loginUrl = `${djangoBaseUrl()}/accounts/login/`;
+function LoginContent() {
+  const searchParams = useSearchParams();
+  const nextPath = searchParams.get("next") ?? undefined;
+  const loginUrl = djangoLoginUrl(nextPath || "/dashboard");
   return (
     <main className="min-h-screen flex items-center justify-center p-6 bg-white">
       <div className="w-full max-w-lg">
@@ -37,5 +43,13 @@ export default function LoginPage() {
         </Card>
       </div>
     </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<main className="min-h-screen flex items-center justify-center p-6 bg-white"><div className="text-sm text-gray-500">Loading…</div></main>}>
+      <LoginContent />
+    </Suspense>
   );
 }

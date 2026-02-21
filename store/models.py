@@ -1,23 +1,53 @@
 import uuid
+import re
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.core.validators import RegexValidator
+from django.core.validators import RegexValidator, MinValueValidator
 from django.db import models
 
 User = get_user_model()
 
 
+# ---------------------------------------------------------------------------
+# Validators
+# ---------------------------------------------------------------------------
+
+def validate_phone_number(value: str) -> None:
+    """Validate phone number format (international format preferred)."""
+    if not value:
+        return
+    # Allow digits, spaces, +, -, (, )
+    phone_pattern = re.compile(r'^[\d\s\+\-\(\)]+$')
+    if not phone_pattern.match(value):
+        raise ValidationError("Phone number contains invalid characters. Use digits, spaces, +, -, (, or ).")
+    # Remove non-digits for length check
+    digits_only = re.sub(r'\D', '', value)
+    if len(digits_only) < 7 or len(digits_only) > 15:
+        raise ValidationError("Phone number must be between 7 and 15 digits.")
+
+
+def validate_postcode(value: str) -> None:
+    """Validate postcode format (basic validation, country-specific rules vary)."""
+    if not value:
+        return
+    # Basic validation: alphanumeric, spaces, dashes allowed
+    # Length typically 4-10 characters
+    postcode_pattern = re.compile(r'^[A-Za-z0-9\s\-]{4,10}$')
+    if not postcode_pattern.match(value):
+        raise ValidationError("Postcode format is invalid. Use 4-10 alphanumeric characters, spaces, or dashes.")
+
+
 class Profile(models.Model):
     """User profile with shipping address and membership info."""
     user = models.OneToOneField(User, on_delete=models.CASCADE)
-    phone = models.CharField(max_length=32, blank=True)
+    phone = models.CharField(max_length=32, blank=True, validators=[validate_phone_number])
     
     # Default shipping address
     shipping_name = models.CharField(max_length=120, blank=True)
     shipping_street = models.CharField(max_length=200, blank=True)
     shipping_city = models.CharField(max_length=100, blank=True)
-    shipping_postcode = models.CharField(max_length=16, blank=True)
+    shipping_postcode = models.CharField(max_length=16, blank=True, validators=[validate_postcode])
     
     # Stripe customer
     stripe_customer_id = models.CharField(max_length=255, blank=True, db_index=True)
@@ -27,6 +57,29 @@ class Profile(models.Model):
     
     def __str__(self):
         return f"Profile for {self.user.email}"
+
+
+class ProductTag(models.Model):
+    """Tags for categorizing products (water type, species, depth/current, color)."""
+    class Category(models.TextChoices):
+        WATER_TYPE = "water_type", "Water Type"
+        SPECIES = "species", "Species"
+        DEPTH_CURRENT = "depth_current", "Depth & Current"
+        COLOR = "color", "Color"
+    
+    name = models.CharField(max_length=50, unique=True)
+    slug = models.SlugField(max_length=50, unique=True)
+    category = models.CharField(max_length=20, choices=Category.choices, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        ordering = ["category", "name"]
+        indexes = [
+            models.Index(fields=["category", "slug"]),
+        ]
+    
+    def __str__(self) -> str:
+        return f"{self.get_category_display()}: {self.name}"
 
 
 class Product(models.Model):
@@ -47,7 +100,9 @@ class Product(models.Model):
         verbose_name="SKU",
     )
     description = models.TextField(blank=True)
-    price_cents = models.PositiveIntegerField()
+    price_cents = models.PositiveIntegerField(
+        validators=[MinValueValidator(1, message="Price must be greater than 0.")]
+    )
     weight_grams = models.PositiveIntegerField(
         default=500,
         help_text="Product weight in grams (used for shipping calculation)"
@@ -66,6 +121,7 @@ class Product(models.Model):
     limited_drop_released_at = models.DateTimeField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    tags = models.ManyToManyField(ProductTag, blank=True, related_name="products")
 
     def clean(self):
         """Normalize SKU: strip whitespace, uppercase, convert empty string to None."""
@@ -286,13 +342,13 @@ class Order(models.Model):
 
     # Customer contact
     email = models.EmailField(db_index=True)
-    phone = models.CharField(max_length=32, blank=True)
+    phone = models.CharField(max_length=32, blank=True, validators=[validate_phone_number])
 
     # Shipping address
     shipping_name = models.CharField(max_length=120)
     shipping_street = models.CharField(max_length=200)
     shipping_city = models.CharField(max_length=100)
-    shipping_postcode = models.CharField(max_length=16)
+    shipping_postcode = models.CharField(max_length=16, validators=[validate_postcode])
     shipping_country = models.CharField(max_length=2, default="NL")
 
     # Money (all in cents)
@@ -304,6 +360,14 @@ class Order(models.Model):
 
     # Stripe
     stripe_payment_intent_id = models.CharField(max_length=255, blank=True, db_index=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["status", "created_at"], name="order_status_created_idx"),
+            models.Index(fields=["user", "status", "created_at"], name="order_user_status_created_idx"),
+            models.Index(fields=["email", "created_at"], name="order_email_created_idx"),
+        ]
+        ordering = ["-created_at"]
 
     def __str__(self):
         return f"Order {self.id} - {self.status}"
@@ -327,6 +391,42 @@ class OrderItem(models.Model):
 
     def __str__(self):
         return f"{self.quantity}x {self.product_name}"
+
+
+class ProductVariant(models.Model):
+    """Color variants for products with variant-specific images."""
+    product = models.ForeignKey(
+        Product,
+        related_name="variants",
+        on_delete=models.CASCADE
+    )
+    color_name = models.CharField(max_length=50)
+    color_hex = models.CharField(max_length=7, blank=True, help_text="Hex color code (e.g., #FF0000)")
+    image = models.ImageField(
+        upload_to="products/variants/",
+        blank=True,
+        null=True,
+        help_text="Variant-specific product image"
+    )
+    is_default = models.BooleanField(default=False, db_index=True)
+    sort_order = models.PositiveIntegerField(default=0, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        ordering = ["sort_order", "id"]
+        indexes = [
+            models.Index(fields=["product", "is_default"]),
+        ]
+    
+    def __str__(self) -> str:
+        return f"{self.product.name} - {self.color_name}"
+    
+    @property
+    def image_url(self) -> str:
+        """Return variant image URL or empty string."""
+        if self.image:
+            return self.image.url
+        return ""
 
 
 class ProductImage(models.Model):

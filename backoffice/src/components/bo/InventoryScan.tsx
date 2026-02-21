@@ -35,7 +35,8 @@ export function InventoryScan({ initialSku }: InventoryScanProps) {
   const [lastMovement, setLastMovement] = useState<LastMovement | null>(null);
   const [sameSkuWarn, setSameSkuWarn] = useState(false);
   const lastScannedSkuRef = useRef<{ sku: string; at: number } | null>(null);
-  const [scanner, setScanner] = useState<any>(null);
+  // Html5Qrcode instance from dynamic import (stop/clear may return void or Promise<void>)
+  const [scanner, setScanner] = useState<{ stop: () => void | Promise<void>; clear: () => void | Promise<void> } | null>(null);
   const scanRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -196,8 +197,8 @@ export function InventoryScan({ initialSku }: InventoryScanProps) {
   useEffect(() => {
     return () => {
       if (scanner) {
-        scanner.stop().catch(() => {});
-        scanner.clear().catch(() => {});
+        Promise.resolve(scanner.stop()).catch(() => {});
+        Promise.resolve(scanner.clear()).catch(() => {});
       }
     };
   }, [scanner]);

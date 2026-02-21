@@ -1,17 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Search, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Search, RefreshCw, ExternalLink, Users } from "lucide-react";
 import PageHeader from "@/components/bo/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { DataTable, TBody, THead, TD, TH, TR } from "@/components/ui/Table";
 import { CustomerDetailDrawer } from "@/components/bo/CustomerDetailDrawer";
 import { getCustomersList, getCustomersSummary, type CustomerListItem, type CustomersSummaryResponse } from "@/lib/metrics";
-
-function formatCents(cents: number) {
-  return `€${(cents / 100).toFixed(2)}`;
-}
+import { storefrontBaseUrl } from "@/lib/django";
+import { formatCents } from "@/lib/format";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { useDebounce } from "@/hooks/useDebounce";
 
 export default function CustomersPage() {
   const [filters, setFilters] = useState<{ q?: string; user_type?: string; is_member?: string }>({});
@@ -20,14 +20,16 @@ export default function CustomersPage() {
   const [page, setPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
-  const [isLoadingSummary, setIsLoadingSummary] = useState(true);
   const [error, setError] = useState(false);
   const [selectedCustomerEmailKey, setSelectedCustomerEmailKey] = useState<string | null>(null);
 
-  const fetchCustomers = async () => {
+  // Debounce search query to avoid excessive API calls
+  const debouncedSearchQuery = useDebounce(filters.q, 400);
+
+  const fetchCustomers = useCallback(async () => {
     setIsLoading(true);
     setError(false);
-    const { status, data } = await getCustomersList({ ...filters, page });
+    const { status, data } = await getCustomersList({ ...filters, q: debouncedSearchQuery, page });
     if (status === 200 && data) {
       setCustomers(data.results);
       setTotalCount(data.count);
@@ -35,24 +37,22 @@ export default function CustomersPage() {
       setError(true);
     }
     setIsLoading(false);
-  };
+  }, [filters, debouncedSearchQuery, page]);
 
-  const fetchSummary = async () => {
-    setIsLoadingSummary(true);
+  const fetchSummary = useCallback(async () => {
     const { status, data } = await getCustomersSummary({});
     if (status === 200 && data) {
       setSummary(data);
     }
-    setIsLoadingSummary(false);
-  };
-
-  useEffect(() => {
-    fetchCustomers();
-  }, [filters, page]);
-
-  useEffect(() => {
-    fetchSummary();
   }, []);
+
+  useEffect(() => {
+    queueMicrotask(() => fetchCustomers());
+  }, [fetchCustomers]);
+
+  useEffect(() => {
+    queueMicrotask(() => fetchSummary());
+  }, [fetchSummary]);
 
   return (
     <div className="space-y-6">
@@ -60,12 +60,53 @@ export default function CustomersPage() {
         title="Customers"
         subtitle="Customer analytics and management"
         right={
-          <Button variant="secondary" size="sm" onClick={() => { fetchCustomers(); fetchSummary(); }}>
-            <RefreshCw className="h-4 w-4 mr-1" />
-            Refresh
-          </Button>
+          <div className="flex items-center gap-2">
+            <a
+              href={storefrontBaseUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-sm text-gray-600 hover:text-gray-900 border border-gray-300 rounded-lg hover:bg-gray-50"
+            >
+              <ExternalLink className="h-4 w-4" />
+              View storefront
+            </a>
+            <Button variant="secondary" size="sm" onClick={() => { fetchCustomers(); fetchSummary(); }}>
+              <RefreshCw className="h-4 w-4 mr-1" />
+              Refresh
+            </Button>
+          </div>
         }
       />
+
+      {/* Summary KPIs — Phase 2: new vs returning, CLV, retention */}
+      {summary?.kpis != null && (
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+          <Card>
+            <CardHeader><CardTitle className="text-xs font-medium text-gray-500">Unique customers</CardTitle></CardHeader>
+            <CardContent><div className="text-xl font-bold text-gray-900">{summary.kpis.unique_customers.toLocaleString()}</div></CardContent>
+          </Card>
+          <Card>
+            <CardHeader><CardTitle className="text-xs font-medium text-gray-500">New</CardTitle></CardHeader>
+            <CardContent><div className="text-xl font-bold text-gray-900">{summary.kpis.new_customers.toLocaleString()}</div></CardContent>
+          </Card>
+          <Card>
+            <CardHeader><CardTitle className="text-xs font-medium text-gray-500">Returning</CardTitle></CardHeader>
+            <CardContent><div className="text-xl font-bold text-gray-900">{summary.kpis.returning_customers.toLocaleString()}</div></CardContent>
+          </Card>
+          <Card>
+            <CardHeader><CardTitle className="text-xs font-medium text-gray-500">Repeat rate</CardTitle></CardHeader>
+            <CardContent><div className="text-xl font-bold text-gray-900">{summary.kpis.repeat_purchase_rate != null ? `${(summary.kpis.repeat_purchase_rate * 100).toFixed(1)}%` : "—"}</div></CardContent>
+          </Card>
+          <Card>
+            <CardHeader><CardTitle className="text-xs font-medium text-gray-500">Avg orders/customer</CardTitle></CardHeader>
+            <CardContent><div className="text-xl font-bold text-gray-900">{summary.kpis.avg_orders_per_customer != null ? summary.kpis.avg_orders_per_customer.toFixed(1) : "—"}</div></CardContent>
+          </Card>
+          <Card>
+            <CardHeader><CardTitle className="text-xs font-medium text-gray-500">Avg. lifetime value</CardTitle></CardHeader>
+            <CardContent><div className="text-xl font-bold text-gray-900">{summary.kpis.avg_lifetime_spend_cents != null ? formatCents(summary.kpis.avg_lifetime_spend_cents) : "—"}</div></CardContent>
+          </Card>
+        </div>
+      )}
 
       {/* Filters */}
       <Card>
@@ -178,7 +219,7 @@ export default function CustomersPage() {
           ) : error ? (
             <div className="text-center text-red-600 py-12">Failed to load customers</div>
           ) : customers.length === 0 ? (
-            <div className="text-center text-gray-500 py-12">No customers found</div>
+            <EmptyState icon={Users} title="No customers found" description="Customers will appear here once they place orders or sign up." />
           ) : (
             <>
               <DataTable>
@@ -195,7 +236,6 @@ export default function CustomersPage() {
                     <TR
                       key={customer.email_key}
                       onClick={() => setSelectedCustomerEmailKey(customer.email_key)}
-                      className="cursor-pointer hover:bg-gray-50"
                     >
                       <TD className="font-medium">{customer.email}</TD>
                       <TD align="center">{customer.lifetime_orders_count}</TD>

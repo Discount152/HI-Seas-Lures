@@ -7,6 +7,12 @@ export type MeResponse = {
   can_emergency_admin: boolean;
   email: string;
   name: string;
+  permissions: string[];
+  groups: string[];
+  /** True when the user must set a new password (e.g. after invite). */
+  must_change_password?: boolean;
+  /** Phase 8: role label derived from permissions. */
+  role?: string;
 };
 
 export async function getMe(): Promise<{ status: number; data: MeResponse | null }> {

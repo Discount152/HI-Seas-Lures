@@ -146,6 +146,35 @@ export async function getVisitorsWeekCompare(): Promise<{
   return { status: res.status, data };
 }
 
+export type VisitorsRangeCompareResponse = {
+  visitors: number;
+  compare?: { visitors: number };
+};
+
+export async function getVisitorsRangeCompare(params: {
+  range: string;
+  compare?: boolean;
+}): Promise<{ status: number; data: VisitorsRangeCompareResponse | null }> {
+  const searchParams = new URLSearchParams();
+  searchParams.set("range", params.range);
+  if (params.compare) searchParams.set("compare", "1");
+  const res = await fetch(
+    `${djangoBaseUrl()}/bo/api/metrics/visitors-range-compare/?${searchParams.toString()}`,
+    {
+      method: "GET",
+      credentials: "include",
+      headers: { Accept: "application/json" },
+    }
+  );
+  let data: VisitorsRangeCompareResponse | null = null;
+  try {
+    data = (await res.json()) as VisitorsRangeCompareResponse;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
 // =====================================================
 // ORDERS API
 // =====================================================
@@ -242,6 +271,7 @@ export type OrderDetailResponse = {
     id: number;
     product_id: number;
     product_name: string;
+    product_slug?: string | null;
     unit_price_cents: number;
     quantity: number;
     line_total_cents: number;
@@ -291,6 +321,7 @@ export type OrdersSummaryResponse = {
   compare?: {
     net_merch_sales_cents: number;
     orders_paid: number;
+    aov_cents: number;
   };
 };
 
@@ -324,7 +355,8 @@ export async function getOrdersSummary(params: {
 // PRODUCTS API — re-export canonical types from products.ts
 // =====================================================
 
-export type { ProductListItem, ProductsListResponse } from "@/lib/products";
+import type { ProductListItem, ProductsListResponse } from "@/lib/products";
+export type { ProductListItem, ProductsListResponse };
 
 export async function getProductsList(params: {
   q?: string;
@@ -448,9 +480,11 @@ export type ProductsSummaryResponse = {
   kpis: {
     active_products: number;
     out_of_stock: number;
+    published: number;
     products_sold: number;
     units_sold: number;
     revenue_cents: number;
+    low_stock_count?: number;
   };
   top_by_revenue: Array<{
     product_id: number;
@@ -601,16 +635,22 @@ export type CustomersSummaryResponse = {
     returning_customers: number;
     repeat_purchase_rate: number;
     avg_orders_per_customer: number;
+    avg_lifetime_spend_cents?: number;
+  };
+  compare?: {
+    unique_customers: number;
   };
 };
 
 export async function getCustomersSummary(params: {
   date_from?: string;
   date_to?: string;
+  compare?: boolean;
 }): Promise<{ status: number; data: CustomersSummaryResponse | null }> {
   const searchParams = new URLSearchParams();
   if (params.date_from) searchParams.set("date_from", params.date_from);
   if (params.date_to) searchParams.set("date_to", params.date_to);
+  if (params.compare) searchParams.set("compare", "1");
 
   const res = await fetch(`${djangoBaseUrl()}/bo/api/pages/customers/summary/?${searchParams.toString()}`, {
     method: "GET",
@@ -749,6 +789,40 @@ export async function getDiscountsSummary(params: { range?: string }): Promise<{
     data = null;
   }
 
+  return { status: res.status, data };
+}
+
+// =====================================================
+// FINANCE (Phase 5)
+// =====================================================
+
+export type FinanceSummaryResponse = {
+  kpis: {
+    revenue_cents: number;
+    cogs_cents: number;
+    gross_profit_cents: number;
+    tax_cents: number;
+    orders_count: number;
+  };
+  series_daily: Array<{ date: string; revenue_cents: number }>;
+};
+
+export async function getFinanceSummary(params: { range?: string }): Promise<{
+  status: number;
+  data: FinanceSummaryResponse | null;
+}> {
+  const searchParams = new URLSearchParams();
+  if (params.range) searchParams.set("range", params.range);
+  const res = await fetch(
+    `${djangoBaseUrl()}/bo/api/pages/finance/summary/?${searchParams.toString()}`,
+    { method: "GET", credentials: "include", headers: { Accept: "application/json" } }
+  );
+  let data: FinanceSummaryResponse | null = null;
+  try {
+    data = (await res.json()) as FinanceSummaryResponse;
+  } catch {
+    data = null;
+  }
   return { status: res.status, data };
 }
 

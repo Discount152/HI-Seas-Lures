@@ -24,6 +24,7 @@ class BackofficePermission(models.Model):
             ("manage_customers", "Can edit customer info"),
             ("view_discounts", "Can view discount analytics"),
             ("manage_discounts", "Can manage discounts"),
+            ("view_finance", "Can view finance & accounting"),
             ("manage_settings", "Can manage backoffice settings"),
             ("view_product_tags", "Can view product tags (shop filters)"),
             ("manage_product_tags", "Can create/edit/delete product tags"),
@@ -56,3 +57,18 @@ class AuditLog(models.Model):
 
     def __str__(self):
         return f"[{self.created_at:%Y-%m-%d %H:%M}] {self.user} → {self.action}"
+
+
+class StaffRequirePasswordChange(models.Model):
+    """
+    One record per staff user who must change their password on next login.
+    Created when inviting with "force password change"; removed after they set a new password.
+    """
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="staff_require_password_change",
+    )
+
+    class Meta:
+        db_table = "bo_staff_require_password_change"

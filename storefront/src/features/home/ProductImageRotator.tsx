@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import type { Product } from "@/lib/api";
 import { djangoMediaUrl } from "@/lib/django";
@@ -86,8 +87,8 @@ export default function ProductImageRotator({
 
   if (count === 0) {
     return (
-      <div className="relative w-full h-56 bg-slate-100 flex items-center justify-center p-3 rounded-t-3xl">
-        <span className="text-slate-300 text-sm">—</span>
+      <div className="relative w-full h-52 bg-slate-100 flex items-center justify-center rounded-t-2xl">
+        <span className="text-slate-300 text-sm">&mdash;</span>
       </div>
     );
   }
@@ -95,7 +96,7 @@ export default function ProductImageRotator({
   return (
     <div
       ref={containerRef}
-      className="relative w-full bg-white flex flex-col"
+      className="relative w-full flex flex-col"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -106,9 +107,9 @@ export default function ProductImageRotator({
       role="region"
       aria-label="Product image carousel"
     >
-      <div className="relative h-56 overflow-hidden rounded-t-3xl">
+      <div className="relative h-52 overflow-hidden rounded-t-2xl">
         <div
-          className="flex h-full transition-transform duration-300 ease-out"
+          className="flex h-full transition-transform duration-500 ease-out"
           style={{
             width: `${count * 100}%`,
             transform: `translateX(-${(index * 100) / count}%)`,
@@ -117,18 +118,19 @@ export default function ProductImageRotator({
           {items.map((p) => (
             <div
               key={p.id}
-              className="flex-shrink-0 h-full flex items-center justify-center p-3"
+              className="flex-shrink-0 h-full relative"
               style={{ width: `${100 / count}%` }}
             >
               <Link
                 href={linkTo ?? `/products/${p.slug}`}
-                className="block w-full h-full focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-inset rounded-lg overflow-hidden"
+                className="block w-full h-full focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-inset overflow-hidden"
               >
-                <img
+                <Image
                   src={djangoMediaUrl(p.image_url)}
                   alt={p.name}
-                  className="h-full w-full object-cover"
-                  loading="lazy"
+                  fill
+                  className="object-cover"
+                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                   draggable={false}
                 />
               </Link>
@@ -144,7 +146,7 @@ export default function ProductImageRotator({
                 e.preventDefault();
                 goPrev();
               }}
-              className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/30 hover:bg-black/50 text-white flex items-center justify-center transition-colors focus:outline-none focus:ring-2 focus:ring-white"
+              className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/30 hover:bg-black/50 text-white flex items-center justify-center transition-colors focus:outline-none focus:ring-2 focus:ring-white z-10"
               aria-label="Previous slide"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -157,7 +159,7 @@ export default function ProductImageRotator({
                 e.preventDefault();
                 goNext();
               }}
-              className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/30 hover:bg-black/50 text-white flex items-center justify-center transition-colors focus:outline-none focus:ring-2 focus:ring-white"
+              className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/30 hover:bg-black/50 text-white flex items-center justify-center transition-colors focus:outline-none focus:ring-2 focus:ring-white z-10"
               aria-label="Next slide"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -169,7 +171,7 @@ export default function ProductImageRotator({
       </div>
 
       {count > 1 && (
-        <div className="flex items-center justify-center gap-2 py-2">
+        <div className="flex items-center justify-center gap-2 py-2 bg-slate-100">
           <div className="flex gap-1.5" role="tablist" aria-label="Slide indicators">
             {items.map((_, i) => (
               <button
@@ -188,9 +190,6 @@ export default function ProductImageRotator({
               />
             ))}
           </div>
-          <span className="hidden sm:block text-xs text-slate-500 ml-2">
-            {index + 1}/{count}
-          </span>
         </div>
       )}
     </div>

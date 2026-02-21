@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import type { Product } from "@/lib/api";
 import { fetchProducts } from "@/lib/api";
 import ProductCard from "@/components/ProductCard";
+import PageHeroBand from "@/components/layout/PageHeroBand";
+import { Container } from "@/components/ui";
 
 export default function ProductListPage() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -17,22 +19,31 @@ export default function ProductListPage() {
   }, []);
 
   return (
-    <>
-      <h1 className="text-2xl font-semibold mb-6">All Products</h1>
+    <div className="min-h-screen surface-wash text-slate-900">
+      <PageHeroBand
+        title="All Products"
+        subtitle="Soft plastics for every bite"
+        imageSrc="/images/shop-hero.png"
+        imageClassName="object-[center_45%]"
+      />
 
-      {loading ? (
-        <div className="flex items-center justify-center py-20">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white" />
-        </div>
-      ) : products.length === 0 ? (
-        <p className="muted text-center py-20">No products available yet.</p>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {products.map((p) => (
-            <ProductCard key={p.id} product={p} />
-          ))}
-        </div>
-      )}
-    </>
+      <Container className="mt-8 md:mt-12 pb-12">
+        <h2 className="text-xl font-semibold text-slate-900 mb-6">All Products</h2>
+
+        {loading ? (
+          <div className="flex items-center justify-center py-20">
+            <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
+          </div>
+        ) : products.length === 0 ? (
+          <p className="text-slate-600 text-center py-20">No products available yet.</p>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {products.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
+        )}
+      </Container>
+    </div>
   );
 }

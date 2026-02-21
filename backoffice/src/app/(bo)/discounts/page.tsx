@@ -1,52 +1,25 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { RefreshCw, ExternalLink } from "lucide-react";
 import PageHeader from "@/components/bo/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { getDiscountsSummary, type DiscountsSummaryResponse } from "@/lib/metrics";
-
-function formatCents(cents: number) {
-  return `€${(cents / 100).toFixed(2)}`;
-}
-
-function polyline(values: number[], width: number, height: number, pad: number): string {
-  const n = values.length;
-  if (n === 0) return "";
-  const maxV = Math.max(...values, 1);
-  const w = Math.max(width - pad * 2, 1);
-  const h = Math.max(height - pad * 2, 1);
-  return values
-    .map((v, i) => {
-      const x = pad + (n === 1 ? w / 2 : (i / (n - 1)) * w);
-      const y = pad + (1 - v / maxV) * h;
-      return `${x.toFixed(2)},${y.toFixed(2)}`;
-    })
-    .join(" ");
-}
+import { storefrontBaseUrl } from "@/lib/django";
+import { formatCents } from "@/lib/format";
+import { polyline } from "@/lib/chart-utils";
+import { useBoFetch } from "@/lib/useBoFetch";
 
 export default function DiscountsPage() {
-  const [summary, setSummary] = useState<DiscountsSummaryResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(false);
   const [range, setRange] = useState("30d");
+  const fetcher = useCallback(
+    () => getDiscountsSummary({ range }),
+    [range]
+  );
+  const { data: summary, isLoading, error, refetch } = useBoFetch<DiscountsSummaryResponse>({ fetcher });
 
-  const fetchSummary = async () => {
-    setIsLoading(true);
-    setError(false);
-    const { status, data } = await getDiscountsSummary({ range });
-    if (status === 200 && data) {
-      setSummary(data);
-    } else {
-      setError(true);
-    }
-    setIsLoading(false);
-  };
-
-  useEffect(() => {
-    fetchSummary();
-  }, [range]);
+  const hasNoData = summary && summary.kpis.discounted_orders_count === 0 && summary.kpis.total_discount_cents === 0;
 
   const chartData = useMemo(() => {
     if (!summary?.series_daily) return null;
@@ -70,15 +43,37 @@ export default function DiscountsPage() {
         title="Discounts"
         subtitle="Discount impact analytics (no coupon codes yet)"
         right={
-          <Button variant="secondary" size="sm" onClick={fetchSummary}>
-            <RefreshCw className="h-4 w-4 mr-1" />
-            Refresh
-          </Button>
+          <div className="flex items-center gap-2">
+            <a
+              href={storefrontBaseUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-sm text-gray-600 hover:text-gray-900 border border-gray-300 rounded-lg hover:bg-gray-50"
+            >
+              <ExternalLink className="h-4 w-4" />
+              View storefront
+            </a>
+            <Button variant="secondary" size="sm" onClick={refetch}>
+              <RefreshCw className="h-4 w-4 mr-1" />
+              Refresh
+            </Button>
+          </div>
         }
       />
 
+      {/* Empty state: API succeeded but no discount data */}
+      {hasNoData && (
+        <Card>
+          <CardContent className="py-12">
+            <div className="text-center text-gray-600">
+              No discount data yet. Data will appear once you have paid orders with discounts in the selected period.
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* KPIs */}
-      {summary && (
+      {summary && !hasNoData && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           <Card>
             <CardHeader>
@@ -132,7 +127,7 @@ export default function DiscountsPage() {
       )}
 
       {/* Charts */}
-      {summary && chartData && (
+      {summary && !hasNoData && chartData && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <Card>
             <CardHeader>
@@ -143,9 +138,10 @@ export default function DiscountsPage() {
                   onChange={(e) => setRange(e.target.value)}
                   className="text-xs border border-gray-300 rounded px-2 py-1 bg-white"
                 >
-                  <option value="7d">7 Days</option>
-                  <option value="14d">14 Days</option>
-                  <option value="30d">30 Days</option>
+                  <option value="7d">7 days</option>
+                  <option value="14d">14 days</option>
+                  <option value="30d">30 days</option>
+                  <option value="90d">90 days</option>
                 </select>
               </div>
             </CardHeader>
@@ -213,7 +209,15 @@ export default function DiscountsPage() {
       {error && (
         <Card>
           <CardContent className="py-12">
-            <div className="text-center text-red-600">Failed to load discount analytics</div>
+            <div className="flex flex-col items-center gap-3 text-center">
+              <span className="text-gray-600">
+                No discount analytics available. This may be because there&apos;s no data yet or the server couldn&apos;t be reached.
+              </span>
+              <Button variant="secondary" size="sm" onClick={refetch}>
+                <RefreshCw className="h-4 w-4 mr-1" />
+                Try again
+              </Button>
+            </div>
           </CardContent>
         </Card>
       )}

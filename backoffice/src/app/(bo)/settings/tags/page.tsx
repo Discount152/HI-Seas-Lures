@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import PageHeader from "@/components/bo/PageHeader";
-import { Card, CardContent } from "@/components/ui/Card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { DataTable, THead, TH, TBody, TR, TD } from "@/components/ui/Table";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { useMe } from "@/components/bo/me-context";
@@ -29,9 +31,11 @@ export default function ProductTagsPage() {
   const canView = me.permissions?.includes("bo.view_product_tags") ?? false;
   const canManage = me.permissions?.includes("bo.manage_product_tags") ?? false;
 
-  const [data, setData] = useState<{ results: ProductTagItem[]; count: number } | null>(null);
+  const [tags, setTags] = useState<ProductTagItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [categoryFilter, setCategoryFilter] = useState<ProductTagCategory | "">("");
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+
+  // Create / edit modal
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTag, setEditingTag] = useState<ProductTagItem | null>(null);
   const [formName, setFormName] = useState("");
@@ -39,27 +43,46 @@ export default function ProductTagsPage() {
   const [formCategory, setFormCategory] = useState<ProductTagCategory>("water_type");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<number | null>(null);
+
+  // Delete confirmation
+  const [deleteTarget, setDeleteTarget] = useState<ProductTagItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const fetchTags = useCallback(async () => {
     setLoading(true);
-    const { status, data: res } = await listTags(
-      categoryFilter ? { category: categoryFilter as ProductTagCategory } : undefined
-    );
-    if (status === 200 && res) setData(res);
-    else setData({ results: [], count: 0 });
+    const { status, data } = await listTags();
+    if (status === 200 && data) setTags(data.results);
+    else setTags([]);
     setLoading(false);
-  }, [categoryFilter]);
+  }, []);
 
   useEffect(() => {
-    if (canView) fetchTags();
+    queueMicrotask(() => { if (canView) fetchTags(); });
   }, [canView, fetchTags]);
 
-  const openCreate = () => {
+  const grouped = useMemo(() => {
+    const map: Record<string, ProductTagItem[]> = {};
+    for (const cat of CATEGORIES) map[cat] = [];
+    for (const tag of tags) {
+      if (map[tag.category]) map[tag.category].push(tag);
+    }
+    return map;
+  }, [tags]);
+
+  const totalCount = tags.length;
+  const categoriesUsed = CATEGORIES.filter((c) => grouped[c].length > 0).length;
+
+  const toggleCollapse = (cat: string) =>
+    setCollapsed((prev) => ({ ...prev, [cat]: !prev[cat] }));
+
+  /* ---- Create / Edit ---- */
+
+  const openCreate = (category?: ProductTagCategory) => {
     setEditingTag(null);
     setFormName("");
     setFormSlug("");
-    setFormCategory("water_type");
+    setFormCategory(category ?? "water_type");
     setError(null);
     setModalOpen(true);
   };
@@ -91,15 +114,7 @@ export default function ProductTagsPage() {
       });
       setSaving(false);
       if (status === 200 && updated) {
-        setData((prev) =>
-          prev
-            ? {
-                ...prev,
-                results: prev.results.map((t) => (t.id === updated.id ? updated : t)),
-                count: prev.count,
-              }
-            : null
-        );
+        setTags((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
         closeModal();
       } else {
         setError(errorBody?.detail ?? "Update failed");
@@ -112,11 +127,7 @@ export default function ProductTagsPage() {
       });
       setSaving(false);
       if (status === 201 && created) {
-        setData((prev) =>
-          prev
-            ? { results: [created, ...prev.results], count: prev.count + 1 }
-            : { results: [created], count: 1 }
-        );
+        setTags((prev) => [...prev, created]);
         closeModal();
       } else {
         setError(errorBody?.detail ?? "Create failed");
@@ -124,24 +135,23 @@ export default function ProductTagsPage() {
     }
   };
 
-  const handleDelete = async (tag: ProductTagItem) => {
-    if (!confirm(`Delete tag "${tag.name}"? This will not remove it from products that already use it.`)) return;
-    setDeletingId(tag.id);
-    const { status, errorBody } = await deleteTag(tag.id);
-    setDeletingId(null);
+  /* ---- Delete ---- */
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError(null);
+    const { status, errorBody } = await deleteTag(deleteTarget.id);
+    setDeleting(false);
     if (status === 204) {
-      setData((prev) =>
-        prev
-          ? {
-              results: prev.results.filter((t) => t.id !== tag.id),
-              count: prev.count - 1,
-            }
-          : null
-      );
+      setTags((prev) => prev.filter((t) => t.id !== deleteTarget.id));
+      setDeleteTarget(null);
     } else {
-      alert(errorBody?.detail ?? "Delete failed");
+      setDeleteError(errorBody?.detail ?? "Delete failed");
     }
   };
+
+  /* ---- Permission gate ---- */
 
   if (!canView) {
     return (
@@ -150,7 +160,7 @@ export default function ProductTagsPage() {
         <Card>
           <CardContent>
             <div className="p-5 text-sm text-gray-600">
-              You don’t have permission to view product tags. Ask an admin to assign you the “Can view product tags” permission.
+              You don&apos;t have permission to view product tags. Ask an admin to assign you the &quot;Can view product tags&quot; permission.
             </div>
           </CardContent>
         </Card>
@@ -158,84 +168,137 @@ export default function ProductTagsPage() {
     );
   }
 
+  /* ---- Main render ---- */
+
+  const subtitle = loading
+    ? "Loading tags…"
+    : totalCount === 0
+      ? "No tags yet."
+      : `${totalCount} tag${totalCount !== 1 ? "s" : ""} across ${categoriesUsed} categor${categoriesUsed !== 1 ? "ies" : "y"}`;
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Product Tags"
-        subtitle="Tags power the shop sidebar filters (water type, species, environment). Only water type, species, and depth/current appear on the storefront."
+        subtitle={subtitle}
         right={
           canManage ? (
-            <Button variant="primary" onClick={openCreate}>
+            <Button variant="primary" onClick={() => openCreate()}>
               Add tag
             </Button>
           ) : undefined
         }
       />
 
-      <Card>
-        <CardContent className="p-4">
-          <div className="flex flex-wrap items-center gap-4 mb-4">
-            <label className="text-sm font-medium text-gray-700">Category</label>
-            <select
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value as ProductTagCategory | "")}
-              className="rounded border border-gray-300 px-3 py-1.5 text-sm text-gray-900"
-            >
-              <option value="">All</option>
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {CATEGORY_LABELS[c]}
-                </option>
-              ))}
-            </select>
-          </div>
+      {loading && tags.length === 0 ? (
+        <Card>
+          <CardContent>
+            <div className="p-8 text-center text-sm text-gray-500">Loading…</div>
+          </CardContent>
+        </Card>
+      ) : (
+        CATEGORIES.map((cat) => {
+          const catTags = grouped[cat];
+          const isCollapsed = !!collapsed[cat];
+          return (
+            <Card key={cat}>
+              <CardHeader
+                className={`flex cursor-pointer select-none items-center justify-between ${isCollapsed ? "pb-5" : "pb-0"}`}
+                onClick={() => toggleCollapse(cat)}
+              >
+                <div className="flex items-center gap-2">
+                  {isCollapsed ? (
+                    <ChevronRight className="h-4 w-4 text-gray-400" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-gray-400" />
+                  )}
+                  <CardTitle>{CATEGORY_LABELS[cat]}</CardTitle>
+                  <Badge tone="neutral">{catTags.length}</Badge>
+                </div>
+                {canManage && !isCollapsed && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openCreate(cat);
+                    }}
+                    className="flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-500"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add
+                  </button>
+                )}
+              </CardHeader>
 
-          {loading && !data ? (
-            <div className="p-8 text-center text-sm text-gray-500">Loading...</div>
-          ) : data && data.results.length === 0 ? (
-            <div className="p-8 text-center text-sm text-gray-500">
-              No tags yet. {canManage ? "Add one to get started." : ""}
-            </div>
-          ) : data ? (
-            <DataTable>
-              <THead density="compact">
-                <TH density="compact">Name</TH>
-                <TH density="compact">Slug</TH>
-                <TH density="compact">Category</TH>
-                {canManage && <TH density="compact" align="right">Actions</TH>}
-              </THead>
-              <TBody>
-                {data.results.map((tag) => (
-                  <TR key={tag.id} hoverable={false}>
-                    <TD density="compact">{tag.name}</TD>
-                    <TD density="compact">{tag.slug}</TD>
-                    <TD density="compact">{CATEGORY_LABELS[tag.category]}</TD>
-                    {canManage && (
-                      <TD density="compact" align="right">
-                        <div className="flex justify-end gap-2">
-                          <Button variant="secondary" size="sm" onClick={() => openEdit(tag)}>
-                            Edit
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => handleDelete(tag)}
-                            disabled={deletingId === tag.id}
-                          >
-                            {deletingId === tag.id ? "…" : "Delete"}
-                          </Button>
-                        </div>
-                      </TD>
-                    )}
-                  </TR>
-                ))}
-              </TBody>
-            </DataTable>
-          ) : null}
-        </CardContent>
-      </Card>
+              {!isCollapsed && (
+                <CardContent className="pt-3">
+                  {catTags.length === 0 ? (
+                    <p className="py-4 text-center text-sm text-gray-400">
+                      No tags in this category.{" "}
+                      {canManage && (
+                        <button
+                          type="button"
+                          onClick={() => openCreate(cat)}
+                          className="font-medium text-indigo-600 hover:text-indigo-500"
+                        >
+                          Add one
+                        </button>
+                      )}
+                    </p>
+                  ) : (
+                    <DataTable>
+                      <THead density="compact">
+                        <TH density="compact">Name</TH>
+                        <TH density="compact">Slug</TH>
+                        <TH density="compact">Products</TH>
+                        {canManage && <TH density="compact" align="right">Actions</TH>}
+                      </THead>
+                      <TBody>
+                        {catTags.map((tag) => (
+                          <TR key={tag.id} hoverable={false}>
+                            <TD density="compact">{tag.name}</TD>
+                            <TD density="compact" subtle>{tag.slug}</TD>
+                            <TD density="compact">
+                              {(tag.product_count ?? 0) === 0 ? (
+                                <Badge tone="warn">0</Badge>
+                              ) : (
+                                <span className="text-sm text-gray-600">{tag.product_count}</span>
+                              )}
+                            </TD>
+                            {canManage && (
+                              <TD density="compact" align="right">
+                                <div className="flex justify-end gap-2">
+                                  <Button variant="secondary" size="sm" onClick={() => openEdit(tag)}>
+                                    Edit
+                                  </Button>
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => {
+                                      setDeleteError(null);
+                                      setDeleteTarget(tag);
+                                    }}
+                                    className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                                  >
+                                    Delete
+                                  </Button>
+                                </div>
+                              </TD>
+                            )}
+                          </TR>
+                        ))}
+                      </TBody>
+                    </DataTable>
+                  )}
+                </CardContent>
+              )}
+            </Card>
+          );
+        })
+      )}
 
-      <Modal open={modalOpen} onClose={closeModal} title={editingTag ? "Edit tag" : "Add tag"}>
+      {/* Create / Edit modal */}
+      <Modal isOpen={modalOpen} onClose={closeModal} title={editingTag ? "Edit tag" : "Add tag"}>
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && (
             <div className="rounded bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-800">
@@ -288,6 +351,37 @@ export default function ProductTagsPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Delete confirmation modal */}
+      <Modal
+        isOpen={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        title="Delete tag"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-gray-600">
+            Delete <strong>{deleteTarget?.name}</strong>? This will not remove it from products that already use it.
+          </p>
+          {deleteError && (
+            <div className="rounded bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-800">
+              {deleteError}
+            </div>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setDeleteTarget(null)} disabled={deleting}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              onClick={confirmDelete}
+              disabled={deleting}
+              className="bg-red-600 hover:bg-red-700"
+            >
+              {deleting ? "Deleting…" : "Delete"}
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

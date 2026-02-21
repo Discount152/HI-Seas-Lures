@@ -5,12 +5,31 @@ import { useSearchParams, useRouter } from "next/navigation";
 import type { Product } from "@/lib/api";
 import { fetchSearch } from "@/lib/api";
 import ProductCard from "@/components/ProductCard";
+import PageHeroBand from "@/components/layout/PageHeroBand";
+import { Container } from "@/components/ui";
 
 export default function SearchPage() {
   return (
-    <Suspense fallback={<div className="flex items-center justify-center py-20"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white" /></div>}>
-      <SearchContent />
-    </Suspense>
+    <div className="min-h-screen surface-wash text-slate-900">
+      <PageHeroBand
+        title="Search"
+        subtitle="Find your next bait"
+        imageSrc="/images/shop-hero.png"
+        imageClassName="object-[center_45%]"
+      />
+
+      <Container className="mt-8 md:mt-12 pb-12">
+        <Suspense
+          fallback={
+            <div className="flex items-center justify-center py-20">
+              <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
+            </div>
+          }
+        >
+          <SearchContent />
+        </Suspense>
+      </Container>
+    </div>
   );
 }
 
@@ -29,7 +48,6 @@ function SearchContent() {
     setLoading(true);
     fetchSearch(query)
       .then((data) => {
-        // If there's an exact match redirect, navigate to that product
         if (data.exact_match && data.redirect_slug && data.results.length === 1) {
           router.push(`/products/${data.redirect_slug}`);
           return;
@@ -42,23 +60,23 @@ function SearchContent() {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold mb-2">Search</h1>
+      <h2 className="text-xl font-semibold text-slate-900 mb-2">Search</h2>
       {query && (
-        <p className="muted text-sm mb-6">
+        <p className="text-slate-600 text-sm mb-6">
           Showing results for &ldquo;{query}&rdquo;
         </p>
       )}
 
       {loading ? (
         <div className="flex items-center justify-center py-20">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white" />
+          <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
         </div>
       ) : !query ? (
-        <p className="muted text-center py-20">Enter a search term to find products.</p>
+        <p className="text-slate-600 text-center py-20">Enter a search term to find products.</p>
       ) : results.length === 0 ? (
-        <p className="muted text-center py-20">No products found for &ldquo;{query}&rdquo;.</p>
+        <p className="text-slate-600 text-center py-20">No products found for &ldquo;{query}&rdquo;.</p>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {results.map((p) => (
             <ProductCard key={p.id} product={p} />
           ))}

@@ -8,6 +8,13 @@ export function djangoBaseUrl(): string {
   );
 }
 
+/** Base URL of the backoffice app (for "Go to Back Office" link). Set NEXT_PUBLIC_BACKOFFICE_URL in production. */
+export function backofficeBaseUrl(): string {
+  return (
+    process.env.NEXT_PUBLIC_BACKOFFICE_URL?.trim() || "http://localhost:3000"
+  );
+}
+
 /**
  * Resolve a media/image URL from Django.
  * If the path is relative (e.g. /media/...), prepend the Django base URL.

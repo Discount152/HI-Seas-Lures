@@ -42,6 +42,8 @@ class Migration(migrations.Migration):
                     ("view_discounts", "Can view discount analytics"),
                     ("manage_discounts", "Can manage discounts"),
                     ("manage_settings", "Can manage backoffice settings"),
+                    ("view_product_tags", "Can view product tags (shop filters)"),
+                    ("manage_product_tags", "Can create/edit/delete product tags"),
                 ],
             },
         ),

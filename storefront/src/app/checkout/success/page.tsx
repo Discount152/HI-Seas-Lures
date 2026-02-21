@@ -4,14 +4,18 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { CheckCircle, Clock, XCircle } from "lucide-react";
+import PageStateWithHero from "@/components/layout/PageStateWithHero";
+import { buttonClasses, Container } from "@/components/ui";
 
 export default function CheckoutSuccessPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex items-center justify-center py-20">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white" />
-        </div>
+        <PageStateWithHero title="Checkout" subtitle="Loading…">
+          <div className="flex min-h-[60vh] flex-col items-center justify-center">
+            <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
+          </div>
+        </PageStateWithHero>
       }
     >
       <CheckoutSuccessContent />
@@ -21,7 +25,6 @@ export default function CheckoutSuccessPage() {
 
 function CheckoutSuccessContent() {
   const searchParams = useSearchParams();
-  const paymentIntent = searchParams.get("payment_intent") || "";
   const redirectStatus = searchParams.get("redirect_status") || "";
 
   const [status, setStatus] = useState<"paid" | "pending" | "failed">("pending");
@@ -36,58 +39,63 @@ function CheckoutSuccessContent() {
     }
   }, [redirectStatus]);
 
-  return (
-    <div className="max-w-lg mx-auto text-center py-20">
-      {status === "paid" && (
-        <>
-          <CheckCircle size={64} className="text-green-400 mx-auto mb-4" />
-          <h1 className="text-3xl font-semibold mb-2">Order Confirmed!</h1>
-          <p className="muted mb-6">
-            Thank you for your order. You will receive a confirmation email shortly.
-          </p>
-        </>
-      )}
-
-      {status === "pending" && (
-        <>
-          <Clock size={64} className="text-yellow-400 mx-auto mb-4" />
-          <h1 className="text-3xl font-semibold mb-2">Payment Processing</h1>
-          <p className="muted mb-6">
-            Your payment is being processed. You will receive a confirmation email once complete.
-          </p>
-        </>
-      )}
-
-      {status === "failed" && (
-        <>
-          <XCircle size={64} className="text-red-400 mx-auto mb-4" />
-          <h1 className="text-3xl font-semibold mb-2">Payment Failed</h1>
-          <p className="muted mb-6">
+  // Error state: use standard error layout (hero + centered content + footer)
+  if (status === "failed") {
+    return (
+      <PageStateWithHero title="Checkout">
+        <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
+          <XCircle size={64} className="text-red-600 mx-auto mb-4" />
+          <h2 className="text-2xl font-semibold text-slate-900 mb-2">Payment Failed</h2>
+          <p className="text-slate-600 mb-6 max-w-md">
             Your payment could not be processed. Please try again or use a different payment method.
           </p>
-          <Link
-            href="/checkout"
-            className="inline-block px-6 py-3 bg-white text-black rounded font-medium hover:bg-white/90 mb-4"
-          >
-            Try Again
-          </Link>
-        </>
-      )}
+          <div className="flex flex-col gap-4 sm:flex-row">
+            <Link href="/checkout" className={buttonClasses({ variant: "primary", size: "md" })}>
+              Try Again
+            </Link>
+            <Link href="/" className={buttonClasses({ variant: "secondary", size: "md" })}>
+              Continue Shopping
+            </Link>
+          </div>
+        </div>
+      </PageStateWithHero>
+    );
+  }
 
-      <div className="flex flex-col sm:flex-row gap-4 justify-center mt-4">
-        <Link
-          href="/"
-          className="px-6 py-3 border border-white/20 rounded font-medium hover:bg-white/10"
-        >
-          Continue Shopping
-        </Link>
-        <Link
-          href="/account/profile"
-          className="px-6 py-3 border border-white/20 rounded font-medium hover:bg-white/10"
-        >
-          View Orders
-        </Link>
-      </div>
+  return (
+    <div className="min-h-screen surface-wash text-slate-900">
+      <Container className="py-12 pb-12">
+        <div className="mx-auto max-w-lg text-center py-20">
+          {status === "paid" && (
+            <>
+              <CheckCircle size={64} className="text-green-600 mx-auto mb-4" />
+              <h1 className="text-3xl font-semibold text-slate-900 mb-2">Order Confirmed!</h1>
+              <p className="text-slate-600 mb-6">
+                Thank you for your order. You will receive a confirmation email shortly.
+              </p>
+            </>
+          )}
+
+          {status === "pending" && (
+            <>
+              <Clock size={64} className="text-amber-500 mx-auto mb-4" />
+              <h1 className="text-3xl font-semibold text-slate-900 mb-2">Payment Processing</h1>
+              <p className="text-slate-600 mb-6">
+                Your payment is being processed. You will receive a confirmation email once complete.
+              </p>
+            </>
+          )}
+
+          <div className="mt-4 flex flex-col justify-center gap-4 sm:flex-row">
+            <Link href="/" className={buttonClasses({ variant: "secondary", size: "md" })}>
+              Continue Shopping
+            </Link>
+            <Link href="/account/profile" className={buttonClasses({ variant: "secondary", size: "md" })}>
+              View Orders
+            </Link>
+          </div>
+        </div>
+      </Container>
     </div>
   );
 }

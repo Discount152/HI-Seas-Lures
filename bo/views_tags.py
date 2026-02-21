@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 
+from django.db.models import Count
 from django.http import JsonResponse
 from django.utils.text import slugify
 from django.views.decorators.http import require_http_methods
@@ -31,6 +32,7 @@ def _tag_to_dict(tag) -> dict:
         "slug": tag.slug,
         "category": tag.category,
         "created_at": tag.created_at.isoformat(),
+        "product_count": getattr(tag, "product_count", 0),
     }
 
 
@@ -52,7 +54,7 @@ def tags_list_or_create(request):
         return _tag_create(request)
 
     category = request.GET.get("category", "").strip()
-    qs = ProductTag.objects.all().order_by("category", "name")
+    qs = ProductTag.objects.annotate(product_count=Count("products")).order_by("category", "name")
     if category and category in dict(ProductTag.Category.choices):
         qs = qs.filter(category=category)
     results = [_tag_to_dict(t) for t in qs]
@@ -128,7 +130,7 @@ def tag_detail(request, tag_id: int):
     """
     from store.models import ProductTag
 
-    tag = ProductTag.objects.filter(id=tag_id).first()
+    tag = ProductTag.objects.annotate(product_count=Count("products")).filter(id=tag_id).first()
     if not tag:
         return JsonResponse(
             {"detail": "Product tag not found", "code": "not_found"},

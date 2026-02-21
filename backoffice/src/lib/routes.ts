@@ -1,13 +1,17 @@
-import { LayoutDashboard, Package, Percent, Settings, ShoppingBag, Users, Warehouse } from "lucide-react";
+import { BarChart3, Banknote, LayoutDashboard, Megaphone, Package, Percent, Settings, ShoppingBag, Users, Warehouse } from "lucide-react";
 
+/** Permission required to see this nav item (bo.view_* or bo.manage_*). Omit = visible to all staff. */
 export const NAV = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/orders", label: "Orders", icon: ShoppingBag },
-  { href: "/products", label: "Products", icon: Package },
-  { href: "/inventory", label: "Inventory", icon: Warehouse },
-  { href: "/customers", label: "Customers", icon: Users },
-  { href: "/discounts", label: "Discounts", icon: Percent },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, permission: "bo.view_dashboard" },
+  { href: "/orders", label: "Orders", icon: ShoppingBag, permission: "bo.view_orders" },
+  { href: "/products", label: "Products", icon: Package, permission: "bo.view_products" },
+  { href: "/inventory", label: "Inventory", icon: Warehouse, permission: "bo.view_inventory" },
+  { href: "/customers", label: "Customers", icon: Users, permission: "bo.view_customers" },
+  { href: "/marketing", label: "Marketing", icon: Megaphone, permission: "bo.view_discounts" },
+  { href: "/discounts", label: "Discounts", icon: Percent, permission: "bo.view_discounts" },
+  { href: "/finance", label: "Finance", icon: Banknote, permission: "bo.view_orders" },
+  { href: "/analytics", label: "Analytics", icon: BarChart3, permission: "bo.view_dashboard" },
+  { href: "/settings", label: "Settings", icon: Settings, permission: "bo.manage_settings" },
 ] as const;
 
 export function titleForPath(pathname: string): string {

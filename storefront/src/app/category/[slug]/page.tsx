@@ -5,6 +5,10 @@ import Link from "next/link";
 import type { Product, Category } from "@/lib/api";
 import { fetchCategory } from "@/lib/api";
 import ProductCard from "@/components/ProductCard";
+import Breadcrumbs from "@/components/layout/Breadcrumbs";
+import PageHeroBand from "@/components/layout/PageHeroBand";
+import PageStateWithHero from "@/components/layout/PageStateWithHero";
+import { buttonClasses, Container } from "@/components/ui";
 
 export default function CategoryDetailPage({
   params,
@@ -27,46 +31,64 @@ export default function CategoryDetailPage({
       .finally(() => setLoading(false));
   }, [slug]);
 
+  // Loading: standard error/loading layout
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white" />
-      </div>
+      <PageStateWithHero title="Categories" subtitle="Loading…">
+        <div className="flex min-h-[60vh] flex-col items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
+        </div>
+      </PageStateWithHero>
     );
   }
 
+  // Not found: standard error layout
   if (!category) {
     return (
-      <div className="text-center py-20">
-        <h1 className="text-2xl font-semibold mb-4">Category not found</h1>
-        <Link href="/category" className="muted hover:text-white underline">
-          View all categories
-        </Link>
-      </div>
+      <PageStateWithHero title="Categories">
+        <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
+          <h2 className="text-2xl font-semibold text-slate-900 mb-2">Category not found</h2>
+          <p className="text-slate-600 mb-6 max-w-md">
+            This category may have been removed or the link is incorrect.
+          </p>
+          <Link href="/category" className={buttonClasses({ variant: "secondary", size: "md" })}>
+            View all categories
+          </Link>
+        </div>
+      </PageStateWithHero>
     );
   }
 
   return (
-    <>
-      <nav className="text-sm muted mb-6">
-        <Link href="/" className="hover:text-white">Home</Link>
-        {" → "}
-        <Link href="/category" className="hover:text-white">Categories</Link>
-        {" → "}
-        <span className="text-white">{category.name}</span>
-      </nav>
+    <div className="min-h-screen surface-wash text-slate-900">
+      <PageHeroBand
+        title={category.name}
+        subtitle={`Browse ${category.name.toLowerCase()} products`}
+        imageSrc="/images/shop-hero.png"
+        imageClassName="object-[center_45%]"
+      />
 
-      <h1 className="text-2xl font-semibold mb-6">{category.name}</h1>
+      <Container className="mt-8 md:mt-12 pb-12">
+        <>
+            <Breadcrumbs
+              items={[
+                { label: "Home", href: "/" },
+                { label: "Categories", href: "/category" },
+                { label: category.name },
+              ]}
+            />
 
-      {products.length === 0 ? (
-        <p className="muted text-center py-20">No products in this category yet.</p>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {products.map((p) => (
-            <ProductCard key={p.id} product={p} />
-          ))}
-        </div>
-      )}
-    </>
+            {products.length === 0 ? (
+              <p className="text-slate-600 text-center py-20">No products in this category yet.</p>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {products.map((p) => (
+                  <ProductCard key={p.id} product={p} />
+                ))}
+              </div>
+            )}
+          </>
+      </Container>
+    </div>
   );
 }

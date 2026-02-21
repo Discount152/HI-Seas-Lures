@@ -8,6 +8,7 @@ const sections = [
     title: "Shop",
     links: [
       { label: "All Lures", href: "/shop" },
+      { label: "Categories", href: "/category" },
       { label: "Limited Drops", href: "/limited" },
       { label: "Bundles", href: "/bundles" },
     ],

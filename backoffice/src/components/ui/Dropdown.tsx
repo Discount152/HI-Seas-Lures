@@ -3,7 +3,7 @@
 import * as React from "react";
 import { cn } from "@/lib/cn";
 
-function useOnClickOutside(ref: React.RefObject<HTMLElement>, onOutside: () => void) {
+function useOnClickOutside(ref: React.RefObject<HTMLElement | null>, onOutside: () => void) {
   React.useEffect(() => {
     function handler(e: MouseEvent) {
       const el = ref.current;

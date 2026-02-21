@@ -2,10 +2,12 @@ from django.urls import path
 from .views import (
     api_root,
     me,
+    regions_list,
     net_sales,
     net_sales_week_compare,
     fulfilled_orders_week_compare,
     visitors_week_compare,
+    visitors_range_compare,
     revenue_analytics,
     orders_list,
     order_detail,
@@ -17,14 +19,18 @@ from .views import (
     customer_detail,
     customers_summary,
     discounts_summary,
+    finance_summary,
     inventory_lookup,
     inventory_movements,
     inventory_movement_detail,
     inventory_levels_list,
+    inventory_levels_export_csv,
+    inventory_movements_export_csv,
     inventory_summary,
     inventory_labels_pdf,
     dashboard_recent_orders,
     dashboard_recent_activity,
+    audit_log_list,
 )
 from .views_products import (
     products_list,
@@ -34,7 +40,11 @@ from .views_products import (
     product_images_upload,
     product_image_patch,
     product_image_delete,
+    products_bulk_action,
+    products_export_csv,
 )
+from .views_staff import staff_list, staff_invite, staff_update, staff_change_own_password
+from .views_tags import tags_list_or_create, tag_detail
 
 urlpatterns = [
     path("", api_root, name="bo_api_root"),
@@ -43,6 +53,7 @@ urlpatterns = [
     path("metrics/net-sales-week-compare/", net_sales_week_compare, name="bo_metrics_net_sales_week_compare"),
     path("metrics/orders-fulfilled-week-compare/", fulfilled_orders_week_compare, name="bo_metrics_orders_fulfilled_week_compare"),
     path("metrics/visitors-week-compare/", visitors_week_compare, name="bo_metrics_visitors_week_compare"),
+    path("metrics/visitors-range-compare/", visitors_range_compare, name="bo_metrics_visitors_range_compare"),
     path("metrics/revenue-analytics/", revenue_analytics, name="bo_metrics_revenue_analytics"),
     # Orders
     path("orders/", orders_list, name="bo_api_orders_list"),
@@ -61,6 +72,8 @@ urlpatterns = [
         product_image_patch,
         name="bo_api_product_image_patch",
     ),
+    path("products/bulk/", products_bulk_action, name="bo_api_products_bulk_action"),
+    path("products/export.csv", products_export_csv, name="bo_api_products_export_csv"),
     path("pages/products/summary/", products_summary, name="bo_api_products_summary"),
     # Customers
     path("customers/", customers_list, name="bo_api_customers_list"),
@@ -68,14 +81,28 @@ urlpatterns = [
     path("pages/customers/summary/", customers_summary, name="bo_api_customers_summary"),
     # Discounts
     path("pages/discounts/summary/", discounts_summary, name="bo_api_discounts_summary"),
+    path("pages/finance/summary/", finance_summary, name="bo_api_finance_summary"),
     # Inventory
     path("inventory/lookup/", inventory_lookup, name="bo_api_inventory_lookup"),
     path("inventory/movements/", inventory_movements, name="bo_api_inventory_movements"),
     path("inventory/movements/<uuid:movement_id>/", inventory_movement_detail, name="bo_api_inventory_movement_detail"),
     path("inventory/levels/", inventory_levels_list, name="bo_api_inventory_levels_list"),
+    path("inventory/levels/export.csv", inventory_levels_export_csv, name="bo_api_inventory_levels_export_csv"),
+    path("inventory/movements/export.csv", inventory_movements_export_csv, name="bo_api_inventory_movements_export_csv"),
     path("inventory/summary/", inventory_summary, name="bo_api_inventory_summary"),
     path("inventory/labels.pdf", inventory_labels_pdf, name="bo_api_inventory_labels_pdf"),
     # Dashboard
     path("pages/dashboard/recent-orders/", dashboard_recent_orders, name="bo_api_dashboard_recent_orders"),
     path("pages/dashboard/recent-activity/", dashboard_recent_activity, name="bo_api_dashboard_recent_activity"),
+    # Audit log
+    path("audit-log/", audit_log_list, name="bo_api_audit_log"),
+    path("regions/", regions_list, name="bo_api_regions_list"),
+    # Staff management (superuser-only)
+    path("staff/", staff_list, name="bo_api_staff_list"),
+    path("staff/invite/", staff_invite, name="bo_api_staff_invite"),
+    path("staff/<int:user_id>/", staff_update, name="bo_api_staff_update"),
+    path("staff/change-password/", staff_change_own_password, name="bo_api_staff_change_password"),
+    # Product tags (shop filter tags; staff with view_product_tags / manage_product_tags)
+    path("tags/", tags_list_or_create, name="bo_api_tags_list"),
+    path("tags/<int:tag_id>/", tag_detail, name="bo_api_tag_detail"),
 ]

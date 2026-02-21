@@ -57,6 +57,14 @@ These recommendations keep layout, spacing, and visuals consistent without locki
 - **Checkout / Cart:** May use a **reduced hero** (e.g. thin bar with title only) or no hero, and possibly a different footer, to keep the flow focused. Document which variant we choose.
 - **Color Library (`/colors`):** **Out of scope.** Page to be removed in future; color choice is inline on product listings.
 
+### 2.7 Error, loading, and empty states (standard)
+
+- **Problem:** The Navbar uses absolutely positioned children, so the header collapses and main content starts at the top of the viewport. Without a hero (or equivalent top block), error/loading/empty content appears behind the logo and nav.
+- **Standard:** For any route that can render an **error**, **loading**, or **empty** state, use the **PageStateWithHero** layout so content is never behind the nav. The **footer** is always present (root layout); no extra work required.
+- **Component:** `@/components/layout/PageStateWithHero` — same hero band as content pages (same image as `/shop` and `/stories`: `shop-hero.png` at 45%), then `Container` with `mt-8 md:mt-12 pb-12` and the state-specific content.
+- **Content pattern:** For error/empty states, center the message and CTA on the page: wrap `children` in a flex container with `min-h-[60vh] flex flex-col items-center justify-center text-center`. Include a short heading (e.g. "Something went wrong" or "Product not found"), the message, and a primary CTA (e.g. "Back to Builder", "Back to Cart"). For loading states, center the spinner in the same min-height area.
+- **Where applied:** Builder results (loading, error, empty); checkout (loading, initError); checkout success (Suspense fallback, payment failed); product `[slug]` (loading, product not found); category `[slug]` (loading, category not found). Use this pattern for any new error/loading/empty views.
+
 ---
 
 ## 3. Inventory of Current Pages (for rollout)

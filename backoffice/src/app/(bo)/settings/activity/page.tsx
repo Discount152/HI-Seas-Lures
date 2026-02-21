@@ -11,7 +11,7 @@ import { useMe } from "@/components/bo/me-context";
 
 type AuditEntry = {
   id: number;
-  user: { id: number; email: string } | null;
+  user: { id: number; email: string; name?: string } | null;
   action: string;
   target_type: string;
   target_id: string;
@@ -107,7 +107,7 @@ export default function ActivityLogPage() {
                         {fmtDate(entry.created_at)}
                       </TD>
                       {me.is_superuser && (
-                        <TD density="compact">{entry.user?.email ?? "—"}</TD>
+                        <TD density="compact">{entry.user?.name || entry.user?.email || "—"}</TD>
                       )}
                       <TD density="compact">
                         <Badge tone={ACTION_TONES[entry.action] ?? "neutral"}>

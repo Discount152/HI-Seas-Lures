@@ -3,10 +3,9 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
-import { Button } from "@/components/ui/Button";
 import StatusPill from "@/components/ui/StatusPill";
 import { getCustomerDetail, type CustomerDetailResponse } from "@/lib/metrics";
-
+import { formatCents } from "@/lib/format";
 
 export function CustomerDetailDrawer({
   emailKey,
@@ -24,8 +23,10 @@ export function CustomerDetailDrawer({
   useEffect(() => {
     if (!isOpen || !emailKey) return;
 
-    setIsLoading(true);
-    setError(false);
+    queueMicrotask(() => {
+      setIsLoading(true);
+      setError(false);
+    });
     getCustomerDetail(emailKey)
       .then(({ status, data }) => {
         if (status === 200 && data) {
@@ -39,8 +40,6 @@ export function CustomerDetailDrawer({
   }, [isOpen, emailKey]);
 
   if (!isOpen) return null;
-
-  const formatCents = (cents: number) => `€${(cents / 100).toFixed(2)}`;
 
   return (
     <>

@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { X, ExternalLink } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { formatCents } from "@/lib/format";
+import { storefrontBaseUrl } from "@/lib/django";
 import { getOrderDetail, bulkUpdateOrderStatus, type OrderDetailResponse } from "@/lib/metrics";
 
 function DrawerSkeleton() {
@@ -62,7 +63,7 @@ export function OrderDetailDrawer({
 
   useEffect(() => {
     if (!isOpen || !orderId) return;
-    fetchOrder();
+    queueMicrotask(() => fetchOrder());
   }, [isOpen, orderId, fetchOrder]);
 
   // Escape to close
@@ -251,14 +252,26 @@ export function OrderDetailDrawer({
                 <CardContent>
                   <div className="space-y-3">
                     {order.items.map((item) => (
-                      <div key={item.id} className="flex justify-between py-2 border-b border-gray-100 last:border-0">
-                        <div>
+                      <div key={item.id} className="flex justify-between items-start py-2 border-b border-gray-100 last:border-0 gap-2">
+                        <div className="min-w-0">
                           <div className="font-medium">{item.product_name}</div>
                           <div className="text-sm text-gray-600">
                             {item.quantity}x {formatCents(item.unit_price_cents)}
                           </div>
+                          {item.product_slug && (
+                            <a
+                              href={`${storefrontBaseUrl()}/products/${item.product_slug}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 mt-1 text-xs text-indigo-600 hover:text-indigo-800"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                              View on storefront
+                            </a>
+                          )}
                         </div>
-                        <div className="font-medium">{formatCents(item.line_total_cents)}</div>
+                        <div className="font-medium shrink-0">{formatCents(item.line_total_cents)}</div>
                       </div>
                     ))}
                   </div>

@@ -37,9 +37,12 @@ export default function KpiTopShippingCountries() {
   useEffect(() => {
     let alive = true;
 
-    setIsLoading(true);
-    setError(false);
-
+    queueMicrotask(() => {
+      if (alive) {
+        setIsLoading(true);
+        setError(false);
+      }
+    });
     getOrdersSummary({ range, status: "paid" })
       .then(({ status, data }) => {
         if (!alive) return;
@@ -104,7 +107,7 @@ export default function KpiTopShippingCountries() {
           <div className="text-center text-gray-500 py-6">No orders yet</div>
         ) : (
           <div className="space-y-3">
-            {countries.map((c, i) => {
+            {countries.map((c) => {
               const pct = totalOrders > 0 ? (c.orders / totalOrders) * 100 : 0;
               return (
                 <div key={c.country}>

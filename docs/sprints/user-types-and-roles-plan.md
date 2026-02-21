@@ -58,36 +58,36 @@ Permissions live on `BackofficePermission` (proxy model) and are assigned to gro
 - [x] `Profile.is_member` for storefront members
 - [x] Storefront login/signup via JSON API
 - [x] Customer filters in backoffice (e.g. `is_member`)
+- [x] **Phase 1:** Permission-based sidebar — nav items hidden when user lacks the required permission.
+- [x] **Phase 2:** Settings scope defined; `manage_settings` enforced (nav + layout guard).
+- [x] **Phase 3:** Staff invite UX: temp password + “Require password change on first login” (default on); first-login flow with change-password page and gate.
 
 ---
 
 ## 3. Gaps / Next Steps
 
-### 3.1 Permission-Based UI (Backoffice)
+### 3.1 Permission-Based UI (Backoffice) — Done
 
-- **Current:** Sidebar shows all nav items; API returns 403 if no permission.
-- **Planned:** Hide or disable nav items based on `usePermissions()` so users don’t see pages they can’t use.
-- **Routes to gate:** Dashboard, Orders, Products, Inventory, Customers, Discounts, Settings.
+- **Done:** Sidebar hides nav items when user lacks the required permission (`routes.ts` + `Sidebar` + `usePermissions()`).
+- **Routes gated:** Dashboard, Orders, Products, Inventory, Customers, Discounts, Settings (each has `permission` in `NAV`; Settings uses `bo.manage_settings`).
 
-### 3.2 Settings / Manage Permissions
+### 3.2 Settings / Manage Permissions — Done
 
-- **Current:** `manage_settings` exists but Settings page scope is unclear.
-- **Planned:** Decide what Settings includes (config, staff management visibility, integrations) and enforce `manage_settings` there.
+- **Settings scope:** Settings includes (1) **Staff management** (superuser-only), (2) **Activity log** (audit of staff actions), (3) **Product tags** (shop filter tags; requires `view_product_tags`). Future: config, integrations as needed.
+- **Enforcement:** `bo.manage_settings` required to see Settings in the sidebar and to access any `/settings/*` route; `settings/layout.tsx` wraps content in `PermissionGuard(bo.manage_settings)` with an access-denied fallback.
 
-### 3.3 Staff Invite UX
+### 3.3 Staff Invite UX — Done
 
-- **Current:** Superuser can invite via API; backoffice Settings > Staff page supports it.
-- **Planned:** Consider “invite link” vs “set temp password”; optional “force password change on first login”.
+- **Done:** Invite uses temp password. Invite modal has checkbox "Require password change on first login" (default on). When set, new staff are redirected to `/change-password` on first login and must set a new password before using the backoffice. API: `POST /bo/api/staff/change-password/` for changing own password; `StaffRequirePasswordChange` model stores the flag; `/bo/api/me/` returns `must_change_password`.
 
-### 3.4 Customer Segments (Future)
+### 3.4 Customer Segments — Deferred
 
 - **Current:** Only `is_member`.
-- **Options:** Guest checkout (no account), VIP/wholesale tiers, loyalty tiers. Requires product/design decisions.
+- **Status:** Phase 4 (customer segments beyond `is_member`) is set aside for now. Scope and options (e.g. guest checkout, VIP/wholesale, loyalty tiers) need to be refined before implementation.
 
-### 3.5 Superuser Assignment
+### 3.5 Superuser Assignment — Done
 
-- **Current:** Superuser is created via `createsuperuser` CLI only.
-- **Options:** Keep CLI-only for security; or add “promote to superuser” in staff management (superuser-only, with confirmation).
+- **Done:** Superusers can promote a staff member to superuser from Settings → Staff: "Promote to superuser" button opens a confirmation modal; on confirm, PATCH with `is_superuser: true`. Logged as `staff.promote_superuser`. Demotion remains CLI-only.
 
 ---
 
@@ -102,7 +102,14 @@ Permissions live on `BackofficePermission` (proxy model) and are assigned to gro
 | Me endpoint          | `bo/views.py` (GET /bo/api/me/) |
 | Backoffice me client | `backoffice/src/lib/me.ts` |
 | usePermissions hook  | `backoffice/src/hooks/usePermissions.ts` |
+| PermissionGuard      | `backoffice/src/components/bo/PermissionGuard.tsx` |
+| NAV + permissions    | `backoffice/src/lib/routes.ts` (permission per nav item) |
+| Settings layout      | `backoffice/src/app/(bo)/settings/layout.tsx` (manage_settings guard) |
 | Staff management UI  | `backoffice/src/app/(bo)/settings/staff/page.tsx` |
+| StaffRequirePasswordChange | `bo/models.py`; migration `bo/migrations/0005_staff_require_password_change.py` |
+| Staff change-password API | `bo/views_staff.py` (staff_change_own_password); POST `/bo/api/staff/change-password/` |
+| Change-password page | `backoffice/src/app/(bo)/change-password/page.tsx` |
+| ForcePasswordChangeGate | `backoffice/src/components/bo/ForcePasswordChangeGate.tsx` |
 | Profile (is_member)  | `store/models.py` (Profile) |
 
 ---
@@ -114,4 +121,4 @@ Permissions live on `BackofficePermission` (proxy model) and are assigned to gro
 | **Phase 1** | Permission-based sidebar: hide nav items user can’t access |
 | **Phase 2** | Settings page scope + `manage_settings` enforcement |
 | **Phase 3** | Staff invite UX improvements (temp password, first-login flow) |
-| **Phase 4** | (Optional) Customer segments beyond `is_member` |
+| **Phase 4** | *(Deferred)* Customer segments beyond `is_member` — on hold; scope needs refinement before implementation. |

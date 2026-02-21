@@ -4,6 +4,8 @@ Tests for the RBAC permission system.
 Verifies that each predefined role can access the correct endpoints
 and is blocked from the ones it shouldn't reach.
 """
+import importlib
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
@@ -27,7 +29,8 @@ def _bo_content_type():
 def _ensure_groups_exist():
     """Ensure the data migration groups exist (call once per test session)."""
     ct = _bo_content_type()
-    from bo.migrations.0002_create_staff_groups import GROUPS
+    mod = importlib.import_module("bo.migrations.0002_create_staff_groups")
+    GROUPS = mod.GROUPS
 
     for group_name, codenames in GROUPS.items():
         group, _ = Group.objects.get_or_create(name=group_name)
@@ -80,6 +83,7 @@ ORDERS_READ_URLS = [
     "bo_api_orders_list",
     "bo_api_orders_summary",
     "bo_api_orders_export_csv",
+    "bo_api_finance_summary",
 ]
 
 PRODUCTS_READ_URLS = [

@@ -1,6 +1,7 @@
 # Back Office Dashboard Roadmap
 
-This is a living roadmap for the Next.js Back Office. Update it as new tasks are added.
+This is a living roadmap for the Next.js Back Office. Update it as new tasks are added.  
+**Plan entry point:** [Back Office Evolution plan](../../plans/backoffice-evolution-plan.md) — status overview, key docs, where to add Phase E.
 
 ---
 
@@ -29,11 +30,11 @@ Back Office (Next.js)          Django Backend
 
 | Component | Data Source | Status |
 |-----------|-------------|--------|
-| KpiNetSales | `getNetSalesWeekCompare()` | Real data |
-| KpiFulfilledOrdersThisWeek | `getFulfilledOrdersWeekCompare()` | Real data |
-| KpiVisitorsThisWeek | `getVisitorsWeekCompare()` | Real data |
+| KpiNetSales | `getOrdersSummary({ range, compare, status: "paid" })` | Range-aware, compare/delta |
+| KpiFulfilledOrdersThisWeek (Orders Paid) | `getOrdersSummary({ range, compare, status: "paid" })` | Range-aware, compare/delta |
+| KpiVisitorsThisWeek | `getVisitorsRangeCompare({ range, compare })` | Range-aware, compare/delta |
 | KpiRevenueAnalytics | `getRevenueAnalytics(range)` | Real data |
-| KpiAov | `getOrdersSummary()` | Real data |
+| KpiAov | `getOrdersSummary({ range, compare, status: "paid" })` | Range-aware, compare/delta |
 | KpiTopProducts | `getProductsSummary()` | Real data |
 | KpiUniqueCustomers | `getCustomersSummary()` | Real data |
 | KpiDiscounts | `getDiscountsSummary()` | Real data |
@@ -44,6 +45,7 @@ Back Office (Next.js)          Django Backend
 - `DashboardRangeProvider` / `useDashboardRange()` — shared date range (7d, 30d, 90d)
 - `useBoFetch` — shared fetch hook for loading, error, retry (`backoffice/src/lib/useBoFetch.ts`)
 - `KpiCardSkeleton` — loading skeleton for KPI cards
+- `SummaryKpiCard` — shared presentational KPI card (title, subtitle, value, delta, headerAction) used by Net Sales, Orders Paid, Visitors, AOV
 - `PageHeader` + `DashboardRangeSelector` — dashboard header with range dropdown
 
 ---
@@ -56,28 +58,29 @@ Back Office (Next.js)          Django Backend
 - ~~**A2. Add date range selector**~~ **Done** — `DashboardRangeProvider`, `DashboardRangeSelector`
 - ~~**A3. Improve loading and error states**~~ **Done** — `KpiCardSkeleton`, retry buttons on all KPIs
 - ~~**A4. Mobile layout**~~ **Done** — Grid stacks on mobile, `min-w-0`, `overflow-x-auto` for tables
+- ~~**A5. Dashboard Rebuild Phase 1 (range-aware KPIs)**~~ **Done** — Net Sales, Orders Paid, Visitors, AOV use range (7d/30d/90d) and compare/delta; shared `SummaryKpiCard`; backend `visitors_range_compare` and `orders_summary` 90d. See [plans/dashboard-rebuild-phase1-checklist.md](../../plans/dashboard-rebuild-phase1-checklist.md).
 
 ### Phase B: Page-by-Page Improvements
 
-- **B1. Orders page** — Filter presets, export UX, bulk actions feedback, order detail drawer polish.
-- **B2. Products page** — CRUD panel UX, image management, inline editing, archive/restore flows.
-- **B3. Customers page** — Summary KPIs, customer detail drawer, search/filter.
-- **B4. Discounts page** — Wire to `getDiscountsSummary`, charts, filters.
-- **B5. Inventory pages** — Scan UX, movements table, low-stock alerts on dashboard.
-- **B6. Settings page** — Define scope (config, preferences, integrations) and implement.
+- ~~**B1. Orders page**~~ **Done** — Filter presets, export UX (loading + success message), bulk actions feedback, order detail drawer.
+- ~~**B2. Products page**~~ **Done** — CRUD panel (`ProductCrudPanel`), image upload/patch/delete, archive/restore, bulk publish/unpublish; empty state uses `EmptyState`.
+- ~~**B3. Customers page**~~ **Done** — Summary KPIs (unique, new, returning, repeat rate, avg orders), customer detail drawer, search/filter; empty state uses `EmptyState`.
+- ~~**B4. Discounts page**~~ **Done** — Wired to `getDiscountsSummary`, charts (polyline from `chart-utils`), range selector (7d/14d/30d/90d).
+- ~~**B5. Inventory pages**~~ **Done** — Scan page, movements table, low-stock card on dashboard (`KpiLowStock` → /inventory).
+- ~~**B6. Settings page**~~ **Done** — Scope: Staff Management (superuser), Activity Log, Product Tags; implemented as links to sub-pages.
 
 ### Phase C: Shared Infrastructure
 
 - ~~**C1. Data fetching patterns**~~ **Done** — `useBoFetch` hook; KpiAov uses it; others can migrate.
-- **C2. Shared UI components** — KPI card skeleton (done), empty states, chart primitives.
-- **C3. Currency and formatting** — Centralize `formatCents`, FX handling, locale-aware formatting.
+- ~~**C2. Shared UI components**~~ **Done** — KPI card skeleton, `EmptyState` component, `polyline` in `lib/chart-utils.ts` (used by Orders, Products, Discounts, KpiRevenueAnalytics).
+- ~~**C3. Currency and formatting**~~ **Done** — `formatCents` from `@/lib/format` used across backoffice; local duplicates removed.
 
 ### Phase D: Quality and Maintenance
 
-- **D1. Error boundaries** — Per-section or per-page boundaries.
-- **D2. E2E tests** — Smoke tests for login, dashboard load, key page navigation.
-- **D3. Accessibility** — ARIA labels, keyboard nav, color contrast.
-- ~~**D4. Documentation**~~ **Done** — This file; keep in sync with `.cursor/plans/` roadmap.
+- ~~**D1. Error boundaries**~~ **Done** — Layout + Shell: `ErrorBoundary` at root, `RouterErrorBoundary` for Sidebar, Topbar, and Main content.
+- ~~**D2. E2E tests**~~ **Done** — Playwright: `playwright.config.ts`, `e2e/smoke.spec.ts`; run `pnpm add -D @playwright/test` then `pnpm test:e2e` in backoffice.
+- ~~**D3. Accessibility**~~ **Done** — ARIA labels on icon-only or key actions (Topbar, OrderDetailDrawer, KpiNetSales currency, Dashboard range, Orders Export/Refresh, KpiLowStock link); EmptyState has role="status" and aria-label.
+- ~~**D4. Documentation**~~ **Done** — This file; keep in sync with `plans/` roadmap.
 
 ---
 
@@ -92,9 +95,14 @@ Back Office (Next.js)          Django Backend
 | Dashboard range context | `backoffice/src/components/bo/DashboardRangeContext.tsx` |
 | Dashboard range selector | `backoffice/src/components/bo/DashboardRangeSelector.tsx` |
 | KPI card skeleton | `backoffice/src/components/ui/KpiCardSkeleton.tsx` |
+| Empty state | `backoffice/src/components/ui/EmptyState.tsx` |
+| Chart utils (polyline) | `backoffice/src/lib/chart-utils.ts` |
+| Summary KPI card | `backoffice/src/components/bo/SummaryKpiCard.tsx` |
+| KPI Low stock (dashboard) | `backoffice/src/components/bo/KpiLowStock.tsx` |
 | Shell, Sidebar | `backoffice/src/components/bo/Shell.tsx`, `Sidebar.tsx` |
 | Routes config | `backoffice/src/lib/routes.ts` |
 | Runbook | `docs/runbooks/backoffice-dev.md` |
+| E2E tests | `backoffice/playwright.config.ts`, `backoffice/e2e/smoke.spec.ts` — run `pnpm add -D @playwright/test` then `pnpm test:e2e` |
 
 ---
 

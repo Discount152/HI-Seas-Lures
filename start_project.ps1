@@ -34,12 +34,15 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 # --- Config ---
-$RepoRoot       = $PSScriptRoot
+$RepoRoot = $PSScriptRoot
+$RepoRoot = (Resolve-Path $RepoRoot).Path
+
 $LogDir         = Join-Path $RepoRoot "logs"
 $LogFile        = Join-Path $LogDir "startup.log"
 $StateFile      = Join-Path $RepoRoot ".start_project_state.json"
-$PgServiceName  = "postgresql-x64-18"
-$PgPort         = 1520
+# PostgreSQL service names to try (in order)
+$PgServiceNames = @("postgresql-x64-18", "postgresql-x64-16", "postgresql-x64-15", "postgresql-x64-14")
+$PgPort         = 1520  # Default, will be overridden by DATABASE_URL if found
 $DjangoPort     = 8000
 $BackofficeDir  = "backoffice"
 $BackofficePort = 3000
@@ -110,42 +113,171 @@ Write-Log "========================================" STEP
 Write-Host ""
 
 # --- Step 1: PostgreSQL ---
-Write-Log "[1/7] Checking PostgreSQL service..." STEP
+Write-Log "[1/7] Checking PostgreSQL..." STEP
 
-$pgService = Get-Service -Name $PgServiceName -ErrorAction SilentlyContinue
-if (-not $pgService) {
-    Write-Log "PostgreSQL service '$PgServiceName' not found. Install PostgreSQL or update the service name in this script." ERROR
-    exit 1
+# Try to extract port from DATABASE_URL in .env
+$envFile = Join-Path $RepoRoot ".env"
+$dbPortFromEnv = $null
+if (Test-Path $envFile) {
+    $envContent = Get-Content $envFile -Raw
+    if ($envContent -match 'DATABASE_URL=.*?://.*?:(\d+)/') {
+        $dbPortFromEnv = [int]$matches[1]
+        $PgPort = $dbPortFromEnv
+        Write-Log "Detected PostgreSQL port $PgPort from DATABASE_URL" STEP
+    }
 }
 
-if ($pgService.Status -ne "Running") {
-    Write-Log "Starting PostgreSQL service..."
-    Start-Service -Name $PgServiceName
-    Start-Sleep -Seconds 3
+# Check for Docker Compose PostgreSQL first (if DATABASE_URL uses port 5433)
+$dockerComposeFile = Join-Path $RepoRoot "docker-compose.django.yml"
+$usingDocker = $false
+if ((Test-Path $dockerComposeFile) -and ($dbPortFromEnv -eq 5433)) {
+    try {
+        $dockerPs = docker ps --format "{{.Names}}" 2>&1
+        if ($dockerPs -like "*django_db*") {
+            $usingDocker = $true
+            Write-Log "PostgreSQL running in Docker Compose (django_db)" STEP
+        } elseif ($LASTEXITCODE -eq 0) {
+            # Docker is available but container not running, try to start it
+            Write-Log "Starting PostgreSQL via Docker Compose..." STEP
+            Push-Location $RepoRoot
+            docker-compose -f docker-compose.django.yml up -d django_db 2>&1 | Out-Null
+            Pop-Location
+            Start-Sleep -Seconds 5
+            if (Wait-ForTcpPort -Port $PgPort -TimeoutSeconds 20) {
+                $usingDocker = $true
+                Write-Log "PostgreSQL started via Docker Compose on port $PgPort" SUCCESS
+            } else {
+                Write-Log "Docker Compose PostgreSQL failed to start on port $PgPort" ERROR
+            }
+        }
+    } catch {
+        # Docker not available or error, continue to check Windows service
+        Write-Log "Docker not available, checking Windows services..." STEP
+    }
 }
 
-if (-not (Wait-ForTcpPort -Port $PgPort -TimeoutSeconds 30)) {
-    Write-Log "PostgreSQL is not reachable on port $PgPort after 30s. Check the service." ERROR
-    exit 1
+# If not using Docker, check Windows services
+if (-not $usingDocker) {
+    $pgService = $null
+    $pgServiceName = $null
+    foreach ($name in $PgServiceNames) {
+        $svc = Get-Service -Name $name -ErrorAction SilentlyContinue
+        if ($svc) {
+            $pgService = $svc
+            $pgServiceName = $name
+            break
+        }
+    }
+    
+    if (-not $pgService) {
+        # Check for any PostgreSQL service
+        $allPgServices = Get-Service | Where-Object { $_.Name -like "*postgres*" -or $_.DisplayName -like "*postgres*" }
+        if ($allPgServices) {
+            $pgService = $allPgServices[0]
+            $pgServiceName = $pgService.Name
+            Write-Log "Found PostgreSQL service: $pgServiceName" STEP
+        } else {
+            Write-Log "PostgreSQL service not found. Options:" ERROR
+            Write-Log "  1. Install PostgreSQL Windows service" ERROR
+            Write-Log "  2. Use Docker Compose: docker-compose -f docker-compose.django.yml up -d django_db" ERROR
+            Write-Log "  3. Update DATABASE_URL in .env to use SQLite: sqlite:///db.sqlite3" ERROR
+            exit 1
+        }
+    }
+    
+    if ($pgService.Status -ne "Running") {
+        Write-Log "Starting PostgreSQL service '$pgServiceName'..."
+        Start-Service -Name $pgServiceName
+        Start-Sleep -Seconds 3
+    }
+    
+    # Verify the port from DATABASE_URL is actually reachable
+    if (-not (Wait-ForTcpPort -Port $PgPort -TimeoutSeconds 10)) {
+        Write-Log "PostgreSQL service '$pgServiceName' is running, but port $PgPort is not reachable." ERROR
+        Write-Log "Your DATABASE_URL specifies port $PgPort, but the Windows service may be on a different port." ERROR
+        Write-Log "Options:" ERROR
+        Write-Log "  1. Update DATABASE_URL in .env to match the Windows service port (usually 5432)" ERROR
+        Write-Log "  2. Use Docker Compose: docker-compose -f docker-compose.django.yml up -d django_db" ERROR
+        Write-Log "  3. Check PostgreSQL configuration for the actual port" ERROR
+        exit 1
+    }
+    Write-Log "PostgreSQL is running on port $PgPort (service: $pgServiceName)" SUCCESS
+} else {
+    # Verify Docker PostgreSQL is reachable
+    if (-not (Wait-ForTcpPort -Port $PgPort -TimeoutSeconds 10)) {
+        Write-Log "PostgreSQL Docker container is not reachable on port $PgPort. Check docker-compose logs." ERROR
+        exit 1
+    }
+    Write-Log "PostgreSQL is running on port $PgPort (Docker)" SUCCESS
 }
-Write-Log "PostgreSQL is running on port $PgPort." SUCCESS
 
 # --- Step 2: Migrations ---
 if (-not $SkipMigrate) {
     Write-Log "[2/7] Running migrations..." STEP
+    
+    # Ensure Poetry environment is ready (this may create venv on first run)
+    Write-Log "  Ensuring Poetry environment is ready..." STEP
+    $envInfo = & poetry env info 2>&1
+    if ($LASTEXITCODE -ne 0 -or $envInfo -like "*No virtualenv*" -or $envInfo -like "*No environment*") {
+        Write-Log "  Poetry virtual environment not found. Installing dependencies (this may take 2-3 minutes)..." STEP
+        Write-Log "  Please wait, this only happens on first run..." STEP
+        $installOutput = & poetry install --no-interaction 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            Write-Log "  Poetry install failed. Output:" ERROR
+            $installOutput | Select-Object -Last 20 | ForEach-Object { Write-Log "    $_" ERROR }
+            Write-Log "  You can skip migrations with: .\start_project.ps1 -SkipMigrate" ERROR
+            exit 1
+        }
+        Write-Log "  Poetry environment ready." SUCCESS
+    } else {
+        Write-Log "  Poetry environment found." SUCCESS
+    }
+    
+    # Test database connection first
+    Write-Log "  Testing database connection..." STEP
+    $dbCheck = & poetry run python manage.py check --database default 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        Write-Log "  Database connection test failed:" ERROR
+        $dbCheck | Select-Object -Last 10 | ForEach-Object { Write-Log "    $_" ERROR }
+        Write-Log "  Check your DATABASE_URL in .env and that PostgreSQL is running on port $PgPort" ERROR
+        exit 1
+    }
+    Write-Log "  Database connection OK." SUCCESS
+    
+    # Run migrations
+    Write-Log "  Running migrations..." STEP
     $migrateOk = $false
     foreach ($attempt in 1..3) {
         try {
-            & poetry run python manage.py migrate 2>&1 | Out-Null
-            if ($LASTEXITCODE -eq 0) { $migrateOk = $true; break }
-        } catch { }
+            $migrateOutput = & poetry run python manage.py migrate 2>&1
+            $migrateExitCode = $LASTEXITCODE
+            if ($migrateExitCode -eq 0) {
+                $migrateOk = $true
+                # Show last few lines of output
+                $outputLines = $migrateOutput | Select-Object -Last 5
+                if ($outputLines) {
+                    $outputLines | ForEach-Object { Write-Log "    $_" }
+                }
+                break
+            } else {
+                Write-Log "  Migration attempt $attempt failed (exit code: $migrateExitCode)" ERROR
+                $migrateOutput | Select-Object -Last 15 | ForEach-Object { Write-Log "    $_" ERROR }
+            }
+        } catch {
+            Write-Log "  Migration attempt $attempt threw exception: $_" ERROR
+        }
         if ($attempt -lt 3) {
-            Write-Log "Migrate attempt $attempt failed; retrying in 3s..."
+            Write-Log "  Retrying in 3s..." STEP
             Start-Sleep -Seconds 3
         }
     }
     if (-not $migrateOk) {
-        Write-Log "Migrations failed. Check .env DATABASE_URL and that PostgreSQL is running." ERROR
+        Write-Log "Migrations failed after 3 attempts." ERROR
+        Write-Log "Check:" ERROR
+        Write-Log "  - DATABASE_URL in .env is correct" ERROR
+        Write-Log "  - PostgreSQL is running on port $PgPort" ERROR
+        Write-Log "  - Database 'hiseas' exists and user 'postgres' has access" ERROR
+        Write-Log "You can skip migrations with: .\start_project.ps1 -SkipMigrate" ERROR
         exit 1
     }
     Write-Log "Migrations OK." SUCCESS
@@ -169,6 +301,7 @@ if (-not (Wait-ForTcpPort -Port $DjangoPort -TimeoutSeconds 20)) {
 $backofficePid = $null
 if (-not $NoBackoffice) {
     $boPath = Join-Path $RepoRoot $BackofficeDir
+    $boPath = (Resolve-Path $boPath).Path
     if (Test-Path $boPath) {
         Write-Log "[4/7] Starting backoffice on $BackofficeUrl ..." STEP
         $boCmd = "Set-Location '$boPath'; if (-not (Test-Path node_modules)) { pnpm install }; pnpm dev"
@@ -187,6 +320,7 @@ if (-not $NoBackoffice) {
 $storefrontPid = $null
 if (-not $NoStorefront) {
     $sfPath = Join-Path $RepoRoot $StorefrontDir
+    $sfPath = (Resolve-Path $sfPath).Path
     if (Test-Path $sfPath) {
         Write-Log "[5/7] Starting storefront on $StorefrontUrl ..." STEP
         $sfCmd = "Set-Location '$sfPath'; if (-not (Test-Path node_modules)) { pnpm install }; pnpm dev"

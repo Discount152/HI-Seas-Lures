@@ -16,6 +16,7 @@ export type ProductTagItem = {
   slug: string;
   category: ProductTagCategory;
   created_at: string;
+  product_count?: number;
 };
 
 export type TagsListResponse = {

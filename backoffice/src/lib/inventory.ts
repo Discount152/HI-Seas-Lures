@@ -164,17 +164,31 @@ export type CreateStockMovementResponse = {
   code?: "idempotent_replay";
 };
 
+export type RecentMovementSummary = {
+  movement_id: string;
+  product_name: string;
+  product_sku: string | null;
+  movement_type: MovementType;
+  quantity_delta: number;
+  created_at: string;
+  user_name: string | null;
+};
+
 export type InventorySummaryResponse = {
   location_id: string;
+  total_skus: number;
+  inventory_value_cents: number;
   low_stock_count: number;
   negative_stock_count: number;
   movements_last_24h: number;
+  movements_by_type: Record<string, number>;
   top_moved_products: Array<{
     product_id: number;
     product_name: string;
     product_sku: string | null;
     movement_count: number;
   }>;
+  recent_movements: RecentMovementSummary[];
 };
 
 // =====================================================
@@ -415,4 +429,65 @@ export async function downloadInventoryLabelsPdf(params: {
   a.click();
   URL.revokeObjectURL(a.href);
   return { ok: true };
+}
+
+// =====================================================
+// CSV EXPORTS
+// =====================================================
+
+async function downloadCsvBlob(url: string, fallbackFilename: string): Promise<{ ok: boolean; error?: string }> {
+  const res = await fetch(url, { credentials: "include" });
+  if (!res.ok) {
+    const text = await res.text();
+    let error = "Failed to export CSV";
+    try {
+      const j = JSON.parse(text) as { detail?: string };
+      if (j.detail) error = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
+    } catch {
+      if (text) error = text.slice(0, 100);
+    }
+    return { ok: false, error };
+  }
+  const blob = await res.blob();
+  const disposition = res.headers.get("Content-Disposition");
+  const match = disposition?.match(/filename="?([^";]+)"?/);
+  const filename = match ? match[1] : fallbackFilename;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  return { ok: true };
+}
+
+export async function downloadLevelsExportCsv(params: {
+  q?: string;
+  location_id?: string;
+  low_stock?: boolean;
+  negative?: boolean;
+  is_active?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const sp = new URLSearchParams();
+  if (params.q) sp.set("q", params.q);
+  if (params.location_id) sp.set("location_id", params.location_id);
+  if (params.low_stock) sp.set("low_stock", "1");
+  if (params.negative) sp.set("negative", "1");
+  if (params.is_active) sp.set("is_active", params.is_active);
+  return downloadCsvBlob(`${djangoBaseUrl()}/bo/api/inventory/levels/export.csv?${sp.toString()}`, "stock_levels_export.csv");
+}
+
+export async function downloadMovementsExportCsv(params: {
+  sku?: string;
+  movement_type?: string;
+  location_id?: string;
+  date_from?: string;
+  date_to?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const sp = new URLSearchParams();
+  if (params.sku) sp.set("sku", params.sku);
+  if (params.movement_type) sp.set("movement_type", params.movement_type);
+  if (params.location_id) sp.set("location_id", params.location_id);
+  if (params.date_from) sp.set("date_from", params.date_from);
+  if (params.date_to) sp.set("date_to", params.date_to);
+  return downloadCsvBlob(`${djangoBaseUrl()}/bo/api/inventory/movements/export.csv?${sp.toString()}`, "stock_movements_export.csv");
 }

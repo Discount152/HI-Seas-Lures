@@ -12,10 +12,7 @@ import {
   type DashboardRecentOrderItem,
   type DashboardActivityItem,
 } from "@/lib/metrics";
-
-function formatCents(cents: number) {
-  return `€${(cents / 100).toFixed(2)}`;
-}
+import { formatCents } from "@/lib/format";
 
 function formatActivityTime(iso: string) {
   try {

@@ -51,6 +51,7 @@ export type ProductDetail = {
   updated_at: string;
   primary_image_url: string;
   images: ProductDetailImage[];
+  tags: Array<{ id: number; name: string; slug: string; category: string }>;
 };
 
 export type ProductWritePayload = {
@@ -63,6 +64,8 @@ export type ProductWritePayload = {
   is_limited_drop?: boolean;
   sku?: string | null;
   weight_grams?: number;
+  initial_stock_quantity?: number;
+  tag_ids?: number[];
 };
 
 export type ProductsListResponse = {
@@ -80,7 +83,9 @@ export type ProductsListResponse = {
 export type ListProductsParams = {
   q?: string;
   is_active?: string;
+  is_published?: string;
   archived?: string;
+  tag?: string;
   page?: number;
   page_size?: number;
   ordering?: string;
@@ -111,7 +116,9 @@ export async function listProducts(
   const searchParams = new URLSearchParams();
   if (params.q) searchParams.set("q", params.q);
   if (params.is_active !== undefined) searchParams.set("is_active", params.is_active);
+  if (params.is_published !== undefined) searchParams.set("is_published", params.is_published);
   if (params.archived !== undefined) searchParams.set("archived", params.archived);
+  if (params.tag) searchParams.set("tag", params.tag);
   if (params.page !== undefined) searchParams.set("page", String(params.page));
   if (params.page_size !== undefined) searchParams.set("page_size", String(params.page_size));
   if (params.ordering) searchParams.set("ordering", params.ordering);
@@ -314,4 +321,64 @@ export async function deleteProductImage(
     }
   );
   return { status: res.status };
+}
+
+export async function downloadProductsExportCsv(params: {
+  q?: string;
+  is_active?: string;
+  is_published?: string;
+  archived?: string;
+  ordering?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const sp = new URLSearchParams();
+  if (params.q) sp.set("q", params.q);
+  if (params.is_active) sp.set("is_active", params.is_active);
+  if (params.is_published) sp.set("is_published", params.is_published);
+  if (params.archived) sp.set("archived", params.archived);
+  if (params.ordering) sp.set("ordering", params.ordering);
+
+  try {
+    const res = await fetch(
+      `${djangoBaseUrl()}/bo/api/products/export.csv?${sp.toString()}`,
+      { method: "GET", credentials: "include", headers: { Accept: "text/csv" } },
+    );
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "products_export.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Network error" };
+  }
+}
+
+export type BulkAction = "publish" | "unpublish" | "archive";
+
+export async function productsBulkAction(
+  productIds: number[],
+  action: BulkAction,
+): Promise<{ status: number; data: { updated: number; skipped: number; errors: string[] } | null }> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/products/bulk/`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...csrfHeaders(),
+    },
+    body: JSON.stringify({ product_ids: productIds, action }),
+  });
+
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
 }

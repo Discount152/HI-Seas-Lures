@@ -1,0 +1,12 @@
+node_modules
+.next
+dist
+build
+*.lock
+pnpm-lock.yaml
+package-lock.json
+yarn.lock
+coverage
+.env
+.env.local
+.env.*.local

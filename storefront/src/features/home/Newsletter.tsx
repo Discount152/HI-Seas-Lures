@@ -27,7 +27,7 @@ export default function Newsletter() {
           </button>
         </form>
         <p className="text-xs text-slate-400">
-          No spam — just drops, tactics, and gear we stand behind.
+          No Spam, except in our musubis.
         </p>
       </div>
     </section>

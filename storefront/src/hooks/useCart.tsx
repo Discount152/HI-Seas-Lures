@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -46,9 +47,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Use ref to ensure stable reference for useEffect
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    refreshRef.current();
+  }, []); // Empty deps - only run on mount
 
   const openDrawer = useCallback(() => setDrawerOpen(true), []);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);

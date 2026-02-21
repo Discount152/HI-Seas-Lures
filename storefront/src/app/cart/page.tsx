@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCart } from "@/hooks/useCart";
 import { djangoMediaUrl } from "@/lib/django";
+import { buttonClasses, Container } from "@/components/ui";
 import { Minus, Plus, Trash2, ShoppingBag } from "lucide-react";
 
 export default function CartPage() {
@@ -10,8 +11,12 @@ export default function CartPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white" />
+      <div className="min-h-screen surface-wash text-slate-900">
+        <Container className="py-20 pb-12">
+          <div className="flex items-center justify-center">
+            <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
+          </div>
+        </Container>
       </div>
     );
   }
@@ -20,95 +25,101 @@ export default function CartPage() {
 
   if (items.length === 0) {
     return (
-      <div className="text-center py-20">
-        <ShoppingBag size={64} className="muted mx-auto mb-4" strokeWidth={1} />
-        <h1 className="text-2xl font-semibold mb-2">Your cart is empty</h1>
-        <p className="muted mb-6">Looks like you haven&apos;t added anything yet.</p>
-        <Link
-          href="/shop"
-          className="px-6 py-3 bg-white text-black rounded font-medium hover:bg-white/90"
-        >
-          Start Shopping
-        </Link>
+      <div className="min-h-screen surface-wash text-slate-900">
+        <Container className="py-12 pb-12">
+          <div className="text-center py-20">
+            <ShoppingBag size={64} className="text-slate-400 mx-auto mb-4" strokeWidth={1} />
+            <h1 className="text-2xl font-semibold text-slate-900 mb-2">Your cart is empty</h1>
+            <p className="text-slate-600 mb-6">Looks like you haven&apos;t added anything yet.</p>
+            <Link href="/shop" className={buttonClasses({ variant: "primary", size: "md" })}>
+              Start Shopping
+            </Link>
+          </div>
+        </Container>
       </div>
     );
   }
 
   return (
-    <div className="max-w-4xl mx-auto">
-      <h1 className="text-2xl font-semibold mb-6">Your Cart</h1>
+    <div className="min-h-screen surface-wash text-slate-900">
+      <Container className="py-12 pb-12">
+        <h1 className="text-2xl font-semibold text-slate-900 mb-6">Your Cart</h1>
 
-      <div className="space-y-4">
-        {items.map((item) => (
-          <div key={item.id} className="card rounded-xl p-4 flex gap-4">
-            <div className="w-20 h-20 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center shrink-0 overflow-hidden">
-              {item.image_url ? (
-                <img
-                  src={djangoMediaUrl(item.image_url)}
-                  alt={item.name}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <ShoppingBag size={32} className="muted" strokeWidth={1} />
-              )}
-            </div>
-            <div className="flex-1 min-w-0">
-              <Link href={`/products/${item.slug}`} className="font-medium hover:underline">
-                {item.name}
-              </Link>
-              <p className="muted text-sm">{item.price_formatted} each</p>
-              <div className="flex items-center gap-2 mt-2">
-                <div className="flex items-center border border-white/20 rounded">
+        <div className="space-y-4">
+          {items.map((item) => (
+            <div
+              key={item.id}
+              className="rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-4 shadow-[var(--shadow-soft)] flex gap-4"
+            >
+              <div className="h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-slate-200/70 bg-slate-50 flex items-center justify-center">
+                {item.image_url ? (
+                  <img
+                    src={djangoMediaUrl(item.image_url)}
+                    alt={item.name}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <ShoppingBag size={32} className="text-slate-400" strokeWidth={1} />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <Link href={`/products/${item.slug}`} className="font-medium text-slate-900 hover:underline">
+                  {item.name}
+                </Link>
+                <p className="text-slate-600 text-sm">{item.price_formatted} each</p>
+                <div className="mt-2 flex items-center gap-2">
+                  <div className="flex items-center overflow-hidden rounded-md border border-slate-200/70 bg-white">
+                    <button
+                      onClick={() => updateItem(item.id, item.quantity - 1)}
+                      className="p-2 hover:bg-slate-100 text-slate-700"
+                    >
+                      <Minus size={14} />
+                    </button>
+                    <span className="min-w-[2rem] px-3 py-1 text-center text-sm text-slate-900">
+                      {item.quantity}
+                    </span>
+                    <button
+                      onClick={() => updateItem(item.id, item.quantity + 1)}
+                      className="p-2 hover:bg-slate-100 text-slate-700"
+                    >
+                      <Plus size={14} />
+                    </button>
+                  </div>
                   <button
-                    onClick={() => updateItem(item.id, item.quantity - 1)}
-                    className="px-2 py-1 hover:bg-white/10"
+                    onClick={() => removeItem(item.id)}
+                    className="p-1 text-slate-500 hover:text-red-600"
                   >
-                    <Minus size={14} />
-                  </button>
-                  <span className="px-3 py-1 text-sm min-w-[2rem] text-center">
-                    {item.quantity}
-                  </span>
-                  <button
-                    onClick={() => updateItem(item.id, item.quantity + 1)}
-                    className="px-2 py-1 hover:bg-white/10"
-                  >
-                    <Plus size={14} />
+                    <Trash2 size={16} />
                   </button>
                 </div>
-                <button
-                  onClick={() => removeItem(item.id)}
-                  className="muted hover:text-red-400 p-1"
-                >
-                  <Trash2 size={16} />
-                </button>
+              </div>
+              <div className="shrink-0 text-sm font-medium text-slate-900">
+                {item.line_total_formatted}
               </div>
             </div>
-            <div className="text-sm font-medium shrink-0">
-              {item.line_total_formatted}
-            </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
 
-      <div className="mt-6 card rounded-xl p-4 flex justify-between items-center">
-        <span className="text-lg font-semibold">Subtotal</span>
-        <span className="text-lg font-semibold">{cart?.subtotal_formatted}</span>
-      </div>
+        <div className="mt-6 flex items-center justify-between rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-4 shadow-[var(--shadow-soft)]">
+          <span className="text-lg font-semibold text-slate-900">Subtotal</span>
+          <span className="text-lg font-semibold text-slate-900">{cart?.subtotal_formatted}</span>
+        </div>
 
-      <div className="mt-4 flex gap-4">
-        <Link
-          href="/shop"
-          className="flex-1 py-3 text-center border border-white/20 rounded font-medium hover:bg-white/10"
-        >
-          Continue Shopping
-        </Link>
-        <Link
-          href="/checkout"
-          className="flex-1 py-3 text-center bg-white text-black rounded font-medium hover:bg-white/90"
-        >
-          Checkout
-        </Link>
-      </div>
+        <div className="mt-4 flex gap-4">
+          <Link
+            href="/shop"
+            className={buttonClasses({ variant: "secondary", size: "md", className: "flex-1 text-center" })}
+          >
+            Continue Shopping
+          </Link>
+          <Link
+            href="/checkout"
+            className={buttonClasses({ variant: "primary", size: "md", className: "flex-1 text-center" })}
+          >
+            Checkout
+          </Link>
+        </div>
+      </Container>
     </div>
   );
 }

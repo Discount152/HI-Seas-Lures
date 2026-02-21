@@ -4,20 +4,49 @@ import { useCallback, useMemo } from "react";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import KpiCardSkeleton from "@/components/ui/KpiCardSkeleton";
+import { SummaryKpiCard } from "./SummaryKpiCard";
 import { getOrdersSummary } from "@/lib/metrics";
 import { formatCents } from "@/lib/format";
 import { useBoFetch } from "@/lib/useBoFetch";
 import { useDashboardRange } from "./DashboardRangeContext";
 
 export default function KpiAov() {
-  const { range } = useDashboardRange();
+  const { range, options, compare } = useDashboardRange();
   const fetcher = useCallback(
-    () => getOrdersSummary({ range, compare: true, status: "paid" }),
-    [range]
+    () => getOrdersSummary({ range, compare, status: "paid" }),
+    [range, compare]
   );
   const { data, isLoading, error, refetch } = useBoFetch({ fetcher });
 
   const aovCents = data?.kpis.aov_cents ?? null;
+  const rangeLabel = useMemo(
+    () => options.find((o) => o.key === range)?.label ?? range,
+    [options, range]
+  );
+
+  const prevAovCents = useMemo(() => {
+    const c = data?.compare;
+    if (!c || c.orders_paid === 0) return null;
+    return Math.round(c.net_merch_sales_cents / c.orders_paid);
+  }, [data?.compare]);
+
+  const delta = useMemo(() => {
+    if (aovCents == null || prevAovCents == null) return null;
+    if (prevAovCents === 0) return null;
+    return (aovCents - prevAovCents) / prevAovCents;
+  }, [aovCents, prevAovCents]);
+
+  const deltaText = useMemo(() => {
+    if (delta == null) return "—";
+    const pct = Math.abs(delta) * 100;
+    const sign = delta >= 0 ? "+" : "-";
+    return `${sign}${pct.toFixed(1)}%`;
+  }, [delta]);
+
+  const deltaClass = useMemo(() => {
+    if (delta == null) return "text-gray-500";
+    return delta >= 0 ? "text-green-600" : "text-red-600";
+  }, [delta]);
 
   const displayValue = useMemo(() => {
     if (aovCents == null) return "—";
@@ -47,21 +76,18 @@ export default function KpiAov() {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>Average Order Value</CardTitle>
-          <Link href="/orders" className="text-xs text-indigo-600 hover:text-indigo-700">
-            See Orders
-          </Link>
-        </div>
-      </CardHeader>
-      <CardContent>
-        <div className="text-2xl font-bold text-gray-900">{displayValue}</div>
-        <div className="mt-2 text-sm text-gray-500">
-          Paid orders only · {range === "7d" ? "Last 7 days" : range === "30d" ? "Last 30 days" : "Last 90 days"}
-        </div>
-      </CardContent>
-    </Card>
+    <SummaryKpiCard
+      title="Average Order Value"
+      subtitle={rangeLabel}
+      value={displayValue}
+      delta={compare && data?.compare != null ? deltaText : null}
+      deltaClassName={deltaClass}
+      compareLabel={compare ? "vs previous period" : undefined}
+      headerAction={
+        <Link href="/orders" className="text-xs text-indigo-600 hover:text-indigo-700">
+          See Orders
+        </Link>
+      }
+    />
   );
 }

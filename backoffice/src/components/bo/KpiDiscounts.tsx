@@ -40,9 +40,12 @@ export default function KpiDiscounts() {
   useEffect(() => {
     let alive = true;
 
-    setIsLoading(true);
-    setError(false);
-
+    queueMicrotask(() => {
+      if (alive) {
+        setIsLoading(true);
+        setError(false);
+      }
+    });
     getDiscountsSummary({ range })
       .then(({ status, data }) => {
         if (!alive) return;

@@ -5,9 +5,10 @@ import { X, Save } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import StatusPill from "@/components/ui/StatusPill";
+import Image from "next/image";
 import { getProductDetail, updateProduct, type ProductDetailResponse } from "@/lib/metrics";
 import { djangoMediaUrl } from "@/lib/django";
-import { cn } from "@/lib/cn";
+import { formatCents } from "@/lib/format";
 
 export function ProductDetailDrawer({
   productId,
@@ -37,9 +38,11 @@ export function ProductDetailDrawer({
   useEffect(() => {
     if (!isOpen || !productId) return;
 
-    setIsLoading(true);
-    setError(false);
-    setEditMode(false);
+    queueMicrotask(() => {
+      setIsLoading(true);
+      setError(false);
+      setEditMode(false);
+    });
     getProductDetail(productId)
       .then(({ status, data }) => {
         if (status === 200 && data) {
@@ -75,8 +78,6 @@ export function ProductDetailDrawer({
   };
 
   if (!isOpen) return null;
-
-  const formatCents = (cents: number) => `€${(cents / 100).toFixed(2)}`;
 
   return (
     <>
@@ -236,10 +237,12 @@ export function ProductDetailDrawer({
                       <div className="grid grid-cols-2 gap-4">
                         {list.map((img) => (
                           <div key={img.id} className="relative aspect-square rounded-lg overflow-hidden border border-gray-200">
-                            <img
+                            <Image
                               src={djangoMediaUrl(img.url)}
                               alt={img.alt_text || product.name}
-                              className="w-full h-full object-cover"
+                              fill
+                              className="object-cover"
+                              sizes="(max-width: 768px) 50vw, 200px"
                             />
                           </div>
                         ))}

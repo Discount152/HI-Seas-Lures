@@ -1,5 +1,3 @@
-import { djangoMediaUrl } from "@/lib/django";
-
 const highlights = [
   "Ultra-responsive tail action that stays lively in cold water",
   "Reinforced plastic formula built for repeated strikes",
@@ -12,7 +10,7 @@ export default function ValueSection() {
       <div className="grid gap-12 px-6 py-20 md:grid-cols-2 md:py-28 items-center text-white">
         <div className="relative overflow-hidden rounded-3xl border border-white/10 shadow-[0_40px_80px_-40px_rgba(14,23,43,0.8)]">
           <img
-            src={djangoMediaUrl("/static/store/images/banner-image.png")}
+            src="/images/value-section-banner.png"
             alt="Underwater perspective of bait approaching predator fish"
             className="h-full w-full object-cover"
             loading="lazy"

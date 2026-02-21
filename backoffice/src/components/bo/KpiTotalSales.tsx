@@ -87,7 +87,7 @@ export default function KpiTotalSales({ baseTotalSalesUsd = 983_410 }: KpiTotalS
         setUsdToEur(rate);
         writeCachedRate(rate);
         setIsLoading(false);
-      } catch (error) {
+      } catch {
         if (ac.signal.aborted) return;
 
         retryCount++;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import type { Product } from "@/lib/api";
 import { djangoMediaUrl } from "@/lib/django";
 
@@ -44,7 +45,6 @@ export default function ProductGalleryRotator({
     [count]
   );
 
-  // Pause autoplay when off-screen (Intersection Observer)
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -90,7 +90,7 @@ export default function ProductGalleryRotator({
   if (count === 0) {
     return (
       <div className="relative w-full h-36 bg-slate-100 flex items-center justify-center rounded-xl overflow-hidden">
-        <span className="text-slate-300 text-sm">—</span>
+        <span className="text-slate-300 text-sm">&mdash;</span>
       </div>
     );
   }
@@ -122,13 +122,15 @@ export default function ProductGalleryRotator({
         {images.map((img, i) => (
           <div
             key={i}
-            className="flex-shrink-0 h-full overflow-hidden"
+            className="flex-shrink-0 h-full overflow-hidden relative"
             style={{ width: `${100 / count}%` }}
           >
-            <img
+            <Image
               src={djangoMediaUrl(img.url)}
               alt={img.alt}
-              className="h-full w-full object-cover"
+              fill
+              className="object-cover"
+              sizes="(max-width: 768px) 50vw, 25vw"
               loading={i === 0 ? "eager" : "lazy"}
               draggable={false}
             />

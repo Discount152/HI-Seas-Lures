@@ -46,12 +46,16 @@ export function useBoFetch<T>({
 
   useEffect(() => {
     if (!enabled) {
-      setIsLoading(false);
+      queueMicrotask(() => setIsLoading(false));
       return;
     }
     let alive = true;
-    setIsLoading(true);
-    setError(false);
+    queueMicrotask(() => {
+      if (alive) {
+        setIsLoading(true);
+        setError(false);
+      }
+    });
     fetcher()
       .then(({ status, data: resData }) => {
         if (!alive) return;

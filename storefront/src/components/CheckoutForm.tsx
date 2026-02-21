@@ -119,11 +119,11 @@ export default function CheckoutForm({ cart, profile, onSummaryChange }: Props) 
   return (
     <form onSubmit={handleSubmit} className="space-y-8">
       {/* Contact Information */}
-      <section className="card rounded-2xl p-6">
-        <h2 className="text-lg font-semibold mb-4">Contact Information</h2>
+      <section className="rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-6 shadow-[var(--shadow-soft)]">
+        <h2 className="text-lg font-semibold text-slate-900 mb-4">Contact Information</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label htmlFor="email" className="block text-sm muted mb-2">Email address</label>
+            <label htmlFor="email" className="block text-sm text-slate-600 mb-2">Email address</label>
             <input
               type="email"
               id="email"
@@ -135,7 +135,7 @@ export default function CheckoutForm({ cart, profile, onSummaryChange }: Props) 
             />
           </div>
           <div>
-            <label htmlFor="phone" className="block text-sm muted mb-2">Phone number</label>
+            <label htmlFor="phone" className="block text-sm text-slate-600 mb-2">Phone number</label>
             <input
               type="tel"
               id="phone"
@@ -150,11 +150,11 @@ export default function CheckoutForm({ cart, profile, onSummaryChange }: Props) 
       </section>
 
       {/* Shipping Address */}
-      <section className="card rounded-2xl p-6">
-        <h2 className="text-lg font-semibold mb-4">Shipping Address</h2>
+      <section className="rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-6 shadow-[var(--shadow-soft)]">
+        <h2 className="text-lg font-semibold text-slate-900 mb-4">Shipping Address</h2>
         <div className="space-y-4">
           <div>
-            <label htmlFor="fullName" className="block text-sm muted mb-2">Full name</label>
+            <label htmlFor="fullName" className="block text-sm text-slate-600 mb-2">Full name</label>
             <input
               type="text"
               id="fullName"
@@ -166,7 +166,7 @@ export default function CheckoutForm({ cart, profile, onSummaryChange }: Props) 
             />
           </div>
           <div>
-            <label htmlFor="address" className="block text-sm muted mb-2">Street address</label>
+            <label htmlFor="address" className="block text-sm text-slate-600 mb-2">Street address</label>
             <input
               type="text"
               id="address"
@@ -179,7 +179,7 @@ export default function CheckoutForm({ cart, profile, onSummaryChange }: Props) 
           </div>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
             <div>
-              <label htmlFor="postcode" className="block text-sm muted mb-2">Postcode</label>
+              <label htmlFor="postcode" className="block text-sm text-slate-600 mb-2">Postcode</label>
               <input
                 type="text"
                 id="postcode"
@@ -193,7 +193,7 @@ export default function CheckoutForm({ cart, profile, onSummaryChange }: Props) 
               />
             </div>
             <div className="col-span-1 md:col-span-2">
-              <label htmlFor="city" className="block text-sm muted mb-2">City</label>
+              <label htmlFor="city" className="block text-sm text-slate-600 mb-2">City</label>
               <input
                 type="text"
                 id="city"
@@ -206,7 +206,7 @@ export default function CheckoutForm({ cart, profile, onSummaryChange }: Props) 
             </div>
           </div>
           <div>
-            <label htmlFor="country" className="block text-sm muted mb-2">Country</label>
+            <label htmlFor="country" className="block text-sm text-slate-600 mb-2">Country</label>
             <select
               id="country"
               className="w-full bg-black/30 border border-white/10 rounded px-4 py-3 text-white focus:outline-none focus:border-white/30"
@@ -218,10 +218,10 @@ export default function CheckoutForm({ cart, profile, onSummaryChange }: Props) 
       </section>
 
       {/* Payment */}
-      <section className="card rounded-2xl p-6">
-        <h2 className="text-lg font-semibold mb-4">Payment</h2>
-        <p className="muted text-sm mb-4">All transactions are secure and encrypted.</p>
-        <div className="min-h-[200px] bg-black/20 rounded-lg p-4">
+      <section className="rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-6 shadow-[var(--shadow-soft)]">
+        <h2 className="text-lg font-semibold text-slate-900 mb-4">Payment</h2>
+        <p className="text-slate-500 text-sm mb-4">All transactions are secure and encrypted.</p>
+        <div className="min-h-[200px] bg-slate-50 rounded-lg p-4">
           <PaymentElement
             onReady={() => setPaymentReady(true)}
             options={{ layout: "accordion" }}
@@ -230,8 +230,8 @@ export default function CheckoutForm({ cart, profile, onSummaryChange }: Props) 
         {error && (
           <p className="mt-3 text-red-400 text-sm">{error}</p>
         )}
-        <div className="mt-4 pt-4 border-t border-white/10">
-          <p className="text-xs muted mb-2">We accept:</p>
+        <div className="mt-4 pt-4 border-t border-slate-200/70">
+          <p className="text-xs text-slate-500 mb-2">We accept:</p>
           <div className="flex flex-wrap gap-2">
             {["iDEAL", "Credit Card", "Google Pay", "Apple Pay", "PayPal", "Klarna"].map((m) => (
               <span key={m} className="px-2 py-1 bg-white/5 rounded text-xs">{m}</span>
@@ -241,11 +241,11 @@ export default function CheckoutForm({ cart, profile, onSummaryChange }: Props) 
       </section>
 
       {/* Order Summary (mobile) */}
-      <div className="lg:hidden card rounded-2xl p-6">
-        <h2 className="text-lg font-semibold mb-4">Order Summary</h2>
+      <div className="lg:hidden rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-6 shadow-[var(--shadow-soft)]">
+        <h2 className="text-lg font-semibold text-slate-900 mb-4">Order Summary</h2>
         <div className="space-y-2 text-sm">
           <div className="flex justify-between">
-            <span className="muted">Subtotal ({cart.item_count} items)</span>
+            <span className="text-slate-500">Subtotal ({cart.item_count} items)</span>
             <span>{cart.subtotal_formatted}</span>
           </div>
           {isMember && discountCents > 0 && (
@@ -255,8 +255,8 @@ export default function CheckoutForm({ cart, profile, onSummaryChange }: Props) 
             </div>
           )}
           <div className="flex justify-between">
-            <span className="muted">Shipping</span>
-            <span className={shippingCents > 0 ? "" : "muted"}>{shippingFormatted || "—"}</span>
+            <span className="text-slate-500">Shipping</span>
+            <span className={shippingCents > 0 ? "text-slate-900" : "text-slate-500"}>{shippingFormatted || "—"}</span>
           </div>
           <div className="flex justify-between font-semibold text-lg pt-2 border-t border-white/10">
             <span>Total</span>

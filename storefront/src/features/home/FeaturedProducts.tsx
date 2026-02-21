@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import type { Product } from "@/lib/api";
 import { djangoMediaUrl } from "@/lib/django";
 import { useCart } from "@/hooks/useCart";
@@ -64,13 +65,20 @@ function ProductHighlightCard({ product }: { product: Product }) {
 
   return (
     <article className="group h-full rounded-3xl border border-slate-200/70 bg-white shadow-[0_25px_60px_-35px_rgba(15,23,42,0.45)] transition-all hover:-translate-y-1 hover:shadow-[0_35px_65px_-25px_rgba(15,23,42,0.5)]">
-      <div className="relative overflow-hidden rounded-t-3xl">
-        <img
-          src={djangoMediaUrl(product.image_url)}
-          alt={product.name}
-          className="h-56 w-full object-cover transition duration-500 group-hover:scale-105"
-          loading="lazy"
-        />
+      <div className="relative overflow-hidden rounded-t-3xl h-56 flex items-center justify-center bg-slate-100">
+        {product.image_url ? (
+          <Image
+            src={djangoMediaUrl(product.image_url)}
+            alt={product.name}
+            fill
+            className="object-cover transition duration-500 group-hover:scale-105"
+            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+          />
+        ) : (
+          <svg className="h-12 w-12 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        )}
         {product.is_limited_drop && (
           <span className="absolute left-4 top-4 rounded-full bg-rose-600 px-3 py-1 text-xs font-semibold uppercase text-white shadow-lg">
             Limited

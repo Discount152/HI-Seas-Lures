@@ -23,11 +23,17 @@ urlpatterns = [
     path("categories/", api_views.api_categories, name="categories"),
     path("categories/<slug:slug>/", api_views.api_category_detail, name="category_detail"),
 
+    # Tags (shop sidebar)
+    path("tags/", api_views.api_tags, name="tags"),
+
     # Search
     path("search/", api_views.api_search, name="search"),
 
     # Limited drops
     path("limited-drops/", api_views.api_limited_drops, name="limited_drops"),
+
+    # Builder results
+    path("builder/results/", api_views.api_builder_results, name="builder_results"),
 
     # Auth
     path("auth/me/", api_views.api_auth_me, name="auth_me"),

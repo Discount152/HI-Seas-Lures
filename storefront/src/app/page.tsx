@@ -31,9 +31,13 @@ export default function HomePage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-white text-slate-900">
+    <div className="min-h-screen">
       <Hero />
-      <HighlightsRow />
+      <HighlightsRow
+        newArrivals={data?.highlights_new ?? []}
+        limitedDrops={data?.highlights_limited ?? []}
+        bestSellers={data?.highlights_best_sellers ?? []}
+      />
       <TrustBar />
       {loading ? (
         <section className="max-w-6xl 2xl:max-w-7xl mx-auto px-4 sm:px-6 py-20">

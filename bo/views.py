@@ -10,26 +10,14 @@ import uuid
 
 from django.core.paginator import Paginator
 from django.db import IntegrityError, models, transaction
-from django.db.models import Count, F, Q, Sum, Value
+from django.db.models import Avg, Count, F, Q, Sum, Value
 from django.db.models.functions import Coalesce, TruncDate
 from django.http import HttpResponse, JsonResponse, StreamingHttpResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-
-def require_staff_api(view_func):
-    """
-    Decorator for API endpoints that require staff authentication.
-    Returns 401 if unauthenticated, 403 if authenticated but not staff.
-    """
-    @wraps(view_func)
-    def wrapper(request, *args, **kwargs):
-        if not request.user.is_authenticated:
-            return JsonResponse({"detail": "unauthenticated", "code": "unauthenticated"}, status=401)
-        if not getattr(request.user, "is_staff", False):
-            return JsonResponse({"detail": "forbidden", "code": "forbidden"}, status=403)
-        return view_func(request, *args, **kwargs)
-    return wrapper
+from .audit import log_action
+from .permissions import require_bo_perm, require_staff_api  # noqa: F401 – re-export for backward compat
 
 
 def _order_model():
@@ -180,7 +168,7 @@ def _display_name(user) -> str:
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm()
 def api_root(request):
     """
     API root endpoint - returns available API endpoints.
@@ -230,7 +218,7 @@ def api_root(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm()
 def me(request):
     """
     Staff-gated identity endpoint for Next.js backoffice.
@@ -270,16 +258,43 @@ def me(request):
         "can_emergency_admin": can_emergency_admin,
         "email": getattr(user, "email", "") or "",
         "name": _display_name(user),
+        "permissions": [],
+        "groups": [],
+        "must_change_password": False,
     }
 
     if not is_staff:
         return JsonResponse(payload, status=403)
 
+    from .models import StaffRequirePasswordChange
+
+    payload["must_change_password"] = StaffRequirePasswordChange.objects.filter(user=user).exists()
+    perms = sorted(p for p in user.get_all_permissions() if p.startswith("bo."))
+    payload["permissions"] = perms
+    payload["groups"] = sorted(g.name for g in user.groups.all())
+    # Phase 8: role label derived from permissions (no Role model required)
+    if is_superuser:
+        payload["role"] = "Admin"
+    else:
+        perm_set = set(perms)
+        if perm_set >= {"bo.view_orders", "bo.view_products", "bo.view_inventory", "bo.manage_orders"}:
+            payload["role"] = "Operations"
+        elif perm_set >= {"bo.view_inventory", "bo.manage_inventory"}:
+            payload["role"] = "Inventory Manager"
+        elif perm_set >= {"bo.view_orders", "bo.view_customers"}:
+            payload["role"] = "Sales"
+        elif perm_set >= {"bo.view_discounts", "bo.view_products"}:
+            payload["role"] = "Marketing"
+        elif perm_set >= {"bo.view_orders"}:
+            payload["role"] = "Viewer (Orders)"
+        else:
+            payload["role"] = "Staff"
+
     return JsonResponse(payload, status=200)
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_dashboard")
 def net_sales(request):
     """
     Net sales = gross sales - returns - discounts - allowances - shipping costs.
@@ -340,7 +355,7 @@ def net_sales(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_dashboard")
 def net_sales_week_compare(request):
     """
     Calendar week comparison (Sunday → Saturday).
@@ -456,7 +471,7 @@ def _fulfilled_queryset(Order, qs):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_dashboard")
 def fulfilled_orders_week_compare(request):
     """
     Calendar week comparison (Sunday → Saturday) for fulfilled orders.
@@ -505,7 +520,7 @@ def fulfilled_orders_week_compare(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_dashboard")
 def visitors_week_compare(request):
     """
     Unique visitors:
@@ -543,6 +558,57 @@ def visitors_week_compare(request):
             "previous_week_visitors": int(previous_week_visitors),
         }
     )
+
+
+def _parse_visitors_range(today_local: date, range_key: str) -> tuple[date, date]:
+    """Return (start_date, end_date_inclusive) for visitors range."""
+    if range_key == "7d":
+        return today_local - timedelta(days=6), today_local
+    if range_key == "14d":
+        return today_local - timedelta(days=13), today_local
+    if range_key == "30d":
+        return today_local - timedelta(days=29), today_local
+    if range_key == "90d":
+        return today_local - timedelta(days=89), today_local
+    return today_local - timedelta(days=6), today_local
+
+
+@require_GET
+@require_bo_perm("bo.view_dashboard")
+def visitors_range_compare(request):
+    """
+    Unique visitors for a configurable range with optional previous-period compare.
+    Query params: range (7d, 14d, 30d, 90d), compare=1 for previous period.
+    """
+    from store.models import VisitorDay
+
+    range_key = (request.GET.get("range") or "7d").strip()
+    compare = request.GET.get("compare", "").strip() == "1"
+    today_local = timezone.localtime(timezone.now()).date()
+    start_date, end_date = _parse_visitors_range(today_local, range_key)
+    days_count = (end_date - start_date).days + 1
+
+    current_visitors = (
+        VisitorDay.objects.filter(day__gte=start_date, day__lte=end_date)
+        .values("visitor_id")
+        .distinct()
+        .count()
+    )
+
+    payload = {"visitors": int(current_visitors)}
+
+    if compare:
+        prev_end_date = start_date - timedelta(days=1)
+        prev_start_date = prev_end_date - timedelta(days=days_count - 1)
+        previous_visitors = (
+            VisitorDay.objects.filter(day__gte=prev_start_date, day__lte=prev_end_date)
+            .values("visitor_id")
+            .distinct()
+            .count()
+        )
+        payload["compare"] = {"visitors": int(previous_visitors)}
+
+    return JsonResponse(payload)
 
 
 def _month_add(d: date, months: int) -> date:
@@ -590,7 +656,7 @@ def _detect_total_cents_field(Order) -> str | None:
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_dashboard")
 def revenue_analytics(request):
     """
     Card [4] data:
@@ -735,7 +801,7 @@ def _normalize_email(email: str) -> str:
 # =====================================================
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_orders")
 def orders_list(request):
     """List orders with filtering, pagination, sorting."""
     
@@ -753,15 +819,18 @@ def orders_list(request):
     if status in ["PENDING", "PAID", "FAILED"]:
         qs = qs.filter(status=status)
     
-    # Search (order id, email, name, postcode)
+    # Search (order id exact when numeric; else email, name, postcode)
     q = request.GET.get("q", "").strip()
     if q:
-        qs = qs.filter(
-            Q(id__icontains=q)
-            | Q(email__icontains=q)
-            | Q(shipping_name__icontains=q)
-            | Q(shipping_postcode__icontains=q)
-        )
+        try:
+            q_int = int(q)
+            qs = qs.filter(id=q_int)
+        except (ValueError, TypeError):
+            qs = qs.filter(
+                Q(email__icontains=q)
+                | Q(shipping_name__icontains=q)
+                | Q(shipping_postcode__icontains=q)
+            )
     
     # Amount range
     min_total = request.GET.get("min_total")
@@ -834,7 +903,7 @@ def orders_list(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_orders")
 def order_detail(request, order_id: int):
     """Get single order detail."""
     
@@ -846,10 +915,12 @@ def order_detail(request, order_id: int):
     
     items = []
     for item in order.items.all():
+        product_slug = item.product.slug if item.product_id else None
         items.append({
             "id": item.id,
             "product_id": item.product_id,
             "product_name": item.product_name,
+            "product_slug": product_slug,
             "unit_price_cents": item.unit_price_cents,
             "quantity": item.quantity,
             "line_total_cents": item.line_total_cents,
@@ -880,7 +951,7 @@ def order_detail(request, order_id: int):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_orders")
 def orders_summary(request):
     """Orders page summary: KPIs, charts, breakdowns."""
     
@@ -892,13 +963,15 @@ def orders_summary(request):
     now = timezone.now()
     today_local = timezone.localtime(now).date()
     
-    # Parse range
+    # Parse range (Dashboard uses 7d, 30d, 90d; Orders page also uses 14d)
     if range_key == "7d":
         start_date = today_local - timedelta(days=6)
     elif range_key == "14d":
         start_date = today_local - timedelta(days=13)
     elif range_key == "30d":
         start_date = today_local - timedelta(days=29)
+    elif range_key == "90d":
+        start_date = today_local - timedelta(days=89)
     else:
         start_date = today_local - timedelta(days=6)
     
@@ -1006,10 +1079,11 @@ def orders_summary(request):
         prev_discount = prev_paid_qs.aggregate(total=Sum("discount_cents")).get("total") or 0
         prev_net_merch = int(prev_subtotal - prev_discount)
         prev_orders = prev_paid_qs.count()
-        
+        prev_aov = int(prev_net_merch / prev_orders) if prev_orders > 0 else 0
         payload["compare"] = {
             "net_merch_sales_cents": prev_net_merch,
             "orders_paid": prev_orders,
+            "aov_cents": prev_aov,
         }
     
     return JsonResponse(payload)
@@ -1020,7 +1094,7 @@ def orders_summary(request):
 # =====================================================
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_products")
 def products_list(request):
     """List products with filtering, pagination, sorting."""
     
@@ -1107,7 +1181,7 @@ def products_list(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_products")
 def product_detail(request, product_id: int):
     """Get single product detail."""
     
@@ -1138,7 +1212,7 @@ def product_detail(request, product_id: int):
 
 
 @require_http_methods(["PATCH"])
-@require_staff_api
+@require_bo_perm("bo.manage_products")
 def product_update(request, product_id: int):
     """
     Update product fields: price_cents, weight_grams, description, is_active, sku.
@@ -1218,7 +1292,9 @@ def product_update(request, product_id: int):
                 sku=old_sku_for_alias,
                 defaults={"product": product, "is_active": True},
             )
-    
+
+    log_action(request, "product.update", "Product", str(product.id), {"fields": updated_fields})
+
     return JsonResponse({
         "id": product.id,
         "name": product.name,
@@ -1233,11 +1309,11 @@ def product_update(request, product_id: int):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_products")
 def products_summary(request):
-    """Products page summary: KPIs, charts, top products."""
+    """Products page summary: KPIs, charts, top products (Phase 3: low-stock)."""
     
-    from store.models import Product
+    from store.models import Product, StockLevel
     
     range_key = request.GET.get("range", "30d").strip()
     now = timezone.now()
@@ -1262,6 +1338,12 @@ def products_summary(request):
     # KPIs
     active_products = Product.objects.filter(is_active=True).count()
     out_of_stock = Product.objects.filter(is_active=False).count()
+    published = Product.objects.filter(is_published=True, is_archived=False).count()
+    
+    # Phase 3: low-stock count (main location)
+    low_stock_count = StockLevel.objects.filter(location_id="main").filter(
+        reorder_point__isnull=False
+    ).filter(quantity__lte=F("reorder_point")).count()
     
     # Products sold (distinct products in paid orders)
     products_sold = (
@@ -1335,9 +1417,11 @@ def products_summary(request):
         "kpis": {
             "active_products": active_products,
             "out_of_stock": out_of_stock,
+            "published": published,
             "products_sold": products_sold,
             "units_sold": units_sold,
             "revenue_cents": revenue_cents,
+            "low_stock_count": low_stock_count,
         },
         "top_by_revenue": [
             {
@@ -1366,7 +1450,7 @@ def products_summary(request):
 # =====================================================
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_customers")
 def customers_list(request):
     """List customers (grouped by email) with filtering, pagination."""
     
@@ -1477,7 +1561,7 @@ def customers_list(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_customers")
 def customer_detail(request, email_key: str):
     """Get customer detail by normalized email key."""
     
@@ -1547,7 +1631,7 @@ def customer_detail(request, email_key: str):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_customers")
 def customers_summary(request):
     """Customers page summary: KPIs — computed via DB aggregation."""
     Order = _order_model()
@@ -1610,15 +1694,47 @@ def customers_summary(request):
     range_count = range_qs.count()
     avg_orders = (range_count / unique_count) if unique_count > 0 else 0.0
 
-    return JsonResponse({
+    # Avg lifetime spend (CLV) for customers who ordered in range (Phase 2)
+    lifetime_agg = (
+        Order.objects.filter(status=Order.Status.PAID)
+        .annotate(email_lower=Lower("email"))
+        .values("email_lower")
+        .annotate(lifetime_spend=Sum("total_cents"))
+        .filter(email_lower__in=list(range_emails))
+    )
+    avg_clv_result = lifetime_agg.aggregate(avg=Avg("lifetime_spend"))
+    avg_lifetime_spend_cents = int(avg_clv_result["avg"] or 0)
+
+    payload = {
         "kpis": {
             "unique_customers": unique_count,
             "new_customers": new_customers,
             "returning_customers": returning_customers,
             "repeat_purchase_rate": round(repeat_rate, 4),
             "avg_orders_per_customer": round(avg_orders, 2),
+            "avg_lifetime_spend_cents": avg_lifetime_spend_cents,
         },
-    })
+    }
+
+    # Optional compare: previous period unique customers (same length, immediately before)
+    compare = request.GET.get("compare", "").strip() == "1"
+    if compare:
+        start_date = timezone.localtime(start_dt).date()
+        end_date = timezone.localtime(end_dt).date()
+        period_days = (end_date - start_date).days + 1
+        prev_end_date = start_date - timedelta(days=1)
+        prev_start_date = prev_end_date - timedelta(days=period_days - 1)
+        prev_start_dt = timezone.make_aware(datetime.combine(prev_start_date, time.min))
+        prev_end_dt = timezone.make_aware(datetime.combine(prev_end_date, time.max))
+        prev_range_qs = Order.objects.filter(
+            created_at__gte=prev_start_dt,
+            created_at__lte=prev_end_dt,
+            status=Order.Status.PAID,
+        )
+        prev_unique_count = prev_range_qs.annotate(email_lower=Lower("email")).values("email_lower").distinct().count()
+        payload["compare"] = {"unique_customers": prev_unique_count}
+
+    return JsonResponse(payload)
 
 
 # =====================================================
@@ -1626,7 +1742,7 @@ def customers_summary(request):
 # =====================================================
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_discounts")
 def discounts_summary(request):
     """Discounts page summary: discount impact analytics."""
     
@@ -1717,11 +1833,97 @@ def discounts_summary(request):
 
 
 # =====================================================
+# FINANCE (Phase 5 — revenue, COGS placeholder, gross profit)
+# =====================================================
+
+@require_GET
+@require_bo_perm("bo.view_orders")  # reuse until bo.view_finance is assigned
+def finance_summary(request):
+    """Finance page: period-based revenue; COGS/expenses when data exists."""
+    Order = _order_model()
+    range_key = request.GET.get("range", "30d").strip()
+    now = timezone.now()
+    today_local = timezone.localtime(now).date()
+    if range_key == "7d":
+        start_date = today_local - timedelta(days=6)
+    elif range_key == "14d":
+        start_date = today_local - timedelta(days=13)
+    elif range_key == "30d":
+        start_date = today_local - timedelta(days=29)
+    elif range_key == "90d":
+        start_date = today_local - timedelta(days=89)
+    else:
+        start_date = today_local - timedelta(days=29)
+    end_date = today_local
+    start_dt = timezone.make_aware(datetime.combine(start_date, time.min))
+    end_dt = timezone.make_aware(datetime.combine(end_date, time.max))
+    paid = Order.objects.filter(
+        status=Order.Status.PAID,
+        created_at__gte=start_dt,
+        created_at__lte=end_dt,
+    )
+    rev_agg = paid.aggregate(
+        subtotal=Coalesce(Sum("subtotal_cents"), 0),
+        discount=Coalesce(Sum("discount_cents"), 0),
+    )
+    revenue_cents = int((rev_agg["subtotal"] or 0) - (rev_agg["discount"] or 0))
+    orders_count = paid.count()
+    # COGS/expense not in schema yet — placeholder 0
+    cogs_cents = 0
+    gross_profit_cents = revenue_cents - cogs_cents
+    tax_cents = 0
+    tz = timezone.get_current_timezone()
+    daily_rows = (
+        paid.annotate(day=TruncDate("created_at", tzinfo=tz))
+        .values("day")
+        .annotate(
+            sub=Coalesce(Sum("subtotal_cents"), 0),
+            disc=Coalesce(Sum("discount_cents"), 0),
+        )
+        .order_by("day")
+    )
+    by_day = {}
+    for r in daily_rows:
+        if r.get("day"):
+            by_day[r["day"]] = int((r.get("sub") or 0) - (r.get("disc") or 0))
+    series_daily = []
+    d = start_date
+    while d <= end_date:
+        series_daily.append({"date": d.isoformat(), "revenue_cents": by_day.get(d, 0)})
+        d += timedelta(days=1)
+    return JsonResponse({
+        "kpis": {
+            "revenue_cents": revenue_cents,
+            "cogs_cents": cogs_cents,
+            "gross_profit_cents": gross_profit_cents,
+            "tax_cents": tax_cents,
+            "orders_count": orders_count,
+        },
+        "series_daily": series_daily,
+    })
+
+
+# =====================================================
+# LOCALIZATION (Phase 7 — stub: single store, no new models yet)
+# =====================================================
+
+@require_GET
+@require_bo_perm("bo.manage_settings")
+def regions_list(request):
+    """List regions (stub: single default until Region model exists)."""
+    return JsonResponse({
+        "results": [
+            {"id": "default", "name": "Default", "currency_code": "EUR", "is_default": True},
+        ],
+    })
+
+
+# =====================================================
 # BULK ACTIONS & EXPORT
 # =====================================================
 
 @require_POST
-@require_staff_api
+@require_bo_perm("bo.manage_orders")
 def orders_bulk_status(request):
     """
     Bulk update order statuses.
@@ -1794,6 +1996,15 @@ def orders_bulk_status(request):
                 errors.append({"order_id": order.id, "reason": str(e)})
                 failed += 1
     
+    if updated:
+        log_action(
+            request,
+            "order.bulk_status_update",
+            "Order",
+            ",".join(str(i) for i in order_ids[:20]),
+            {"status": status, "updated": updated, "failed": failed},
+        )
+
     return JsonResponse({
         "updated": updated,
         "failed": failed,
@@ -1802,7 +2013,7 @@ def orders_bulk_status(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_orders")
 def orders_export_csv(request):
     """
     Export orders as CSV with exact same filters as orders_list.
@@ -1823,15 +2034,18 @@ def orders_export_csv(request):
     if status in ["PENDING", "PAID", "FAILED"]:
         qs = qs.filter(status=status)
     
-    # Search (same as orders_list)
+    # Search (same as orders_list: order id exact when numeric; else email, name, postcode)
     q = request.GET.get("q", "").strip()
     if q:
-        qs = qs.filter(
-            Q(id__icontains=q)
-            | Q(email__icontains=q)
-            | Q(shipping_name__icontains=q)
-            | Q(shipping_postcode__icontains=q)
-        )
+        try:
+            q_int = int(q)
+            qs = qs.filter(id=q_int)
+        except (ValueError, TypeError):
+            qs = qs.filter(
+                Q(email__icontains=q)
+                | Q(shipping_name__icontains=q)
+                | Q(shipping_postcode__icontains=q)
+            )
     
     # Amount range (same as orders_list)
     min_total = request.GET.get("min_total")
@@ -1904,7 +2118,7 @@ def orders_export_csv(request):
 # =====================================================
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_inventory")
 def inventory_lookup(request):
     """
     Lookup product and stock level by SKU or product_id.
@@ -1975,16 +2189,20 @@ def inventory_lookup(request):
 
 
 @require_http_methods(["GET", "POST"])
-@require_staff_api
+@require_bo_perm("bo.view_inventory")
 def inventory_movements(request):
     """
     GET: List stock movements (ledger) with filtering and pagination.
-    POST: Create a stock movement.
+    POST: Create a stock movement (requires manage_inventory — checked inside).
     """
     if request.method == "GET":
         return inventory_movements_list(request)
-    else:
-        return inventory_movements_create(request)
+    if not request.user.has_perm("bo.manage_inventory"):
+        return JsonResponse(
+            {"detail": "insufficient_permissions", "code": "insufficient_permissions"},
+            status=403,
+        )
+    return inventory_movements_create(request)
 
 
 @transaction.atomic
@@ -2126,12 +2344,23 @@ def inventory_movements_create(request):
     if is_idempotent:
         response_data["code"] = "idempotent_replay"
         return JsonResponse(response_data, status=200)
-    else:
-        return JsonResponse(response_data, status=201)
+
+    log_action(
+        request,
+        "inventory.movement_create",
+        "StockMovement",
+        str(movement.movement_id),
+        {
+            "product_id": movement.product_id,
+            "movement_type": movement.movement_type,
+            "quantity_delta": movement.quantity_delta,
+        },
+    )
+    return JsonResponse(response_data, status=201)
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_inventory")
 def inventory_movement_detail(request, movement_id: str):
     """Get single movement detail by movement_id UUID."""
     from store.models import StockMovement
@@ -2181,7 +2410,7 @@ def inventory_movement_detail(request, movement_id: str):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_inventory")
 def inventory_levels_list(request):
     """List stock levels with filtering and pagination."""
     from store.models import StockLevel, Product
@@ -2263,7 +2492,7 @@ def inventory_levels_list(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_inventory")
 def inventory_movements_list(request):
     """List stock movements (ledger) with filtering and pagination."""
     from store.models import StockMovement, Product
@@ -2356,38 +2585,160 @@ def inventory_movements_list(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_inventory")
+def inventory_levels_export_csv(request):
+    """Export stock levels as CSV (same filters as inventory_levels_list)."""
+    from store.models import StockLevel
+
+    qs = StockLevel.objects.select_related("product").all()
+
+    q = request.GET.get("q", "").strip()
+    if q:
+        qs = qs.filter(
+            Q(product__name__icontains=q)
+            | Q(product__slug__icontains=q)
+            | Q(product__sku__icontains=q)
+        )
+    location_id = request.GET.get("location_id", "").strip()
+    if location_id:
+        qs = qs.filter(location_id=location_id)
+    is_active = request.GET.get("is_active", "").strip()
+    if is_active == "true":
+        qs = qs.filter(product__is_active=True)
+    elif is_active == "false":
+        qs = qs.filter(product__is_active=False)
+    low_stock = request.GET.get("low_stock", "").strip()
+    if low_stock == "1":
+        qs = qs.filter(reorder_point__isnull=False).filter(quantity__lte=F("reorder_point"))
+    negative = request.GET.get("negative", "").strip()
+    if negative == "1":
+        qs = qs.filter(quantity__lt=0)
+
+    ordering = request.GET.get("ordering", "-last_movement_at")
+    allowed_orders = ["quantity", "-quantity", "last_movement_at", "-last_movement_at", "product__name", "-product__name"]
+    qs = qs.order_by(ordering if ordering in allowed_orders else "-last_movement_at")
+
+    def generate():
+        yield "Product,SKU,Active,Location,Quantity,Available,Reserved,Reorder Point,Reorder Qty,Last Movement\n"
+        for lvl in qs.iterator(chunk_size=200):
+            yield (
+                f'"{lvl.product.name}",'
+                f'"{lvl.product.sku or ""}",'
+                f"{lvl.product.is_active},"
+                f"{lvl.location_id},"
+                f"{lvl.quantity},"
+                f"{lvl.available_quantity},"
+                f"{lvl.reserved_quantity},"
+                f"{lvl.reorder_point if lvl.reorder_point is not None else ''},"
+                f"{lvl.reorder_quantity if lvl.reorder_quantity is not None else ''},"
+                f"{lvl.last_movement_at.isoformat() if lvl.last_movement_at else ''}\n"
+            )
+
+    response = StreamingHttpResponse(generate(), content_type="text/csv")
+    response["Content-Disposition"] = 'attachment; filename="stock_levels_export.csv"'
+    return response
+
+
+@require_GET
+@require_bo_perm("bo.view_inventory")
+def inventory_movements_export_csv(request):
+    """Export stock movements as CSV (same filters as inventory_movements_list)."""
+    from store.models import StockMovement
+
+    qs = StockMovement.objects.select_related("product", "user").all()
+
+    product_id_str = request.GET.get("product_id", "").strip()
+    sku = request.GET.get("sku", "").strip()
+    if product_id_str:
+        try:
+            qs = qs.filter(product_id=int(product_id_str))
+        except ValueError:
+            pass
+    elif sku:
+        qs = qs.filter(product__sku=sku)
+
+    movement_type = request.GET.get("movement_type", "").strip()
+    if movement_type:
+        qs = qs.filter(movement_type=movement_type)
+    location_id = request.GET.get("location_id", "").strip()
+    if location_id:
+        qs = qs.filter(location_id=location_id)
+
+    start_dt, end_dt = _parse_date_range(request, default_days=30)
+    qs = qs.filter(created_at__gte=start_dt, created_at__lte=end_dt)
+
+    qs = qs.order_by("-created_at")
+
+    def generate():
+        yield "Movement ID,Product,SKU,Type,Quantity Delta,Qty Before,Qty After,Location,Reference Type,Reference ID,User,Notes,Created At\n"
+        for m in qs.iterator(chunk_size=200):
+            user_name = _display_name(m.user) if m.user else ""
+            yield (
+                f"{m.movement_id},"
+                f'"{m.product.name}",'
+                f'"{m.product.sku or ""}",'
+                f"{m.movement_type},"
+                f"{m.quantity_delta},"
+                f"{m.quantity_before},"
+                f"{m.quantity_after},"
+                f"{m.location_id},"
+                f"{m.reference_type or ''},"
+                f"{m.reference_id or ''},"
+                f'"{user_name}",'
+                f'"{(m.notes or "").replace(chr(34), chr(39))}",'
+                f"{m.created_at.isoformat()}\n"
+            )
+
+    response = StreamingHttpResponse(generate(), content_type="text/csv")
+    response["Content-Disposition"] = 'attachment; filename="stock_movements_export.csv"'
+    return response
+
+
+@require_GET
+@require_bo_perm("bo.view_inventory")
 def inventory_summary(request):
     """Inventory dashboard summary: KPIs and metrics."""
     from store.models import StockLevel, StockMovement
-    
+
     location_id = request.GET.get("location_id", "main").strip()
-    
-    # Base queryset for location
+
     levels_qs = StockLevel.objects.filter(location_id=location_id)
     movements_qs = StockMovement.objects.filter(location_id=location_id)
-    
-    # Low stock count (quantity <= reorder_point where reorder_point is set)
+
+    # KPI: total distinct products with a stock level at this location
+    total_skus = levels_qs.values("product_id").distinct().count()
+
+    # KPI: inventory value (qty * product.price_cents) for active products
+    inventory_value_cents = int(
+        levels_qs.filter(product__is_active=True)
+        .aggregate(val=Sum(F("quantity") * F("product__price_cents")))["val"]
+        or 0
+    )
+
     low_stock_count = levels_qs.filter(
         reorder_point__isnull=False
     ).filter(quantity__lte=F("reorder_point")).count()
-    
-    # Negative stock count
+
     negative_stock_count = levels_qs.filter(quantity__lt=0).count()
-    
-    # Movements in last 24 hours
+
     last_24h = timezone.now() - timedelta(hours=24)
     movements_last_24h = movements_qs.filter(created_at__gte=last_24h).count()
-    
-    # Top moved products (by movement count in last 7 days)
+
+    # Movement breakdown by type (last 7 days)
     last_7d = timezone.now() - timedelta(days=7)
+    movements_by_type = dict(
+        movements_qs.filter(created_at__gte=last_7d)
+        .values_list("movement_type")
+        .annotate(cnt=Count("id"))
+        .order_by()
+    )
+
     top_moved = (
         movements_qs.filter(created_at__gte=last_7d)
         .values("product_id", "product__name", "product__sku")
         .annotate(movement_count=Count("id"))
         .order_by("-movement_count")[:10]
     )
-    
     top_moved_products = [
         {
             "product_id": r["product_id"],
@@ -2397,18 +2748,37 @@ def inventory_summary(request):
         }
         for r in top_moved
     ]
-    
+
+    # Recent movements (last 10) for at-a-glance activity
+    recent_movements_qs = movements_qs.select_related("product", "user").order_by("-created_at")[:10]
+    recent_movements = [
+        {
+            "movement_id": str(m.movement_id),
+            "product_name": m.product.name,
+            "product_sku": m.product.sku,
+            "movement_type": m.movement_type,
+            "quantity_delta": m.quantity_delta,
+            "created_at": m.created_at.isoformat(),
+            "user_name": _display_name(m.user) if m.user else None,
+        }
+        for m in recent_movements_qs
+    ]
+
     return JsonResponse({
         "location_id": location_id,
+        "total_skus": total_skus,
+        "inventory_value_cents": inventory_value_cents,
         "low_stock_count": low_stock_count,
         "negative_stock_count": negative_stock_count,
         "movements_last_24h": movements_last_24h,
+        "movements_by_type": movements_by_type,
         "top_moved_products": top_moved_products,
+        "recent_movements": recent_movements,
     })
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_inventory")
 def inventory_labels_pdf(request):
     """
     Generate a PDF of product labels (name, SKU, QR code).
@@ -2527,7 +2897,7 @@ def inventory_labels_pdf(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_dashboard")
 def dashboard_recent_orders(request):
     """
     Last N orders for dashboard Recent Orders card.
@@ -2558,7 +2928,7 @@ def dashboard_recent_orders(request):
 
 
 @require_GET
-@require_staff_api
+@require_bo_perm("bo.view_dashboard")
 def dashboard_recent_activity(request):
     """
     Recent activity feed for dashboard: paid orders and low-stock alerts.
@@ -2602,3 +2972,64 @@ def dashboard_recent_activity(request):
     activities.sort(key=lambda a: a["at"], reverse=True)
     activities = activities[:limit]
     return JsonResponse({"results": activities})
+
+
+# =====================================================
+# AUDIT LOG ENDPOINT
+# =====================================================
+
+@require_GET
+@require_bo_perm()
+def audit_log_list(request):
+    """
+    Audit log viewer.
+    - Superusers see all entries.
+    - Other staff see only their own entries.
+    """
+    from .models import AuditLog
+
+    qs = AuditLog.objects.select_related("user").all()
+
+    if not request.user.is_superuser:
+        qs = qs.filter(user=request.user)
+
+    # Filters
+    action = request.GET.get("action", "").strip()
+    if action:
+        qs = qs.filter(action=action)
+
+    target_type = request.GET.get("target_type", "").strip()
+    if target_type:
+        qs = qs.filter(target_type=target_type)
+
+    user_id = request.GET.get("user_id", "").strip()
+    if user_id and request.user.is_superuser:
+        try:
+            qs = qs.filter(user_id=int(user_id))
+        except (ValueError, TypeError):
+            pass
+
+    # Paginate
+    page_data = _paginate_queryset(qs, request, page_size=50)
+
+    results = []
+    for entry in page_data["results"]:
+        results.append({
+            "id": entry.id,
+            "user": {
+                "id": entry.user.id,
+                "email": entry.user.email,
+                "name": _display_name(entry.user),
+            } if entry.user else None,
+            "action": entry.action,
+            "target_type": entry.target_type,
+            "target_id": entry.target_id,
+            "detail": entry.detail,
+            "ip_address": entry.ip_address,
+            "created_at": entry.created_at.isoformat(),
+        })
+
+    return JsonResponse({
+        **page_data,
+        "results": results,
+    })

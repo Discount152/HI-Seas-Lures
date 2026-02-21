@@ -85,6 +85,8 @@ export type AuthUser = {
   id: number;
   email: string;
   is_member: boolean;
+  is_staff: boolean;
+  is_superuser: boolean;
 };
 
 export type ProfileData = {
@@ -118,6 +120,9 @@ export type OrderSummary = {
 export type HomeData = {
   featured: Product[];
   limited_drop_product: Product | null;
+  highlights_new: Product[];
+  highlights_limited: Product[];
+  highlights_best_sellers: Product[];
   shapes: Shape[];
   free_shipping_threshold_cents: number;
   free_shipping_threshold_formatted: string | null;
@@ -221,6 +226,26 @@ export const fetchProduct = (slug: string) =>
   get<Product & { images: ProductImage[]; category: Category | null; related: Product[] }>(
     `/api/products/${slug}/`
   );
+
+// Builder results (water type + species + depth/current)
+export function fetchBuilderResults(params: {
+  water_type: string;
+  species: string[];
+  depth_current: string[];
+}) {
+  const qs = new URLSearchParams({
+    water_type: params.water_type,
+    species: params.species.join(","),
+    depth_current: params.depth_current.join(","),
+  }).toString();
+  return get<PaginatedResponse<Product>>(`/api/builder/results/?${qs}`);
+}
+
+// Tags (shop sidebar filters)
+export type TagsByCategory = Record<string, { slug: string; name: string }[]>;
+
+export const fetchTags = () =>
+  get<{ tags: TagsByCategory }>("/api/tags/");
 
 // Categories
 export const fetchCategories = () =>

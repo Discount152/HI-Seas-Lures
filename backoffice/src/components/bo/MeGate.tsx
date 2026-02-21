@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { getMe, type MeResponse } from "@/lib/me";
-import { djangoBaseUrl } from "@/lib/django";
+import { djangoLoginUrl } from "@/lib/django";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { MeProvider } from "@/components/bo/me-context";
@@ -18,7 +19,8 @@ type GateState =
 
 export default function MeGate({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<GateState>({ kind: "loading" });
-  const loginUrl = useMemo(() => `${djangoBaseUrl()}/accounts/login/`, []);
+  const pathname = usePathname();
+  const loginUrl = useMemo(() => djangoLoginUrl(pathname ?? undefined), [pathname]);
 
   useEffect(() => {
     let alive = true;
@@ -72,7 +74,10 @@ export default function MeGate({ children }: { children: React.ReactNode }) {
 
             <div className="mt-5 text-xs text-gray-500">
               Need help?{" "}
-              <Link className="text-indigo-600 underline underline-offset-4" href="/login">
+              <Link
+                className="text-indigo-600 underline underline-offset-4"
+                href={pathname ? `/login?next=${encodeURIComponent(pathname)}` : "/login"}
+              >
                 See login page
               </Link>
               .

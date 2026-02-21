@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import KpiCardSkeleton from "@/components/ui/KpiCardSkeleton";
 import { getRevenueAnalytics, type RevenueAnalyticsPoint } from "@/lib/metrics";
+import { polyline } from "@/lib/chart-utils";
 import { useDashboardRange } from "./DashboardRangeContext";
 import type { DashboardRangeKey } from "./DashboardRangeContext";
 
@@ -11,23 +12,6 @@ function dashboardRangeToApiRange(range: DashboardRangeKey): string {
   if (range === "7d") return "7d";
   if (range === "30d") return "this_month";
   return "3m"; // 90d -> 3 months
-}
-
-function polyline(values: number[], width: number, height: number, pad: number): string {
-  const n = values.length;
-  if (n === 0) return "";
-
-  const maxV = Math.max(...values, 1);
-  const w = Math.max(width - pad * 2, 1);
-  const h = Math.max(height - pad * 2, 1);
-
-  return values
-    .map((v, i) => {
-      const x = pad + (n === 1 ? w / 2 : (i / (n - 1)) * w);
-      const y = pad + (1 - v / maxV) * h;
-      return `${x.toFixed(2)},${y.toFixed(2)}`;
-    })
-    .join(" ");
 }
 
 export default function KpiRevenueAnalytics() {
@@ -86,6 +70,25 @@ export default function KpiRevenueAnalytics() {
     };
   }, [apiRange]);
 
+  // Move useMemo BEFORE early returns to maintain hook order
+  const chart = useMemo(() => {
+    const width = 640;
+    const height = 220;
+    const pad = 12;
+
+    const revenue = points.map((p) => p.revenue_cents);
+    const orders = points.map((p) => p.orders);
+
+    return {
+      width,
+      height,
+      pad,
+      revenueLine: polyline(revenue, width, height, pad),
+      ordersLine: polyline(orders, width, height, pad),
+      hasData: points.length > 0,
+    };
+  }, [points]);
+
   if (isLoading && points.length === 0 && !warning) {
     return <KpiCardSkeleton />;
   }
@@ -107,24 +110,6 @@ export default function KpiRevenueAnalytics() {
       </Card>
     );
   }
-
-  const chart = useMemo(() => {
-    const width = 640;
-    const height = 220;
-    const pad = 12;
-
-    const revenue = points.map((p) => p.revenue_cents);
-    const orders = points.map((p) => p.orders);
-
-    return {
-      width,
-      height,
-      pad,
-      revenueLine: polyline(revenue, width, height, pad),
-      ordersLine: polyline(orders, width, height, pad),
-      hasData: points.length > 0,
-    };
-  }, [points]);
 
   return (
     <Card className="md:col-span-6">

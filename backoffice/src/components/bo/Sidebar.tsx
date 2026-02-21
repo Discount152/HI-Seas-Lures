@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { NAV } from "@/lib/routes";
 import { Button } from "@/components/ui/Button";
 import NavItem from "@/components/bo/NavItem";
+import { usePermissions } from "@/hooks/usePermissions";
 import { cn } from "@/lib/cn";
 
 export default function Sidebar({
@@ -16,6 +17,12 @@ export default function Sidebar({
   collapsed: boolean;
 }) {
   const pathname = usePathname();
+  const { can } = usePermissions();
+
+  const visibleNav = NAV.filter((item) => {
+    const perm = item.permission;
+    return !perm || can(perm);
+  });
 
   return (
     <aside className={cn("bg-white h-screen fixed w-64 z-40", open ? "block" : "hidden lg:block")}>
@@ -31,7 +38,7 @@ export default function Sidebar({
 
       {/* Navigation */}
       <nav className="px-3 py-4 space-y-1">
-        {NAV.map(({ href, label, icon }) => (
+        {visibleNav.map(({ href, label, icon }) => (
           <NavItem
             key={href}
             href={href}

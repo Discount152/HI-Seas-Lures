@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { X, Save, Archive, ArchiveRestore, Upload, Star, ChevronUp, ChevronDown, Trash2 } from "lucide-react";
+import { X, Save, Archive, ArchiveRestore, Star, ChevronUp, ChevronDown, Trash2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import StatusPill from "@/components/ui/StatusPill";
@@ -18,11 +18,13 @@ import {
   type ProductDetailImage,
   type ProductWritePayload,
 } from "@/lib/products";
+import Image from "next/image";
+import { listTags, CATEGORY_LABELS, type ProductTagItem, type ProductTagCategory } from "@/lib/tags";
+import { usePermissions } from "@/hooks/usePermissions";
 import { djangoMediaUrl } from "@/lib/django";
+import { formatCents } from "@/lib/format";
 
-function formatCents(cents: number) {
-  return `€${(cents / 100).toFixed(2)}`;
-}
+const TAG_CATEGORIES: ProductTagCategory[] = ["water_type", "species", "depth_current", "color"];
 
 export function ProductCrudPanel({
   isOpen,
@@ -51,10 +53,17 @@ export function ProductCrudPanel({
     is_limited_drop: false,
     weight_grams: 500,
     sku: "",
+    initial_stock_quantity: 0,
   });
   const [imageUploading, setImageUploading] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [uploadPhase, setUploadPhase] = useState<"idle" | "creating" | "uploading">("idle");
+
+  const [allTags, setAllTags] = useState<ProductTagItem[]>([]);
+  const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
+  const { can } = usePermissions();
+  const canViewTags = can("bo.view_product_tags");
+  const canManageTags = can("bo.manage_product_tags");
 
   const loadProduct = useCallback(async (id: number) => {
     setIsLoading(true);
@@ -72,7 +81,9 @@ export function ProductCrudPanel({
         is_limited_drop: data.is_limited_drop ?? false,
         weight_grams: data.weight_grams,
         sku: data.sku || "",
+        initial_stock_quantity: 0,
       });
+      setSelectedTagIds(data.tags?.map((t) => t.id) ?? []);
     } else {
       setApiError("Failed to load product");
     }
@@ -81,26 +92,33 @@ export function ProductCrudPanel({
 
   useEffect(() => {
     if (!isOpen) return;
-    if (createMode) {
-      setProduct(null);
-      setFormData({
-        name: "",
-        slug: "",
-        description: "",
-        price_cents: 0,
-        is_active: true,
-        is_published: false,
-        is_limited_drop: false,
-        weight_grams: 500,
-        sku: "",
-      });
-      setPendingFiles([]);
-      setApiError(null);
-      setUploadPhase("idle");
-      return;
-    }
-    if (productId) loadProduct(productId);
-  }, [isOpen, createMode, productId, loadProduct]);
+    queueMicrotask(() => {
+      if (canViewTags) {
+        listTags().then(({ data }) => setAllTags(data?.results ?? []));
+      }
+      if (createMode) {
+        setProduct(null);
+        setFormData({
+          name: "",
+          slug: "",
+          description: "",
+          price_cents: 0,
+          is_active: true,
+          is_published: false,
+          is_limited_drop: false,
+          weight_grams: 500,
+          sku: "",
+          initial_stock_quantity: 0,
+        });
+        setSelectedTagIds([]);
+        setPendingFiles([]);
+        setApiError(null);
+        setUploadPhase("idle");
+        return;
+      }
+      if (productId) loadProduct(productId);
+    });
+  }, [isOpen, createMode, productId, loadProduct, canViewTags]);
 
   const clearPendingAndClose = () => {
     setPendingFiles([]);
@@ -128,6 +146,8 @@ export function ProductCrudPanel({
       is_limited_drop: formData.is_limited_drop,
       weight_grams: formData.weight_grams >= 0 ? formData.weight_grams : 500,
       sku: formData.sku.trim() || null,
+      ...(formData.initial_stock_quantity > 0 ? { initial_stock_quantity: formData.initial_stock_quantity } : {}),
+      ...(selectedTagIds.length > 0 ? { tag_ids: selectedTagIds } : {}),
     });
     if (status !== 201 || !data?.id) {
       setApiError(data && typeof data === "object" && "detail" in data ? String((data as { detail: unknown }).detail) : "Create failed");
@@ -163,6 +183,7 @@ export function ProductCrudPanel({
       is_limited_drop: formData.is_limited_drop,
       weight_grams: formData.weight_grams >= 0 ? formData.weight_grams : undefined,
       sku: formData.sku.trim() || null,
+      tag_ids: selectedTagIds,
     };
     const { status, data, errorBody } = await patchProduct(productId, payload);
     if (status === 200 && data) {
@@ -336,6 +357,18 @@ export function ProductCrudPanel({
                     className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg"
                     placeholder="Optional"
                   />
+                </div>
+                <div>
+                  <label className="block text-xs text-gray-600 mb-1">Initial stock quantity</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={formData.initial_stock_quantity || ""}
+                    onChange={(e) => setFormData((f) => ({ ...f, initial_stock_quantity: parseInt(e.target.value, 10) || 0 }))}
+                    className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg"
+                    placeholder="0 (skip)"
+                  />
+                  <p className="text-[11px] text-gray-400 mt-0.5">Leave empty or 0 to skip — you can add stock later from Inventory.</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
@@ -527,6 +560,29 @@ export function ProductCrudPanel({
                 </CardContent>
               </Card>
 
+              {/* Product tags */}
+              {canViewTags && allTags.length > 0 && (
+                <Card>
+                  <CardHeader><CardTitle>Product Tags</CardTitle></CardHeader>
+                  <CardContent>
+                    <TagCheckboxGroup
+                      allTags={allTags}
+                      selectedTagIds={selectedTagIds}
+                      onChange={setSelectedTagIds}
+                      disabled={!canManageTags}
+                    />
+                    {canManageTags && (
+                      <div className="flex gap-2 pt-3">
+                        <Button variant="primary" size="sm" onClick={handlePatch} disabled={isSaving}>
+                          <Save className="h-4 w-4 mr-1" />
+                          {isSaving ? "Saving…" : "Save"}
+                        </Button>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
+
               {/* Archive / Unarchive */}
               <Card>
                 <CardHeader><CardTitle>Archive</CardTitle></CardHeader>
@@ -570,9 +626,11 @@ export function ProductCrudPanel({
                         .sort((a, b) => a.sort_order - b.sort_order)
                         .map((img, idx, arr) => (
                           <li key={img.id} className="flex items-center gap-2 border border-gray-200 rounded-lg p-2">
-                            <img
+                            <Image
                               src={djangoMediaUrl(img.url)}
                               alt={img.alt_text || product.name}
+                              width={56}
+                              height={56}
                               className="w-14 h-14 object-cover rounded"
                             />
                             <div className="flex-1 min-w-0">
@@ -629,5 +687,64 @@ export function ProductCrudPanel({
         </div>
       </div>
     </>
+  );
+}
+
+/* ---- Tag checkbox group (grouped by category) ---- */
+
+function TagCheckboxGroup({
+  allTags,
+  selectedTagIds,
+  onChange,
+  disabled,
+}: {
+  allTags: ProductTagItem[];
+  selectedTagIds: number[];
+  onChange: (ids: number[]) => void;
+  disabled: boolean;
+}) {
+  const grouped = TAG_CATEGORIES.map((cat) => ({
+    category: cat,
+    label: CATEGORY_LABELS[cat],
+    tags: allTags.filter((t) => t.category === cat),
+  })).filter((g) => g.tags.length > 0);
+
+  const toggle = (id: number) => {
+    if (disabled) return;
+    onChange(
+      selectedTagIds.includes(id)
+        ? selectedTagIds.filter((tid) => tid !== id)
+        : [...selectedTagIds, id],
+    );
+  };
+
+  return (
+    <div className="space-y-3">
+      <label className="block text-xs text-gray-600 mb-1">Product tags</label>
+      {grouped.map((group) => (
+        <div key={group.category}>
+          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">
+            {group.label}
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            {group.tags.map((tag) => (
+              <label key={tag.id} className={`flex items-center gap-1.5 text-sm ${disabled ? "opacity-60" : "cursor-pointer"}`}>
+                <input
+                  type="checkbox"
+                  checked={selectedTagIds.includes(tag.id)}
+                  onChange={() => toggle(tag.id)}
+                  disabled={disabled}
+                  className="rounded"
+                />
+                {tag.name}
+              </label>
+            ))}
+          </div>
+        </div>
+      ))}
+      {disabled && (
+        <p className="text-[11px] text-gray-400">You don&apos;t have permission to edit tags.</p>
+      )}
+    </div>
   );
 }

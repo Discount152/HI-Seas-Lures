@@ -1,12 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Search, RefreshCw } from "lucide-react";
+import { useEffect, useState, useCallback } from "react";
+import { Search, RefreshCw, Download } from "lucide-react";
 import PageHeader from "@/components/bo/PageHeader";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { DataTable, TBody, THead, TD, TH, TR } from "@/components/ui/Table";
-import { getInventoryMovements, type StockMovementItem, type MovementType } from "@/lib/inventory";
+import {
+  getInventoryMovements,
+  downloadMovementsExportCsv,
+  type StockMovementItem,
+  type MovementType,
+} from "@/lib/inventory";
 
 const MOVEMENT_TYPE_LABELS: Record<MovementType, string> = {
   adjustment: "Adjustment",
@@ -20,7 +25,7 @@ const MOVEMENT_TYPE_LABELS: Record<MovementType, string> = {
 
 export default function InventoryMovementsPage() {
   const [filters, setFilters] = useState<{
-    q?: string;
+    sku?: string;
     movement_type?: MovementType;
     location_id?: string;
     date_from?: string;
@@ -29,35 +34,48 @@ export default function InventoryMovementsPage() {
   const [movements, setMovements] = useState<StockMovementItem[]>([]);
   const [page, setPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
+  const [hasNext, setHasNext] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+  const [exportLoading, setExportLoading] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
-  const fetchMovements = async () => {
+  const fetchMovements = useCallback(async () => {
     setIsLoading(true);
     const { status, data } = await getInventoryMovements({
       ...filters,
-      sku: searchQuery || undefined,
       page,
       ordering: "-created_at",
     });
     if (status === 200 && data) {
       setMovements(data.results);
       setTotalCount(data.count);
+      setHasNext(data.has_next);
     }
     setIsLoading(false);
-  };
-
-  useEffect(() => {
-    fetchMovements();
   }, [filters, page]);
 
+  useEffect(() => {
+    queueMicrotask(() => fetchMovements());
+  }, [fetchMovements]);
+
   const handleSearch = () => {
-    setFilters((prev) => ({ ...prev }));
+    setFilters((prev) => ({ ...prev, sku: searchQuery || undefined }));
     setPage(1);
   };
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleString();
+  const handleExportCsv = async () => {
+    setExportLoading(true);
+    setExportError(null);
+    const { ok, error } = await downloadMovementsExportCsv({
+      sku: filters.sku,
+      movement_type: filters.movement_type,
+      location_id: filters.location_id,
+      date_from: filters.date_from,
+      date_to: filters.date_to,
+    });
+    setExportLoading(false);
+    if (!ok) setExportError(error ?? "Export failed");
   };
 
   return (
@@ -66,10 +84,19 @@ export default function InventoryMovementsPage() {
         title="Stock Movements"
         subtitle="Audit trail of all inventory changes"
         right={
-          <Button variant="secondary" size="sm" onClick={fetchMovements}>
-            <RefreshCw className="h-4 w-4 mr-1" />
-            Refresh
-          </Button>
+          <div className="flex flex-wrap gap-2 items-center">
+            <Button variant="outline" size="sm" onClick={handleExportCsv} disabled={exportLoading}>
+              <Download className="h-4 w-4 mr-1" />
+              {exportLoading ? "Exporting…" : "Export CSV"}
+            </Button>
+            <Button variant="secondary" size="sm" onClick={fetchMovements}>
+              <RefreshCw className="h-4 w-4 mr-1" />
+              Refresh
+            </Button>
+            {exportError && (
+              <span className="text-sm text-red-600">{exportError.slice(0, 50)}</span>
+            )}
+          </div>
         }
       />
 
@@ -92,13 +119,14 @@ export default function InventoryMovementsPage() {
             </div>
             <select
               value={filters.movement_type || ""}
-              onChange={(e) =>
+              onChange={(e) => {
                 setFilters((prev) => ({
                   ...prev,
                   movement_type: e.target.value ? (e.target.value as MovementType) : undefined,
-                }))
-              }
-              className="px-3 py-2 border rounded-md"
+                }));
+                setPage(1);
+              }}
+              className="px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white"
             >
               <option value="">All Types</option>
               {Object.entries(MOVEMENT_TYPE_LABELS).map(([value, label]) => (
@@ -107,24 +135,30 @@ export default function InventoryMovementsPage() {
                 </option>
               ))}
             </select>
-            <input
-              type="date"
-              placeholder="From"
-              value={filters.date_from || ""}
-              onChange={(e) =>
-                setFilters((prev) => ({ ...prev, date_from: e.target.value || undefined }))
-              }
-              className="px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white"
-            />
-            <input
-              type="date"
-              placeholder="To"
-              value={filters.date_to || ""}
-              onChange={(e) =>
-                setFilters((prev) => ({ ...prev, date_to: e.target.value || undefined }))
-              }
-              className="px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white"
-            />
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-gray-500 whitespace-nowrap">From</label>
+              <input
+                type="date"
+                value={filters.date_from || ""}
+                onChange={(e) => {
+                  setFilters((prev) => ({ ...prev, date_from: e.target.value || undefined }));
+                  setPage(1);
+                }}
+                className="px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-gray-500 whitespace-nowrap">To</label>
+              <input
+                type="date"
+                value={filters.date_to || ""}
+                onChange={(e) => {
+                  setFilters((prev) => ({ ...prev, date_to: e.target.value || undefined }));
+                  setPage(1);
+                }}
+                className="px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white"
+              />
+            </div>
             <Button onClick={handleSearch}>Search</Button>
           </div>
         </CardContent>
@@ -141,7 +175,6 @@ export default function InventoryMovementsPage() {
             <>
               <DataTable>
                 <THead>
-                  <TR>
                     <TH>Date</TH>
                     <TH>Product</TH>
                     <TH>SKU</TH>
@@ -151,12 +184,13 @@ export default function InventoryMovementsPage() {
                     <TH>After</TH>
                     <TH>User</TH>
                     <TH>Notes</TH>
-                  </TR>
                 </THead>
                 <TBody>
                   {movements.map((movement) => (
                     <TR key={movement.movement_id}>
-                      <TD className="text-sm">{formatDate(movement.created_at)}</TD>
+                      <TD className="text-sm whitespace-nowrap">
+                        {new Date(movement.created_at).toLocaleString()}
+                      </TD>
                       <TD className="font-medium">{movement.product.name}</TD>
                       <TD className="font-mono text-sm">{movement.product.sku || "N/A"}</TD>
                       <TD>
@@ -205,7 +239,7 @@ export default function InventoryMovementsPage() {
                     variant="outline"
                     size="sm"
                     onClick={() => setPage((p) => p + 1)}
-                    disabled={movements.length < 50}
+                    disabled={!hasNext}
                   >
                     Next
                   </Button>
