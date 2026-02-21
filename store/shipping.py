@@ -1,5 +1,6 @@
 """
-Shipping calculation module based on PostNL domestic rates (Netherlands).
+Shipping calculation: PostNL domestic rates for Netherlands (NL) only.
+Other countries use a flat international rate in checkout.
 Rates are approximate and can be adjusted as needed.
 """
 
@@ -27,7 +28,7 @@ DEFAULT_ITEM_WEIGHT_GRAMS = 500
 
 
 def validate_dutch_postcode(postcode: str) -> bool:
-    """Validate that the postcode matches Dutch format (1234 AB)."""
+    """Validate that the postcode matches Netherlands format (1234 AB)."""
     if not postcode:
         return False
     return bool(DUTCH_POSTCODE_REGEX.match(postcode.strip()))
@@ -50,14 +51,14 @@ def calculate_shipping_cost(
     Args:
         total_weight_grams: Total weight of all items in grams
         subtotal_cents: Cart subtotal in cents
-        postcode: Dutch postcode for validation
+        postcode: Netherlands (NL) postcode for validation
         
     Returns:
         Tuple of (shipping_cost_cents, description)
     """
     # Validate postcode
     if not validate_dutch_postcode(postcode):
-        raise ValueError("Invalid Dutch postcode format. Use format: 1234 AB")
+        raise ValueError("For Netherlands, use postcode format: 4 digits, 2 letters (e.g. 1234 AB).")
     
     # Check for free shipping
     if FREE_SHIPPING_THRESHOLD_CENTS > 0 and subtotal_cents >= FREE_SHIPPING_THRESHOLD_CENTS:

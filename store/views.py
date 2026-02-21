@@ -607,7 +607,9 @@ def create_order(request: HttpRequest) -> JsonResponse:
     shipping_name = (data.get("shipping_name") or "").strip()
     shipping_street = (data.get("shipping_street") or "").strip()
     shipping_city = (data.get("shipping_city") or "").strip()
+    shipping_state = (data.get("shipping_state") or "").strip()
     postcode = (data.get("postcode") or "").strip()
+    shipping_country = (data.get("country") or "").strip().upper()[:2]
 
     # Validate required fields
     missing = []
@@ -621,15 +623,21 @@ def create_order(request: HttpRequest) -> JsonResponse:
         missing.append("shipping_city")
     if not postcode:
         missing.append("postcode")
+    if not shipping_country or len(shipping_country) != 2:
+        missing.append("country")
     if missing:
         return JsonResponse({"error": f"Missing required fields: {', '.join(missing)}"}, status=400)
     
-    # Calculate shipping
+    # Calculate shipping — PostNL rates for Netherlands (NL); flat international rate otherwise
     total_weight = sum(line.product.weight_grams * line.quantity for line in lines)
-    try:
-        shipping_cents, _ = shipping.calculate_shipping_cost(total_weight, subtotal_cents, postcode)
-    except ValueError:
-        shipping_cents = 0
+    if shipping_country == "NL":
+        try:
+            shipping_cents, _ = shipping.calculate_shipping_cost(total_weight, subtotal_cents, postcode)
+        except ValueError:
+            shipping_cents = 0
+    else:
+        INTERNATIONAL_FLAT_RATE_CENTS = 1500
+        shipping_cents = INTERNATIONAL_FLAT_RATE_CENTS
     
     # Calculate member discount (10% off subtotal)
     MEMBER_DISCOUNT_PERCENT = 10
@@ -657,7 +665,9 @@ def create_order(request: HttpRequest) -> JsonResponse:
             shipping_name=shipping_name,
             shipping_street=shipping_street,
             shipping_city=shipping_city,
+            shipping_state=shipping_state,
             shipping_postcode=postcode,
+            shipping_country=shipping_country,
             subtotal_cents=subtotal_cents,
             discount_cents=discount_cents,
             shipping_cents=shipping_cents,

@@ -11,8 +11,11 @@ import { initPaymentIntent, fetchProfile } from "@/lib/api";
 import type { ProfileData } from "@/lib/api";
 import { djangoMediaUrl } from "@/lib/django";
 import CheckoutForm from "@/components/CheckoutForm";
+import PageHeroBand from "@/components/layout/PageHeroBand";
 import PageStateWithHero from "@/components/layout/PageStateWithHero";
 import { buttonClasses, Container } from "@/components/ui";
+
+const CHECKOUT_HERO_IMAGE = "/images/shop-hero.png";
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -82,8 +85,22 @@ export default function CheckoutPage() {
     );
   }
 
+  // Never render null: show fallback so nav/footer don't overlap. clientSecret or Stripe may be missing.
   if (!cart || !clientSecret || !stripePromise) {
-    return null;
+    return (
+      <PageStateWithHero title="Checkout" subtitle="Preparing your order…">
+        <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900 mx-auto" />
+          <p className="mt-3 text-slate-600 text-sm">Setting up secure checkout...</p>
+          {!stripePromise && (
+            <p className="mt-2 text-amber-600 text-sm max-w-md">Stripe is not configured. Add NEXT_PUBLIC_STRIPE_PUBLIC_KEY to enable checkout.</p>
+          )}
+          <Link href="/cart" className={buttonClasses({ variant: "secondary", size: "md", className: "mt-6" })}>
+            Back to Cart
+          </Link>
+        </div>
+      </PageStateWithHero>
+    );
   }
 
   const elementsOptions: any = {
@@ -99,14 +116,18 @@ export default function CheckoutPage() {
 
   return (
     <div className="min-h-screen surface-wash text-slate-900">
-      <Container className="py-12 pb-12">
+      <PageHeroBand
+        title="Checkout"
+        subtitle="Complete your order securely"
+        imageSrc={CHECKOUT_HERO_IMAGE}
+        imageClassName="object-[center_45%]"
+      />
+      <Container className="mt-8 md:mt-12 pb-12">
         <nav className="mb-6">
           <Link href="/cart" className="text-slate-600 hover:text-slate-900 transition-colors">
             ← Back to cart
           </Link>
         </nav>
-
-        <h1 className="text-2xl font-semibold text-slate-900 mb-8">Checkout</h1>
 
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
           <div className="lg:col-span-2">
@@ -117,6 +138,8 @@ export default function CheckoutPage() {
                 onSummaryChange={(shippingCents, shippingFormatted) =>
                   setSummaryShipping({ shippingCents, shippingFormatted })
                 }
+                discountCents={discountCents}
+                isMember={isMember}
               />
             </Elements>
           </div>

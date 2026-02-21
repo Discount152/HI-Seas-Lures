@@ -698,7 +698,9 @@ def api_profile(request) -> JsonResponse:
         "shipping_name": profile_obj.shipping_name,
         "shipping_street": profile_obj.shipping_street,
         "shipping_city": profile_obj.shipping_city,
+        "shipping_state": profile_obj.shipping_state,
         "shipping_postcode": profile_obj.shipping_postcode,
+        "shipping_country": profile_obj.shipping_country or "",
         "is_member": profile_obj.is_member,
     })
 
@@ -717,11 +719,14 @@ def api_profile_update(request) -> JsonResponse:
 
     profile_obj, _ = Profile.objects.get_or_create(user=request.user)
 
-    updatable_fields = ["phone", "shipping_name", "shipping_street", "shipping_city", "shipping_postcode"]
+    updatable_fields = ["phone", "shipping_name", "shipping_street", "shipping_city", "shipping_state", "shipping_postcode", "shipping_country"]
     update_fields = []
     for field in updatable_fields:
         if field in data:
-            setattr(profile_obj, field, (data[field] or "").strip())
+            value = (data[field] or "").strip()
+            if field == "shipping_country":
+                value = value.upper()[:2]
+            setattr(profile_obj, field, value)
             update_fields.append(field)
 
     if update_fields:
@@ -734,7 +739,9 @@ def api_profile_update(request) -> JsonResponse:
         "shipping_name": profile_obj.shipping_name,
         "shipping_street": profile_obj.shipping_street,
         "shipping_city": profile_obj.shipping_city,
+        "shipping_state": profile_obj.shipping_state,
         "shipping_postcode": profile_obj.shipping_postcode,
+        "shipping_country": profile_obj.shipping_country or "",
         "is_member": profile_obj.is_member,
     })
 

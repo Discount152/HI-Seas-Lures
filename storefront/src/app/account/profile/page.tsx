@@ -1,13 +1,21 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, useMemo, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { fetchProfile, updateProfile, fetchOrders } from "@/lib/api";
 import type { ProfileData, OrderSummary } from "@/lib/api";
 import { backofficeBaseUrl } from "@/lib/django";
+import { COUNTRIES } from "@/data/countries";
+import { getAddressFormat } from "@/data/addressFormats";
+import PageHeroBand from "@/components/layout/PageHeroBand";
+import PageStateWithHero from "@/components/layout/PageStateWithHero";
 import { buttonClasses, Container } from "@/components/ui";
+
+const PROFILE_HERO_IMAGE = "/images/shop-hero.png";
+const INPUT_CLASS =
+  "w-full rounded-md border border-slate-200/70 bg-white px-4 py-3 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-300 focus:border-slate-300";
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -24,7 +32,11 @@ export default function ProfilePage() {
   const [shippingName, setShippingName] = useState("");
   const [shippingStreet, setShippingStreet] = useState("");
   const [shippingCity, setShippingCity] = useState("");
+  const [shippingState, setShippingState] = useState("");
   const [shippingPostcode, setShippingPostcode] = useState("");
+  const [shippingCountry, setShippingCountry] = useState("");
+
+  const fmt = useMemo(() => getAddressFormat(shippingCountry), [shippingCountry]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -40,12 +52,18 @@ export default function ProfilePage() {
         setShippingName(profileData.shipping_name);
         setShippingStreet(profileData.shipping_street);
         setShippingCity(profileData.shipping_city);
+        setShippingState(profileData.shipping_state ?? "");
         setShippingPostcode(profileData.shipping_postcode);
+        setShippingCountry(profileData.shipping_country ?? "");
         setOrders(ordersData.orders);
       })
       .catch(console.error)
       .finally(() => setLoading(false));
   }, [isAuthenticated, authLoading, router]);
+
+  useEffect(() => {
+    if (!fmt.showState) setShippingState("");
+  }, [fmt.showState]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -59,7 +77,9 @@ export default function ProfilePage() {
         shipping_name: shippingName,
         shipping_street: shippingStreet,
         shipping_city: shippingCity,
+        shipping_state: fmt.showState ? shippingState : "",
         shipping_postcode: shippingPostcode,
+        shipping_country: shippingCountry || "",
       });
       setProfile(updated);
       setSaved(true);
@@ -73,13 +93,12 @@ export default function ProfilePage() {
 
   if (authLoading || loading) {
     return (
-      <div className="min-h-screen surface-wash text-slate-900">
-        <Container className="py-20 pb-12">
-          <div className="flex items-center justify-center">
-            <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
-          </div>
-        </Container>
-      </div>
+      <PageStateWithHero title="My Profile" subtitle="Loading…">
+        <div className="flex min-h-[60vh] flex-col items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
+          <p className="mt-3 text-slate-600 text-sm">Loading your profile...</p>
+        </div>
+      </PageStateWithHero>
     );
   }
 
@@ -87,9 +106,14 @@ export default function ProfilePage() {
 
   return (
     <div className="min-h-screen surface-wash text-slate-900">
-      <Container className="py-12 pb-12">
+      <PageHeroBand
+        title="My Profile"
+        subtitle="Manage your details and orders"
+        imageSrc={PROFILE_HERO_IMAGE}
+        imageClassName="object-[center_45%]"
+      />
+      <Container className="mt-8 md:mt-12 pb-12">
         <div className="max-w-4xl mx-auto">
-          <h1 className="text-2xl font-semibold text-slate-900 mb-2">My Profile</h1>
           <p className="text-slate-600 text-sm mb-8">Signed in as {user?.email}</p>
 
           {user?.is_superuser && (
@@ -116,18 +140,35 @@ export default function ProfilePage() {
                     type="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+31 6 12345678"
-                    className="w-full rounded-md border border-slate-200/70 bg-white px-4 py-3 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-300"
+                    placeholder={fmt.phonePlaceholder}
+                    className={INPUT_CLASS}
                   />
                 </div>
+
+                <div>
+                  <label className="block text-sm text-slate-600 mb-2">Country</label>
+                  <select
+                    value={shippingCountry}
+                    onChange={(e) => setShippingCountry(e.target.value)}
+                    className={INPUT_CLASS}
+                  >
+                    <option value="">Select Your Country</option>
+                    {COUNTRIES.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 <div>
                   <label className="block text-sm text-slate-600 mb-2">Full Name</label>
                   <input
                     type="text"
                     value={shippingName}
                     onChange={(e) => setShippingName(e.target.value)}
-                    placeholder="Jan de Vries"
-                    className="w-full rounded-md border border-slate-200/70 bg-white px-4 py-3 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-300"
+                    placeholder={fmt.fullNamePlaceholder}
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div>
@@ -136,31 +177,43 @@ export default function ProfilePage() {
                     type="text"
                     value={shippingStreet}
                     onChange={(e) => setShippingStreet(e.target.value)}
-                    placeholder="Hoofdstraat 123"
-                    className="w-full rounded-md border border-slate-200/70 bg-white px-4 py-3 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-300"
+                    placeholder={fmt.streetPlaceholder}
+                    className={INPUT_CLASS}
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-4">
+                <div className={`grid gap-4 ${fmt.showState ? "grid-cols-2 md:grid-cols-4" : "grid-cols-2 md:grid-cols-3"}`}>
                   <div>
-                    <label className="block text-sm text-slate-600 mb-2">Postcode</label>
+                    <label className="block text-sm text-slate-600 mb-2">{fmt.postcodeLabel}</label>
                     <input
                       type="text"
                       value={shippingPostcode}
                       onChange={(e) => setShippingPostcode(e.target.value)}
-                      placeholder="1234 AB"
-                      className="w-full rounded-md border border-slate-200/70 bg-white px-4 py-3 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-300"
+                      placeholder={fmt.postcodePlaceholder}
+                      className={INPUT_CLASS}
                     />
                   </div>
-                  <div>
-                    <label className="block text-sm text-slate-600 mb-2">City</label>
+                  <div className={fmt.showState ? "" : "col-span-1 md:col-span-2"}>
+                    <label className="block text-sm text-slate-600 mb-2">{fmt.cityLabel}</label>
                     <input
                       type="text"
                       value={shippingCity}
                       onChange={(e) => setShippingCity(e.target.value)}
-                      placeholder="Amsterdam"
-                      className="w-full rounded-md border border-slate-200/70 bg-white px-4 py-3 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-300"
+                      placeholder={fmt.cityPlaceholder}
+                      className={INPUT_CLASS}
                     />
                   </div>
+                  {fmt.showState && (
+                    <div className="col-span-2 md:col-span-2">
+                      <label className="block text-sm text-slate-600 mb-2">{fmt.stateLabel}</label>
+                      <input
+                        type="text"
+                        value={shippingState}
+                        onChange={(e) => setShippingState(e.target.value)}
+                        placeholder={fmt.statePlaceholder}
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {error && <p className="text-red-600 text-sm">{error}</p>}

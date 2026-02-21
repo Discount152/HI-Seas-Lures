@@ -23,13 +23,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${inter.variable} font-sans bg-white text-slate-900 min-h-screen`}>
+      <body className={`${inter.variable} font-sans bg-white text-slate-900 min-h-screen flex flex-col`}>
         <ErrorBoundary>
           <SwrProvider>
             <AuthProvider>
               <CartProvider>
                 <Navbar />
-                <main>
+                <main className="min-h-[60vh] flex flex-col flex-1">
                   {children}
                 </main>
                 <Footer />

@@ -31,23 +31,23 @@ export function CartItem({ item, onUpdate, onRemove }: CartItemProps) {
 
       {/* Details */}
       <div className="flex-1 min-w-0">
-        <h3 className="font-medium text-sm truncate">{item.name}</h3>
-        <p className="text-white/70 text-sm">{item.price_formatted}</p>
+        <h3 className="font-medium text-sm truncate text-white">{item.name}</h3>
+        <p className="text-white/90 text-sm">{item.price_formatted}</p>
         <div className="flex items-center gap-2 mt-2">
-          <div className="flex items-center border border-white/20 rounded">
+          <div className="flex items-center border border-white/20 rounded bg-white/10">
             <button
               onClick={() => onUpdate(item.id, item.quantity - 1)}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center px-2 py-1 hover:bg-white/10"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center px-2 py-1 hover:bg-white/10 text-white"
               aria-label="Decrease quantity"
             >
               <Minus size={14} />
             </button>
-            <span className="px-3 py-1 text-sm min-w-[2rem] text-center flex items-center min-h-[44px]">
+            <span className="px-3 py-1 text-sm min-w-[2rem] text-center flex items-center min-h-[44px] text-white font-medium">
               {item.quantity}
             </span>
             <button
               onClick={() => onUpdate(item.id, item.quantity + 1)}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center px-2 py-1 hover:bg-white/10"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center px-2 py-1 hover:bg-white/10 text-white"
               aria-label="Increase quantity"
             >
               <Plus size={14} />
@@ -64,7 +64,7 @@ export function CartItem({ item, onUpdate, onRemove }: CartItemProps) {
       </div>
 
       {/* Line total */}
-      <div className="text-sm font-medium shrink-0">
+      <div className="text-sm font-medium shrink-0 text-white">
         {item.line_total_formatted}
       </div>
     </div>

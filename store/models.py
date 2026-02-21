@@ -47,7 +47,9 @@ class Profile(models.Model):
     shipping_name = models.CharField(max_length=120, blank=True)
     shipping_street = models.CharField(max_length=200, blank=True)
     shipping_city = models.CharField(max_length=100, blank=True)
+    shipping_state = models.CharField(max_length=100, blank=True)
     shipping_postcode = models.CharField(max_length=16, blank=True, validators=[validate_postcode])
+    shipping_country = models.CharField(max_length=2, blank=True, default="")
     
     # Stripe customer
     stripe_customer_id = models.CharField(max_length=255, blank=True, db_index=True)
@@ -348,6 +350,7 @@ class Order(models.Model):
     shipping_name = models.CharField(max_length=120)
     shipping_street = models.CharField(max_length=200)
     shipping_city = models.CharField(max_length=100)
+    shipping_state = models.CharField(max_length=100, blank=True)
     shipping_postcode = models.CharField(max_length=16, validators=[validate_postcode])
     shipping_country = models.CharField(max_length=2, default="NL")
 

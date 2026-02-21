@@ -57,7 +57,7 @@ export function CartShippingEstimate() {
               handleEstimateShipping();
             }
           }}
-          placeholder="1234 AB"
+          placeholder="Enter Postcode"
           className="flex-1 rounded px-3 py-2 text-sm"
         />
         <Button

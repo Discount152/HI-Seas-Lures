@@ -95,7 +95,9 @@ export type ProfileData = {
   shipping_name: string;
   shipping_street: string;
   shipping_city: string;
+  shipping_state: string;
   shipping_postcode: string;
+  shipping_country: string;
   is_member: boolean;
 };
 
@@ -319,7 +321,9 @@ export const createOrder = (data: {
   shipping_name: string;
   shipping_street: string;
   shipping_city: string;
+  shipping_state?: string;
   postcode: string;
+  country: string;
 }) => post<{ orderId: number }>("/checkout/create-order/", data);
 
 // Auth
