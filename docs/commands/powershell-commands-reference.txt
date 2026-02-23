@@ -1,0 +1,146 @@
+================================================================================
+POWERSHELL / TERMINAL COMMANDS USED IN HI-SEAS-LURES (REFERENCE)
+================================================================================
+
+---- Project root & navigation ----
+cd "d:\Dev\HI-Seas-Lures"
+  Change to the project root. Use quotes if the path has spaces. Run other
+  commands (python, git, pnpm) from here or from subfolders as noted.
+
+cd storefront
+cd backoffice
+  Change into the storefront (Next.js, port 3001) or backoffice (Next.js,
+  port 3000) app to run pnpm scripts there.
+
+---- Execution policy (first-time PowerShell) ----
+Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+  Allow running local PowerShell scripts (e.g. start_project.ps1). Run once
+  if you get "script execution is disabled" errors.
+
+---- One-command dev startup ----
+.\start_project.ps1
+  From repo root: ensures .env, starts compose (if present), runs migrations,
+  starts Django in a new window, and can start backoffice/storefront and open
+  browser/Cursor. See README_DEV_START.md for full behavior.
+
+.\start_project.ps1 -UseSqliteDefault
+  When DATABASE_URL is missing/empty, set it to sqlite:///db.sqlite3 so the
+  script can continue without a Postgres server.
+
+.\start_project.ps1 -Port 8001
+  Start Django on a specific port (e.g. when 8000 is in use).
+
+.\start_project.ps1 -SkipContainers
+  Do not start any Docker Compose stack (e.g. when using a remote DB or
+  SQLite).
+
+.\start_project.ps1 -NoMigrate
+  Skip running manage.py migrate (useful when you only want to start the server).
+
+.\start_project.ps1 -Install
+  Run poetry install before starting (e.g. after pulling new dependencies).
+
+.\start_project.ps1 -Force
+  Restart containers (compose down then up) before starting the server.
+
+.\start_project.ps1 -OpenCursor -Install
+  Open Cursor at repo root and run poetry install before starting.
+
+.\stop_project.ps1
+  Stop the Django server (by PID) and any Compose stack started by the project.
+
+---- Python / Poetry / Django ----
+pip install poetry
+  Install Poetry (Python dependency manager). Alternatively: winget install
+  Python.Python.3.12 then pip install poetry.
+
+poetry install
+  Install Python dependencies from pyproject.toml (run from repo root). Use
+  -Install with start_project.ps1 to run this automatically.
+
+python manage.py migrate
+  Apply pending Django migrations (run from repo root where manage.py lives).
+  Creates/updates database tables. We used this for store.0020_order_shipping_state
+  and store.0021_profile_shipping_country_state.
+
+poetry run python manage.py migrate
+  Same as above when using Poetry's virtualenv. start_project.ps1 runs this
+  unless you pass -NoMigrate.
+
+poetry run python manage.py runserver
+  Start the Django development server (default http://127.0.0.1:8000). Used by
+  start_project.ps1 and by runbooks.
+
+poetry run python manage.py runserver localhost:8000
+  Same as above with an explicit host and port.
+
+poetry run python manage.py makemigrations
+  Generate new migration files after changing models. Then run migrate to apply them.
+
+poetry run python manage.py migrate --plan
+  Show which migrations would be applied without applying them.
+
+poetry run python manage.py check --database default
+  Check Django config and database connectivity. start_project.ps1 uses this
+  before migrating.
+
+poetry run python manage.py createsuperuser
+  Create a Django superuser (e.g. for admin or backoffice access).
+
+poetry run python manage.py shell
+  Open a Django Python shell (e.g. used by dev-promote-superuser.ps1).
+
+---- Pip (one-off packages) ----
+pip install django-ratelimit
+  Install a Python package from PyPI. We used this when the project reported
+  "No module named 'django_ratelimit'" so the store API could run.
+
+---- pnpm / Next.js (storefront & backoffice) ----
+pnpm install
+  Install Node dependencies. Run from repo root (monorepo) or from storefront/
+  backoffice. start_project.ps1 runs this in backoffice and storefront if
+  node_modules is missing.
+
+pnpm dev
+  Start the Next.js dev server. Run from storefront/ or backoffice/ (each app
+  has its own "dev" script). Storefront uses port 3001; backoffice uses default
+  (e.g. 3000). Equivalent to pnpm run dev.
+
+pnpm run dev
+  Same as pnpm dev (runs the "dev" script in package.json).
+
+pnpm -C storefront dev
+pnpm -C backoffice dev
+  Run pnpm dev in the specified workspace without cd'ing (from repo root).
+
+pnpm run build
+  Production build for the current app (storefront or backoffice). Run from
+  that app's directory.
+
+pnpm run start
+  Start the production Next.js server after a build (run from storefront/ or
+  backoffice/).
+
+pnpm run lint
+  Run ESLint (defined in storefront and backoffice package.json).
+
+pnpm test:e2e
+  Run Playwright E2E tests (backoffice only). Requires: pnpm add -D @playwright/test
+  in backoffice, then pnpm test:e2e from backoffice.
+
+pnpm add <package>
+pnpm add -D <package>
+  Add a dependency (or dev dependency). Example: pnpm add swr; pnpm add -D @playwright/test.
+
+pnpm store prune
+  Prune the pnpm store (e.g. to clear cache when debugging install or path issues).
+
+pnpm -r list next react react-dom
+  List next/react/react-dom across all workspaces (useful to check for duplicate
+  versions in a monorepo).
+
+pnpm why next
+  Show why a package is installed (dependency tree).
+
+---- Git ----
+  See docs/commands/git-commands-reference.txt for Git command descriptions.

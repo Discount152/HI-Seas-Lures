@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import { CartProvider } from "@/hooks/useCart";
 import { AuthProvider } from "@/hooks/useAuth";
+import { CopyProvider } from "@/hooks/useCopy";
 import Navbar from "@/components/Navbar";
 import CartDrawer from "@/components/CartDrawer";
 import Footer from "@/components/Footer";
@@ -27,14 +28,16 @@ export default function RootLayout({
         <ErrorBoundary>
           <SwrProvider>
             <AuthProvider>
-              <CartProvider>
-                <Navbar />
+              <CopyProvider>
+                <CartProvider>
+                  <Navbar />
                 <main className="min-h-[60vh] flex flex-col flex-1">
                   {children}
                 </main>
                 <Footer />
-                <CartDrawer />
-              </CartProvider>
+                  <CartDrawer />
+                </CartProvider>
+              </CopyProvider>
             </AuthProvider>
           </SwrProvider>
         </ErrorBoundary>

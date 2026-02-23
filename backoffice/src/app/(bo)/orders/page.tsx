@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Search, Download, RefreshCw, ExternalLink, ShoppingCart } from "lucide-react";
 import PageHeader from "@/components/bo/PageHeader";
 import { SummaryKpiCard } from "@/components/bo/SummaryKpiCard";
@@ -19,7 +20,7 @@ import {
 } from "@/lib/metrics";
 import { useBoFetch } from "@/lib/useBoFetch";
 import { saveFilterPreset, loadFilterPresets, deleteFilterPreset, type FilterPreset } from "@/lib/filters";
-import { formatCents } from "@/lib/format";
+import { useCurrency } from "@/contexts/CurrencyContext";
 import { storefrontBaseUrl } from "@/lib/django";
 import { useDebounce } from "@/hooks/useDebounce";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -48,6 +49,7 @@ const RANGE_LABELS: Record<string, string> = {
 };
 
 export default function OrdersPage() {
+  const searchParams = useSearchParams();
   const [filters, setFilters] = useState<FilterState>({});
   const [page, setPage] = useState(1);
   const [selectedOrders, setSelectedOrders] = useState<Set<number>>(new Set());
@@ -63,7 +65,8 @@ export default function OrdersPage() {
   const debouncedSearchQuery = useDebounce(filters.q, 400);
   const [presetNameInput, setPresetNameInput] = useState("");
   const [bulkConfirmStatus, setBulkConfirmStatus] = useState<"paid" | "pending" | null>(null);
-  
+
+  const { formatCents } = useCurrency();
   // Permission checks
   const { can } = usePermissions();
   const canManageOrders = can("bo.manage_orders");
@@ -97,6 +100,15 @@ export default function OrdersPage() {
   useEffect(() => {
     setPresets(loadFilterPresets());
   }, []);
+
+  // Open order detail from URL (e.g. from Documents: /orders?open=123)
+  useEffect(() => {
+    const openId = searchParams.get("open");
+    if (openId) {
+      const id = parseInt(openId, 10);
+      if (!Number.isNaN(id)) setSelectedOrderDetail(id);
+    }
+  }, [searchParams]);
 
   // Polling when tab visible
   useEffect(() => {
@@ -748,6 +760,7 @@ export default function OrdersPage() {
                     />
                   </TH>
                   <TH className="w-[120px]">Order</TH>
+                  <TH className="w-[90px] hidden lg:table-cell">Invoice</TH>
                   <TH>Email</TH>
                   <TH>Shipping</TH>
                   <TH align="center" className="w-[90px]">Items</TH>
@@ -780,6 +793,9 @@ export default function OrdersPage() {
                         />
                       </TD>
                       <TD className="font-medium">#{order.id}</TD>
+                      <TD className="hidden lg:table-cell" subtle>
+                        {order.invoice_number ?? "—"}
+                      </TD>
                       <TD>{order.email}</TD>
                       <TD>
                         <div className="text-sm">

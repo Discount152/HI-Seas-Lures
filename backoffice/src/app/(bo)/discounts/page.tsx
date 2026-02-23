@@ -7,11 +7,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { getDiscountsSummary, type DiscountsSummaryResponse } from "@/lib/metrics";
 import { storefrontBaseUrl } from "@/lib/django";
-import { formatCents } from "@/lib/format";
+import { useCurrency } from "@/contexts/CurrencyContext";
 import { polyline } from "@/lib/chart-utils";
 import { useBoFetch } from "@/lib/useBoFetch";
 
 export default function DiscountsPage() {
+  const { formatCents } = useCurrency();
   const [range, setRange] = useState("30d");
   const fetcher = useCallback(
     () => getDiscountsSummary({ range }),

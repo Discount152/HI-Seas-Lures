@@ -11,6 +11,7 @@ app_name = "store_api"
 urlpatterns = [
     # Store config
     path("config/", api_views.api_config, name="config"),
+    path("storefront-copy/", api_views.api_storefront_copy, name="storefront_copy"),
 
     # Homepage
     path("home/", api_views.api_home, name="home"),

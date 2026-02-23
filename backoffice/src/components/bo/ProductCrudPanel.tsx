@@ -22,7 +22,7 @@ import Image from "next/image";
 import { listTags, CATEGORY_LABELS, type ProductTagItem, type ProductTagCategory } from "@/lib/tags";
 import { usePermissions } from "@/hooks/usePermissions";
 import { djangoMediaUrl } from "@/lib/django";
-import { formatCents } from "@/lib/format";
+import { useCurrency } from "@/contexts/CurrencyContext";
 
 const TAG_CATEGORIES: ProductTagCategory[] = ["water_type", "species", "depth_current", "color"];
 
@@ -39,6 +39,7 @@ export function ProductCrudPanel({
   onClose: () => void;
   onSave: () => void;
 }) {
+  const { formatCents } = useCurrency();
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -53,6 +54,7 @@ export function ProductCrudPanel({
     is_limited_drop: false,
     weight_grams: 500,
     sku: "",
+    vat_rate: 21,
     initial_stock_quantity: 0,
   });
   const [imageUploading, setImageUploading] = useState(false);
@@ -81,6 +83,7 @@ export function ProductCrudPanel({
         is_limited_drop: data.is_limited_drop ?? false,
         weight_grams: data.weight_grams,
         sku: data.sku || "",
+        vat_rate: data.vat_rate ?? 21,
         initial_stock_quantity: 0,
       });
       setSelectedTagIds(data.tags?.map((t) => t.id) ?? []);
@@ -108,6 +111,7 @@ export function ProductCrudPanel({
           is_limited_drop: false,
           weight_grams: 500,
           sku: "",
+          vat_rate: 21,
           initial_stock_quantity: 0,
         });
         setSelectedTagIds([]);
@@ -146,6 +150,7 @@ export function ProductCrudPanel({
       is_limited_drop: formData.is_limited_drop,
       weight_grams: formData.weight_grams >= 0 ? formData.weight_grams : 500,
       sku: formData.sku.trim() || null,
+      vat_rate: [0, 9, 21].includes(formData.vat_rate) ? formData.vat_rate : 21,
       ...(formData.initial_stock_quantity > 0 ? { initial_stock_quantity: formData.initial_stock_quantity } : {}),
       ...(selectedTagIds.length > 0 ? { tag_ids: selectedTagIds } : {}),
     });
@@ -183,6 +188,7 @@ export function ProductCrudPanel({
       is_limited_drop: formData.is_limited_drop,
       weight_grams: formData.weight_grams >= 0 ? formData.weight_grams : undefined,
       sku: formData.sku.trim() || null,
+      vat_rate: [0, 9, 21].includes(formData.vat_rate) ? formData.vat_rate : undefined,
       tag_ids: selectedTagIds,
     };
     const { status, data, errorBody } = await patchProduct(productId, payload);
@@ -349,6 +355,18 @@ export function ProductCrudPanel({
                   />
                 </div>
                 <div>
+                  <label className="block text-xs text-gray-600 mb-1">VAT rate</label>
+                  <select
+                    value={formData.vat_rate}
+                    onChange={(e) => setFormData((f) => ({ ...f, vat_rate: parseInt(e.target.value, 10) }))}
+                    className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg"
+                  >
+                    <option value={21}>21%</option>
+                    <option value={9}>9%</option>
+                    <option value={0}>0%</option>
+                  </select>
+                </div>
+                <div>
                   <label className="block text-xs text-gray-600 mb-1">SKU</label>
                   <input
                     type="text"
@@ -501,6 +519,18 @@ export function ProductCrudPanel({
                       onChange={(e) => setFormData((f) => ({ ...f, weight_grams: parseInt(e.target.value, 10) || 0 }))}
                       className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg"
                     />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-gray-600 mb-1">VAT rate</label>
+                    <select
+                      value={formData.vat_rate}
+                      onChange={(e) => setFormData((f) => ({ ...f, vat_rate: parseInt(e.target.value, 10) }))}
+                      className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg"
+                    >
+                      <option value={21}>21%</option>
+                      <option value={9}>9%</option>
+                      <option value={0}>0%</option>
+                    </select>
                   </div>
                   <div>
                     <label className="block text-xs text-gray-600 mb-1">SKU</label>

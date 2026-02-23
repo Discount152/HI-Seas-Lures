@@ -1,8 +1,20 @@
+"use client";
+
 import Link from "next/link";
 import Image from "next/image";
 import { buttonClasses } from "@/components/ui";
+import { useCopy } from "@/hooks/useCopy";
 
 export default function Hero() {
+  const headline = useCopy("home.hero.headline", "Command the depths with relentless action.");
+  const subhead = useCopy(
+    "home.hero.subhead",
+    "Tournament-grade soft plastics engineered to trigger strikes in pressured water. Designed in Hawaiʻi."
+  );
+  const primaryCta = useCopy("home.hero.primary_cta", "Shop Lures");
+  const secondaryCtaBuilder = useCopy("home.hero.secondary_cta_builder", "Start the Builder");
+  const secondaryCtaLimited = useCopy("home.hero.secondary_cta_limited", "Explore Limited Drops");
+
   return (
     <section className="relative isolate overflow-hidden text-white">
       <div className="absolute inset-0">
@@ -20,11 +32,10 @@ export default function Hero() {
       <div className="relative w-full pt-24 md:pt-36 pb-48 md:pb-72 flex flex-col items-center text-center gap-8 px-4 sm:px-6">
         <div className="max-w-3xl space-y-6 mt-24 md:mt-36">
           <h1 className="text-4xl sm:text-5xl lg:text-6xl font-semibold leading-tight">
-            Command the depths with relentless action.
+            {headline}
           </h1>
           <p className="text-base sm:text-lg text-white/80">
-            Tournament-grade soft plastics engineered to trigger strikes in
-            pressured water. Designed in Hawai&apos;i.
+            {subhead}
           </p>
         </div>
 
@@ -33,20 +44,20 @@ export default function Hero() {
             href="/shop"
             className={buttonClasses({ variant: "primaryInvert", size: "md" })}
           >
-            Shop Lures
+            {primaryCta}
           </Link>
           <div className="flex flex-wrap items-center justify-center gap-3">
             <Link
               href="/builder"
               className={buttonClasses({ variant: "secondaryInvert", size: "md" })}
             >
-              Start the Builder
+              {secondaryCtaBuilder}
             </Link>
             <Link
               href="/limited"
               className={buttonClasses({ variant: "secondaryInvert", size: "md" })}
             >
-              Explore Limited Drops
+              {secondaryCtaLimited}
             </Link>
           </div>
         </div>

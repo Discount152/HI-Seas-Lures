@@ -25,7 +25,7 @@ import {
   type StockLevelItem,
   type MovementType,
 } from "@/lib/inventory";
-import { formatCents } from "@/lib/format";
+import { useCurrency } from "@/contexts/CurrencyContext";
 
 const MOVEMENT_TYPE_LABELS: Record<MovementType, string> = {
   adjustment: "Adjustment",
@@ -38,6 +38,7 @@ const MOVEMENT_TYPE_LABELS: Record<MovementType, string> = {
 };
 
 export default function InventoryPage() {
+  const { formatCents } = useCurrency();
   const [summary, setSummary] = useState<InventorySummaryResponse | null>(null);
   const [lowStockItems, setLowStockItems] = useState<StockLevelItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);

@@ -15,7 +15,7 @@ import { storefrontBaseUrl } from "@/lib/django";
 import { getProductsSummary, type ProductsSummaryResponse } from "@/lib/metrics";
 import { listTags, type ProductTagItem } from "@/lib/tags";
 import { djangoMediaUrl } from "@/lib/django";
-import { formatCents } from "@/lib/format";
+import { useCurrency } from "@/contexts/CurrencyContext";
 import { useDebounce } from "@/hooks/useDebounce";
 import { usePermissions } from "@/hooks/usePermissions";
 import { PermissionGuard } from "@/components/bo/PermissionGuard";
@@ -23,6 +23,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { polyline } from "@/lib/chart-utils";
 
 export default function ProductsPage() {
+  const { formatCents } = useCurrency();
   const [filters, setFilters] = useState<{ q?: string; is_active?: string; is_published?: string; archived?: string; tag?: string; ordering?: string }>({});
   const [allTags, setAllTags] = useState<ProductTagItem[]>([]);
   const [products, setProducts] = useState<ProductListItem[]>([]);

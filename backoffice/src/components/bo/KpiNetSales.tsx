@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import KpiCardSkeleton from "@/components/ui/KpiCardSkeleton";
 import { SummaryKpiCard } from "./SummaryKpiCard";
@@ -8,56 +8,11 @@ import { Dropdown, DropdownItem } from "@/components/ui/Dropdown";
 import { getOrdersSummary } from "@/lib/metrics";
 import { useBoFetch } from "@/lib/useBoFetch";
 import { useDashboardRange } from "./DashboardRangeContext";
-
-type Currency = "USD" | "EUR";
-
-const FX_CACHE_KEY = "fx_eur_usd_v1";
-const FX_MAX_AGE_MS = 6 * 60 * 60 * 1000;
-const FX_MAX_RETRIES = 3;
-const FX_RETRY_DELAY_MS = 1000;
-const FX_FALLBACK_RATE = 1.08;
-
-function formatMoney(amount: number, currency: Currency) {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency,
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
-
-function readCachedFxRate(): { rate: number; ts: number } | null {
-  try {
-    const raw = localStorage.getItem(FX_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { rate?: number; ts?: number };
-    if (typeof parsed.rate !== "number" || typeof parsed.ts !== "number") return null;
-    if (Date.now() - parsed.ts > FX_MAX_AGE_MS) return null;
-    return { rate: parsed.rate, ts: parsed.ts };
-  } catch {
-    return null;
-  }
-}
-
-function writeCachedFxRate(rate: number) {
-  try {
-    localStorage.setItem(FX_CACHE_KEY, JSON.stringify({ rate, ts: Date.now() }));
-  } catch {
-    // ignore
-  }
-}
-
-async function fetchEurToUsd(signal?: AbortSignal): Promise<number> {
-  const res = await fetch("https://api.frankfurter.app/latest?from=EUR&to=USD", { signal });
-  if (!res.ok) throw new Error("fx fetch failed");
-  const data = (await res.json()) as { rates?: { USD?: number } };
-  const rate = data?.rates?.USD;
-  if (!rate || typeof rate !== "number") throw new Error("fx missing USD");
-  return rate;
-}
+import { useCurrency } from "@/contexts/CurrencyContext";
 
 export default function KpiNetSales() {
   const { range, options, compare } = useDashboardRange();
-  const [currency, setCurrency] = useState<Currency>("USD");
+  const { currency, setCurrency, formatCents, symbol, isLoadingFx, fxError } = useCurrency();
 
   const fetcher = useCallback(
     () => getOrdersSummary({ range, compare, status: "paid" }),
@@ -73,60 +28,10 @@ export default function KpiNetSales() {
   const currentEurCents = summary?.kpis.net_merch_sales_cents ?? null;
   const prevEurCents = summary?.compare?.net_merch_sales_cents ?? null;
 
-  const [eurToUsd, setEurToUsd] = useState<number | null>(null);
-  const [isLoadingFx, setIsLoadingFx] = useState(false);
-  const [fxError, setFxError] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    if (currency !== "USD") {
-      setEurToUsd(null);
-      return;
-    }
-    const cached = readCachedFxRate();
-    if (cached) {
-      setEurToUsd(cached.rate);
-      return;
-    }
-    let retryCount = 0;
-    const ac = new AbortController();
-    const attemptFetch = async () => {
-      setIsLoadingFx(true);
-      setFxError(false);
-      try {
-        const rate = await fetchEurToUsd(ac.signal);
-        if (!alive) return;
-        setEurToUsd(rate);
-        writeCachedFxRate(rate);
-        setIsLoadingFx(false);
-      } catch {
-        if (ac.signal.aborted || !alive) return;
-        retryCount++;
-        if (retryCount < FX_MAX_RETRIES) {
-          setTimeout(() => {
-            if (!ac.signal.aborted && alive) attemptFetch();
-          }, FX_RETRY_DELAY_MS * retryCount);
-        } else {
-          setEurToUsd(FX_FALLBACK_RATE);
-          setFxError(true);
-          setIsLoadingFx(false);
-        }
-      }
-    };
-    attemptFetch();
-    return () => {
-      alive = false;
-      ac.abort();
-    };
-  }, [currency]);
-
   const displayValue = useMemo(() => {
     if (currentEurCents == null) return "…";
-    const eur = currentEurCents / 100;
-    if (currency === "EUR") return formatMoney(eur, "EUR");
-    if (eurToUsd == null) return formatMoney(eur * FX_FALLBACK_RATE, "USD");
-    return formatMoney(eur * eurToUsd, "USD");
-  }, [currency, currentEurCents, eurToUsd]);
+    return formatCents(currentEurCents);
+  }, [currentEurCents, formatCents]);
 
   const delta = useMemo(() => {
     if (currentEurCents == null || prevEurCents == null) return null;
@@ -145,8 +50,6 @@ export default function KpiNetSales() {
     if (delta == null) return "text-gray-500";
     return delta >= 0 ? "text-green-600" : "text-red-600";
   }, [delta]);
-
-  const symbol = currency === "EUR" ? "€" : "$";
 
   if (isLoading && currentEurCents == null) {
     return <KpiCardSkeleton />;

@@ -20,6 +20,7 @@ export type ProductListItem = {
   limited_drop_released_at?: string | null;
   sku: string;
   weight_grams: number;
+  vat_rate: number;
   updated_at: string;
   primary_image_url: string;
   units_sold?: number;
@@ -47,6 +48,7 @@ export type ProductDetail = {
   limited_drop_released_at?: string | null;
   sku: string;
   weight_grams: number;
+  vat_rate: number;
   created_at: string;
   updated_at: string;
   primary_image_url: string;
@@ -64,6 +66,7 @@ export type ProductWritePayload = {
   is_limited_drop?: boolean;
   sku?: string | null;
   weight_grams?: number;
+  vat_rate?: number;
   initial_stock_quantity?: number;
   tag_ids?: number[];
 };

@@ -121,6 +121,12 @@ class Product(models.Model):
     is_published = models.BooleanField(default=False, db_index=True)
     is_limited_drop = models.BooleanField(default=False, db_index=True)
     limited_drop_released_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    # Dutch VAT rate (percent): 0, 9, 21. Used for invoices and VAT reports.
+    vat_rate = models.PositiveSmallIntegerField(
+        default=21,
+        choices=[(0, "0%"), (9, "9%"), (21, "21%")],
+        help_text="VAT rate for this product (Dutch BTW: 0, 9, 21%)",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     tags = models.ManyToManyField(ProductTag, blank=True, related_name="products")
@@ -360,6 +366,17 @@ class Order(models.Model):
     discount_cents = models.PositiveIntegerField(default=0)
     shipping_cents = models.PositiveIntegerField(default=0)
     total_cents = models.PositiveIntegerField(default=0)
+    total_vat_cents = models.PositiveIntegerField(default=0, help_text="Total VAT amount for the order (sum of line VAT)")
+
+    # Invoice (Dutch BTW)
+    invoice_number = models.CharField(max_length=32, unique=True, null=True, blank=True, db_index=True)
+    invoice_date = models.DateField(null=True, blank=True)
+    supply_date = models.DateField(null=True, blank=True)
+    customer_vat_id = models.CharField(max_length=32, blank=True)
+    simplified_invoice = models.BooleanField(
+        default=False,
+        help_text="True for small amounts (< €100); simplified invoice rules apply.",
+    )
 
     # Stripe
     stripe_payment_intent_id = models.CharField(max_length=255, blank=True, db_index=True)
@@ -388,6 +405,8 @@ class OrderItem(models.Model):
     product_name = models.CharField(max_length=200)
     unit_price_cents = models.PositiveIntegerField()
     weight_grams = models.PositiveIntegerField(default=0)
+    vat_rate_percent = models.PositiveSmallIntegerField(default=21)
+    vat_cents = models.PositiveIntegerField(default=0)
 
     quantity = models.PositiveIntegerField()
     line_total_cents = models.PositiveIntegerField()

@@ -12,7 +12,7 @@ import {
   type DashboardRecentOrderItem,
   type DashboardActivityItem,
 } from "@/lib/metrics";
-import { formatCents } from "@/lib/format";
+import { useCurrency } from "@/contexts/CurrencyContext";
 
 function formatActivityTime(iso: string) {
   try {
@@ -31,6 +31,7 @@ function statusTone(status: string): "success" | "danger" | "neutral" {
 }
 
 export default function DashboardRecentSection() {
+  const { formatCents } = useCurrency();
   const router = useRouter();
   const [orders, setOrders] = useState<DashboardRecentOrderItem[]>([]);
   const [activity, setActivity] = useState<DashboardActivityItem[]>([]);

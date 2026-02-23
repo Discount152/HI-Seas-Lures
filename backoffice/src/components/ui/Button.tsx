@@ -7,6 +7,8 @@ type Size = "sm" | "md";
 export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: Variant;
   size?: Size;
+  /** When true, render the single child element with button styles instead of a button (e.g. for links). */
+  asChild?: boolean;
 };
 
 const variants: Record<Variant, string> = {
@@ -35,18 +37,31 @@ const sizes: Record<Size, string> = {
   md: "px-4 py-2 text-sm rounded-lg",
 };
 
+const buttonClassName =
+  "inline-flex items-center justify-center gap-2 font-medium transition disabled:opacity-60 disabled:cursor-not-allowed";
+
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = "secondary", size = "md", ...props }, ref) => (
-    <button
-      ref={ref}
-      className={cn(
-        "inline-flex items-center justify-center gap-2 font-medium transition disabled:opacity-60 disabled:cursor-not-allowed",
-        variants[variant],
-        sizes[size],
-        className,
-      )}
-      {...props}
-    />
-  ),
+  ({ className, variant = "secondary", size = "md", asChild, ...props }, ref) => {
+    const combinedClassName = cn(buttonClassName, variants[variant], sizes[size], className);
+    if (asChild && React.Children.count(props.children) === 1 && React.isValidElement(props.children)) {
+      const child = props.children as React.ReactElement<{ className?: string; ref?: React.Ref<unknown> }>;
+      const { children: _omit, ...restProps } = props;
+      return React.cloneElement(child, {
+        ...restProps,
+        className: cn(child.props?.className, combinedClassName),
+        ref: (node: unknown) => {
+          if (typeof ref === "function") ref(node);
+          else if (ref) (ref as React.MutableRefObject<unknown>).current = node;
+          if (child.ref) {
+            if (typeof child.ref === "function") (child.ref as (node: unknown) => void)(node);
+            else (child.ref as React.MutableRefObject<unknown>).current = node;
+          }
+        },
+      });
+    }
+    return (
+      <button ref={ref} className={combinedClassName} {...props} />
+    );
+  },
 );
 Button.displayName = "Button";

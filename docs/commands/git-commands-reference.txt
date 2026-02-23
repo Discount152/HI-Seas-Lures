@@ -1,0 +1,43 @@
+================================================================================
+GIT COMMANDS USED IN HI-SEAS-LURES (REFERENCE)
+================================================================================
+
+git status
+  Shows the state of the working tree and staging area: which files are
+  modified, untracked, or staged. Also shows whether your branch is ahead
+  or behind the remote.
+
+git add -A
+  Stages all changes in the project: new files, modified files, and deleted
+  files. -A means "all" (everywhere in the repo).
+
+git commit -m "Global formatting"
+  Creates a new commit with the currently staged changes. -m supplies the
+  commit message in quotes. The message "Global formatting" was used for
+  the international checkout/profile/cart and Dutch-unambiguous copy changes.
+
+git push
+  Sends your local commits to the remote repository (e.g. origin/react-migration).
+  Requires authentication (SSH key or HTTPS credentials). If it fails with
+  "Permission denied (publickey)", push from an environment where your
+  GitHub credentials are configured.
+
+git log --oneline -5
+  Shows the last 5 commits in a short one-line format: commit hash and
+  message. Useful to see recent history quickly.
+
+git log -1 --stat
+  Shows the most recent commit (-1) with statistics: which files changed
+  and how many lines were added/removed per file.
+
+git reset --hard 806b301
+  Moves the current branch back to the specified commit and makes the
+  working tree match it exactly. All changes after that commit are
+  removed from the branch. Use with care; later commits remain in reflog
+  for a while if you need to recover them.
+
+git revert 806b301
+  Creates a new commit that undoes the changes introduced by the specified
+  commit. Use this to "undo" a single commit while keeping history. Only
+  the files changed in that commit are reverted; the rest of the project
+  is unchanged.

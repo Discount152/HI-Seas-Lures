@@ -1,6 +1,8 @@
 import json
+from django.db import transaction
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST, require_GET
 from django.views.decorators.csrf import csrf_exempt
 
@@ -9,6 +11,28 @@ from django.contrib.auth.decorators import login_required
 from .models import Product, Order, OrderItem, Profile
 from . import cart
 from . import shipping
+
+
+def _assign_invoice_to_order(order: Order) -> None:
+    """Assign sequential invoice number and dates to order (call when order becomes PAID)."""
+    if order.invoice_number:
+        return
+    from bo.models import CompanySettings
+    today = timezone.localtime(timezone.now()).date()
+    simplified = order.total_cents < 10000  # < €100
+    with transaction.atomic():
+        settings_obj = CompanySettings.get_singleton()
+        num = settings_obj.next_invoice_number
+        settings_obj.next_invoice_number = num + 1
+        settings_obj.save(update_fields=["next_invoice_number"])
+        order.invoice_number = str(num)
+        order.invoice_date = today
+        order.supply_date = today
+        update_fields = ["invoice_number", "invoice_date", "supply_date"]
+        if hasattr(order, "simplified_invoice"):
+            order.simplified_invoice = simplified
+            update_fields.append("simplified_invoice")
+        order.save(update_fields=update_fields)
 
 
 def home(request: HttpRequest) -> HttpResponse:
@@ -657,6 +681,15 @@ def create_order(request: HttpRequest) -> JsonResponse:
         if existing:
             return JsonResponse({"orderId": existing.id})
 
+        # VAT per line (Dutch BTW)
+        total_vat_cents = 0
+        item_vat_list = []
+        for line in lines:
+            vat_rate = getattr(line.product, "vat_rate", 21)
+            line_vat = round(line.line_total_cents * vat_rate / 100)
+            total_vat_cents += line_vat
+            item_vat_list.append((line, vat_rate, line_vat))
+
         # Create Order (PENDING status)
         order = Order.objects.create(
             user=request.user if request.user.is_authenticated else None,
@@ -672,17 +705,20 @@ def create_order(request: HttpRequest) -> JsonResponse:
             discount_cents=discount_cents,
             shipping_cents=shipping_cents,
             total_cents=total_cents,
+            total_vat_cents=total_vat_cents,
             stripe_payment_intent_id=pi_id,
         )
-        
-        # Create OrderItems (snapshot)
-        for line in lines:
+
+        # Create OrderItems (snapshot with VAT)
+        for (line, vat_rate, vat_cents) in item_vat_list:
             OrderItem.objects.create(
                 order=order,
                 product=line.product,
                 product_name=line.product.name,
                 unit_price_cents=line.product.price_cents,
                 weight_grams=line.product.weight_grams,
+                vat_rate_percent=vat_rate,
+                vat_cents=vat_cents,
                 quantity=line.quantity,
                 line_total_cents=line.line_total_cents,
             )
@@ -724,6 +760,7 @@ def checkout_success(request: HttpRequest) -> HttpResponse:
         try:
             intent = stripe.PaymentIntent.retrieve(payment_intent, api_key=stripe_secret)
             if intent.status == "succeeded":
+                _assign_invoice_to_order(order)
                 order.status = Order.Status.PAID
                 order.save(update_fields=["status"])
                 from store.inventory import apply_order_paid_inventory
@@ -771,12 +808,17 @@ def stripe_webhook(request: HttpRequest) -> HttpResponse:
         pi = event["data"]["object"]
         order_id = pi.get("metadata", {}).get("order_id")
         if order_id:
-            from django.db import transaction
             from store.inventory import apply_order_paid_inventory
-            with transaction.atomic():
-                updated = Order.objects.filter(id=order_id, status=Order.Status.PENDING).update(status=Order.Status.PAID)
-                if updated:
-                    apply_order_paid_inventory(int(order_id))
+            try:
+                order = Order.objects.get(id=order_id, status=Order.Status.PENDING)
+            except Order.DoesNotExist:
+                pass
+            else:
+                with transaction.atomic():
+                    _assign_invoice_to_order(order)
+                    order.status = Order.Status.PAID
+                    order.save(update_fields=["status"])
+                    apply_order_paid_inventory(order)
     
     elif event["type"] == "payment_intent.payment_failed":
         pi = event["data"]["object"]

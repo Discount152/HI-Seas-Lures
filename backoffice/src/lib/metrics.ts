@@ -183,6 +183,10 @@ export type OrderListItem = {
   id: number;
   created_at: string;
   status: string;
+  invoice_number: string | null;
+  invoice_date: string | null;
+  supply_date: string | null;
+  total_vat_cents: number;
   email: string;
   shipping_name: string;
   shipping_postcode: string;
@@ -253,6 +257,12 @@ export type OrderDetailResponse = {
   created_at: string;
   updated_at: string;
   status: string;
+  invoice_number: string | null;
+  invoice_date: string | null;
+  supply_date: string | null;
+  customer_vat_id: string;
+  simplified_invoice?: boolean;
+  total_vat_cents: number;
   email: string;
   phone: string;
   shipping_name: string;
@@ -276,6 +286,8 @@ export type OrderDetailResponse = {
     quantity: number;
     line_total_cents: number;
     weight_grams: number;
+    vat_rate_percent: number;
+    vat_cents: number;
   }>;
 };
 
@@ -293,6 +305,321 @@ export async function getOrderDetail(orderId: number): Promise<{ status: number;
     data = null;
   }
 
+  return { status: res.status, data };
+}
+
+export type OrderDocumentItem = {
+  id: number;
+  kind: string;
+  file: string | null;
+  file_name: string | null;
+  uploaded_at: string;
+};
+
+export type DocumentArchiveItem = OrderDocumentItem & {
+  linked_type: "order" | "purchase" | "payroll" | "other";
+  linked_id: number;
+};
+
+export type DocumentsListResponse = { results: DocumentArchiveItem[]; count: number };
+
+export async function getDocumentsList(params?: {
+  kind?: string;
+  linked_type?: string;
+  date_from?: string;
+  date_to?: string;
+}): Promise<{ status: number; data: DocumentsListResponse | null }> {
+  const searchParams = new URLSearchParams();
+  if (params?.kind) searchParams.set("kind", params.kind);
+  if (params?.linked_type) searchParams.set("linked_type", params.linked_type);
+  if (params?.date_from) searchParams.set("date_from", params.date_from);
+  if (params?.date_to) searchParams.set("date_to", params.date_to);
+  const qs = searchParams.toString();
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/documents/${qs ? `?${qs}` : ""}`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  let data: DocumentsListResponse | null = null;
+  try {
+    data = (await res.json()) as DocumentsListResponse;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+// ---- P3: Deductions (time & mileage) ----
+export type TimeEntryItem = {
+  id: number;
+  user_id: number;
+  date: string;
+  hours: string;
+  description: string;
+  category: string;
+  created_at: string;
+};
+export type TimeEntriesResponse = { results: TimeEntryItem[]; count: number };
+
+export async function getTimeEntries(params?: { date_from?: string; date_to?: string }): Promise<{
+  status: number;
+  data: TimeEntriesResponse | null;
+}> {
+  const sp = new URLSearchParams();
+  if (params?.date_from) sp.set("date_from", params.date_from);
+  if (params?.date_to) sp.set("date_to", params.date_to);
+  const url = `${djangoBaseUrl()}/bo/api/deductions/time/${sp.toString() ? `?${sp.toString()}` : ""}`.replace("/time/?", "/time?");
+  const res = await fetch(url, { method: "GET", credentials: "include", headers: { Accept: "application/json" } });
+  let data: TimeEntriesResponse | null = null;
+  try {
+    data = (await res.json()) as TimeEntriesResponse;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export async function createTimeEntry(body: {
+  date: string;
+  hours: number | string;
+  description?: string;
+  category?: string;
+}): Promise<{ status: number; data: TimeEntryItem | null }> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/deductions/time/create/`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", "X-CSRFToken": getCsrfToken() ?? "" },
+    body: JSON.stringify(body),
+  });
+  let data: TimeEntryItem | null = null;
+  try {
+    data = (await res.json()) as TimeEntryItem;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export async function updateTimeEntry(
+  entryId: number,
+  body: { date?: string; hours?: number | string; description?: string; category?: string }
+): Promise<{ status: number; data: TimeEntryItem | null }> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/deductions/time/${entryId}/`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", "X-CSRFToken": getCsrfToken() ?? "" },
+    body: JSON.stringify(body),
+  });
+  let data: TimeEntryItem | null = null;
+  try {
+    data = (await res.json()) as TimeEntryItem;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export async function deleteTimeEntry(entryId: number): Promise<{ status: number }> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/deductions/time/${entryId}/`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { "X-CSRFToken": getCsrfToken() ?? "" },
+  });
+  return { status: res.status };
+}
+
+export function getTimeEntriesExportUrl(params?: { date_from?: string; date_to?: string }): string {
+  const sp = new URLSearchParams();
+  if (params?.date_from) sp.set("date_from", params.date_from);
+  if (params?.date_to) sp.set("date_to", params.date_to);
+  return `${djangoBaseUrl()}/bo/api/deductions/time/export.csv${sp.toString() ? `?${sp.toString()}` : ""}`;
+}
+
+export type MileageEntryItem = {
+  id: number;
+  user_id: number;
+  date: string;
+  km: string;
+  description: string;
+  purpose: string;
+  created_at: string;
+};
+export type MileageEntriesResponse = { results: MileageEntryItem[]; count: number };
+
+export async function getMileageEntries(params?: { date_from?: string; date_to?: string }): Promise<{
+  status: number;
+  data: MileageEntriesResponse | null;
+}> {
+  const sp = new URLSearchParams();
+  if (params?.date_from) sp.set("date_from", params.date_from);
+  if (params?.date_to) sp.set("date_to", params.date_to);
+  const url = `${djangoBaseUrl()}/bo/api/deductions/mileage/${sp.toString() ? `?${sp.toString()}` : ""}`.replace("/mileage/?", "/mileage?");
+  const res = await fetch(url, { method: "GET", credentials: "include", headers: { Accept: "application/json" } });
+  let data: MileageEntriesResponse | null = null;
+  try {
+    data = (await res.json()) as MileageEntriesResponse;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export async function createMileageEntry(body: {
+  date: string;
+  km: number | string;
+  description?: string;
+  purpose?: string;
+}): Promise<{ status: number; data: MileageEntryItem | null }> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/deductions/mileage/create/`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", "X-CSRFToken": getCsrfToken() ?? "" },
+    body: JSON.stringify(body),
+  });
+  let data: MileageEntryItem | null = null;
+  try {
+    data = (await res.json()) as MileageEntryItem;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export async function deleteMileageEntry(entryId: number): Promise<{ status: number }> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/deductions/mileage/${entryId}/`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: { "X-CSRFToken": getCsrfToken() ?? "" },
+  });
+  return { status: res.status };
+}
+
+export function getMileageEntriesExportUrl(params?: { date_from?: string; date_to?: string }): string {
+  const sp = new URLSearchParams();
+  if (params?.date_from) sp.set("date_from", params.date_from);
+  if (params?.date_to) sp.set("date_to", params.date_to);
+  return `${djangoBaseUrl()}/bo/api/deductions/mileage/export.csv${sp.toString() ? `?${sp.toString()}` : ""}`;
+}
+
+// ---- P3: Bank transactions ----
+export type BankTransactionItem = {
+  id: number;
+  date: string;
+  amount_cents: number;
+  currency: string;
+  counterparty_name: string;
+  counterparty_iban: string;
+  reference: string;
+  imported_at: string;
+  source_file: string;
+  order_id: number | null;
+  purchase_id: number | null;
+};
+export type BankTransactionsResponse = { results: BankTransactionItem[]; count: number };
+
+export async function getBankTransactions(params?: {
+  date_from?: string;
+  date_to?: string;
+  has_order?: "true" | "false";
+  has_purchase?: "true" | "false";
+}): Promise<{ status: number; data: BankTransactionsResponse | null }> {
+  const sp = new URLSearchParams();
+  if (params?.date_from) sp.set("date_from", params.date_from);
+  if (params?.date_to) sp.set("date_to", params.date_to);
+  if (params?.has_order) sp.set("has_order", params.has_order);
+  if (params?.has_purchase) sp.set("has_purchase", params.has_purchase);
+  const url = `${djangoBaseUrl()}/bo/api/bank/transactions/${sp.toString() ? `?${sp.toString()}` : ""}`.replace("/transactions/?", "/transactions?");
+  const res = await fetch(url, { method: "GET", credentials: "include", headers: { Accept: "application/json" } });
+  let data: BankTransactionsResponse | null = null;
+  try {
+    data = (await res.json()) as BankTransactionsResponse;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export async function importBankTransactionsCsv(file: File): Promise<{
+  status: number;
+  data: { created: number; errors: string[] } | null;
+}> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/bank/transactions/import/`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "X-CSRFToken": getCsrfToken() ?? "" },
+    body: formData,
+  });
+  let data: { created: number; errors: string[] } | null = null;
+  try {
+    data = (await res.json()) as { created: number; errors: string[] };
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export async function patchBankTransaction(
+  transactionId: number,
+  body: { order_id?: number | null; purchase_id?: number | null }
+): Promise<{ status: number; data: BankTransactionItem | null }> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/bank/transactions/${transactionId}/`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", "X-CSRFToken": getCsrfToken() ?? "" },
+    body: JSON.stringify(body),
+  });
+  let data: BankTransactionItem | null = null;
+  try {
+    data = (await res.json()) as BankTransactionItem;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export type OrderDocumentsResponse = { results: OrderDocumentItem[] };
+
+export async function getOrderDocuments(orderId: number): Promise<{
+  status: number;
+  data: OrderDocumentsResponse | null;
+}> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/orders/${orderId}/documents/`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  let data: OrderDocumentsResponse | null = null;
+  try {
+    data = (await res.json()) as OrderDocumentsResponse;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export async function uploadOrderDocument(
+  orderId: number,
+  file: File,
+  kind?: string
+): Promise<{ status: number; data: OrderDocumentItem | null }> {
+  const csrfToken = getCsrfToken();
+  const formData = new FormData();
+  formData.append("file", file);
+  if (kind) formData.append("kind", kind);
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/orders/${orderId}/documents/upload/`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "X-CSRFToken": csrfToken ?? "" },
+    body: formData,
+  });
+  let data: OrderDocumentItem | null = null;
+  try {
+    data = (await res.json()) as OrderDocumentItem;
+  } catch {
+    data = null;
+  }
   return { status: res.status, data };
 }
 
@@ -403,6 +730,7 @@ export type ProductDetailResponse = {
   description: string;
   price_cents: number;
   weight_grams: number;
+  vat_rate?: number;
   is_active: boolean;
   is_archived?: boolean;
   image_url?: string;
@@ -449,6 +777,7 @@ export async function updateProduct(
     slug?: string;
     price_cents?: number;
     weight_grams?: number;
+    vat_rate?: number;
     description?: string;
     is_active?: boolean;
     sku?: string | null;
@@ -820,6 +1149,453 @@ export async function getFinanceSummary(params: { range?: string }): Promise<{
   let data: FinanceSummaryResponse | null = null;
   try {
     data = (await res.json()) as FinanceSummaryResponse;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+// =====================================================
+// COMPANY SETTINGS (Tax compliance P0)
+// =====================================================
+
+export type CompanySettingsResponse = {
+  company_name: string;
+  company_address: string;
+  vat_number: string;
+  next_invoice_number: number;
+};
+
+export async function getCompanySettings(): Promise<{
+  status: number;
+  data: CompanySettingsResponse | null;
+}> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/settings/company/`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  let data: CompanySettingsResponse | null = null;
+  try {
+    data = (await res.json()) as CompanySettingsResponse;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export async function patchCompanySettings(payload: {
+  company_name?: string;
+  company_address?: string;
+  vat_number?: string;
+}): Promise<{ status: number; data: CompanySettingsResponse | null }> {
+  const csrfToken = getCsrfToken();
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/settings/company/`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "X-CSRFToken": csrfToken ?? "",
+    },
+    body: JSON.stringify(payload),
+  });
+  let data: CompanySettingsResponse | null = null;
+  try {
+    data = (await res.json()) as CompanySettingsResponse;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+// =====================================================
+// VAT SUMMARY (Tax compliance P0)
+// =====================================================
+
+export type FinanceVatSummaryResponse = {
+  period: { start: string; end: string };
+  by_rate: Array<{ rate: number; turnover_cents: number; vat_cents: number }>;
+  total_turnover_cents: number;
+  total_vat_cents: number;
+  deductible_vat_cents: number;
+  net_vat_cents: number;
+};
+
+export type FinanceLedgerSummaryResponse = {
+  period: { start: string; end: string };
+  income_cents: number;
+  expenses_cents: number;
+  vat_collected_cents: number;
+  vat_deductible_cents: number;
+  net_vat_cents: number;
+  profit_relevant_cents: number;
+};
+
+export async function getFinanceLedgerSummary(params: { range?: string }): Promise<{
+  status: number;
+  data: FinanceLedgerSummaryResponse | null;
+}> {
+  const searchParams = new URLSearchParams();
+  if (params.range) searchParams.set("range", params.range);
+  const res = await fetch(
+    `${djangoBaseUrl()}/bo/api/pages/finance/ledger-summary/?${searchParams.toString()}`,
+    { method: "GET", credentials: "include", headers: { Accept: "application/json" } }
+  );
+  let data: FinanceLedgerSummaryResponse | null = null;
+  try {
+    data = (await res.json()) as FinanceLedgerSummaryResponse;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export type ReceivablesItem = { id: number; created_at: string; email: string; shipping_name: string; total_cents: number };
+export type OrdersReceivablesResponse = { results: ReceivablesItem[]; total_due_cents: number; count: number };
+
+export async function getOrdersReceivables(): Promise<{ status: number; data: OrdersReceivablesResponse | null }> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/orders/receivables/`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  let data: OrdersReceivablesResponse | null = null;
+  try {
+    data = (await res.json()) as OrdersReceivablesResponse;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export async function getFinanceVatSummary(params: {
+  range?: string;
+  start_date?: string;
+  end_date?: string;
+}): Promise<{ status: number; data: FinanceVatSummaryResponse | null }> {
+  const searchParams = new URLSearchParams();
+  if (params.range) searchParams.set("range", params.range);
+  if (params.start_date) searchParams.set("start_date", params.start_date);
+  if (params.end_date) searchParams.set("end_date", params.end_date);
+  const res = await fetch(
+    `${djangoBaseUrl()}/bo/api/pages/finance/vat-summary/?${searchParams.toString()}`,
+    { method: "GET", credentials: "include", headers: { Accept: "application/json" } }
+  );
+  let data: FinanceVatSummaryResponse | null = null;
+  try {
+    data = (await res.json()) as FinanceVatSummaryResponse;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export async function getTaxCalendar(params?: { days_ahead?: number }): Promise<{
+  status: number;
+  data: { results: TaxDeadlineItem[] } | null;
+}> {
+  const searchParams = new URLSearchParams();
+  if (params?.days_ahead != null) searchParams.set("days_ahead", String(params.days_ahead));
+  const qs = searchParams.toString();
+  const res = await fetch(
+    `${djangoBaseUrl()}/bo/api/pages/tax/calendar/${qs ? `?${qs}` : ""}`,
+    { method: "GET", credentials: "include", headers: { Accept: "application/json" } }
+  );
+  let data: { results: TaxDeadlineItem[] } | null = null;
+  try {
+    data = (await res.json()) as { results: TaxDeadlineItem[] };
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export type TaxDeadlineItem = {
+  id: number;
+  deadline_type: string;
+  due_date: string;
+  reminder_days: number;
+  label: string;
+};
+
+// =====================================================
+// PAYROLL (P1)
+// =====================================================
+
+export type PayrollEmployeeItem = { id: number; name: string; identifier: string; created_at: string };
+export type PayrollPaymentItem = {
+  id: number;
+  employee_id: number;
+  employee_name: string;
+  payment_date: string;
+  gross_amount_cents: number;
+  note: string;
+  created_at: string;
+};
+
+export async function getPayrollEmployees(): Promise<{ status: number; data: { results: PayrollEmployeeItem[] } | null }> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/payroll/employees/`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  let data: { results: PayrollEmployeeItem[] } | null = null;
+  try {
+    data = (await res.json()) as { results: PayrollEmployeeItem[] };
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export async function createPayrollEmployee(payload: { name: string; identifier?: string }): Promise<{ status: number; data: PayrollEmployeeItem | null }> {
+  const csrfToken = getCsrfToken();
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/payroll/employees/create/`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", Accept: "application/json", "X-CSRFToken": csrfToken ?? "" },
+    body: JSON.stringify(payload),
+  });
+  let data: PayrollEmployeeItem | null = null;
+  try {
+    data = (await res.json()) as PayrollEmployeeItem;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export async function getPayrollPayments(params?: { employee_id?: number; date_from?: string; date_to?: string }): Promise<{
+  status: number;
+  data: { results: PayrollPaymentItem[] } | null;
+}> {
+  const searchParams = new URLSearchParams();
+  if (params?.employee_id != null) searchParams.set("employee_id", String(params.employee_id));
+  if (params?.date_from) searchParams.set("date_from", params.date_from);
+  if (params?.date_to) searchParams.set("date_to", params.date_to);
+  const qs = searchParams.toString();
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/payroll/payments/${qs ? `?${qs}` : ""}`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  let data: { results: PayrollPaymentItem[] } | null = null;
+  try {
+    data = (await res.json()) as { results: PayrollPaymentItem[] };
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export async function createPayrollPayment(payload: {
+  employee_id: number;
+  payment_date: string;
+  gross_amount_cents: number;
+  note?: string;
+}): Promise<{ status: number; data: PayrollPaymentItem | null }> {
+  const csrfToken = getCsrfToken();
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/payroll/payments/create/`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", Accept: "application/json", "X-CSRFToken": csrfToken ?? "" },
+    body: JSON.stringify(payload),
+  });
+  let data: PayrollPaymentItem | null = null;
+  try {
+    data = (await res.json()) as PayrollPaymentItem;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+/** URL to download VAT report CSV (open in new tab or use as link href). */
+export function getFinanceVatExportUrl(params: { range?: string; start_date?: string; end_date?: string }): string {
+  const searchParams = new URLSearchParams();
+  if (params.range) searchParams.set("range", params.range);
+  if (params.start_date) searchParams.set("start_date", params.start_date);
+  if (params.end_date) searchParams.set("end_date", params.end_date);
+  return `${djangoBaseUrl()}/bo/api/pages/finance/vat-export.csv?${searchParams.toString()}`;
+}
+
+// =====================================================
+// PURCHASES (P1)
+// =====================================================
+
+export type PurchaseListItem = {
+  id: number;
+  supplier_name: string;
+  supplier_vat_id: string;
+  invoice_number: string;
+  invoice_date: string | null;
+  supply_date: string | null;
+  description: string;
+  amount_ex_vat_cents: number;
+  vat_rate_percent: number;
+  vat_cents: number;
+  amount_incl_vat_cents: number;
+  category: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type PurchasesListResponse = {
+  results: PurchaseListItem[];
+  count: number;
+  page: number;
+  page_size: number;
+  num_pages: number;
+  has_next: boolean;
+  has_previous: boolean;
+};
+
+export async function getPurchasesList(params: {
+  date_from?: string;
+  date_to?: string;
+  supplier?: string;
+  category?: string;
+  ordering?: string;
+  page?: number;
+}): Promise<{ status: number; data: PurchasesListResponse | null }> {
+  const searchParams = new URLSearchParams();
+  if (params.date_from) searchParams.set("date_from", params.date_from);
+  if (params.date_to) searchParams.set("date_to", params.date_to);
+  if (params.supplier) searchParams.set("supplier", params.supplier);
+  if (params.category) searchParams.set("category", params.category);
+  if (params.ordering) searchParams.set("ordering", params.ordering);
+  if (params.page != null) searchParams.set("page", String(params.page));
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/purchases/?${searchParams.toString()}`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  let data: PurchasesListResponse | null = null;
+  try {
+    data = (await res.json()) as PurchasesListResponse;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export async function createPurchase(payload: {
+  supplier_name: string;
+  supplier_vat_id?: string;
+  invoice_number?: string;
+  invoice_date?: string;
+  supply_date?: string;
+  description?: string;
+  amount_ex_vat_cents?: number;
+  vat_rate_percent?: number;
+  vat_cents?: number;
+  amount_incl_vat_cents?: number;
+  category?: string;
+}): Promise<{ status: number; data: PurchaseListItem | null }> {
+  const csrfToken = getCsrfToken();
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/purchases/`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "X-CSRFToken": csrfToken ?? "",
+    },
+    body: JSON.stringify(payload),
+  });
+  let data: PurchaseListItem | null = null;
+  try {
+    data = (await res.json()) as PurchaseListItem;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export async function getPurchaseDetail(purchaseId: number): Promise<{ status: number; data: PurchaseListItem | null }> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/purchases/${purchaseId}/`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  let data: PurchaseListItem | null = null;
+  try {
+    data = (await res.json()) as PurchaseListItem;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export async function updatePurchase(
+  purchaseId: number,
+  payload: Partial<PurchaseListItem>
+): Promise<{ status: number; data: PurchaseListItem | null }> {
+  const csrfToken = getCsrfToken();
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/purchases/${purchaseId}/`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "X-CSRFToken": csrfToken ?? "",
+    },
+    body: JSON.stringify(payload),
+  });
+  let data: PurchaseListItem | null = null;
+  try {
+    data = (await res.json()) as PurchaseListItem;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export const PURCHASE_CATEGORIES = [
+  { value: "stock", label: "Stock" },
+  { value: "marketing", label: "Marketing" },
+  { value: "shipping", label: "Shipping" },
+  { value: "professional_fees", label: "Professional fees" },
+  { value: "other", label: "Other" },
+] as const;
+
+export async function getPurchaseDocuments(purchaseId: number): Promise<{
+  status: number;
+  data: { results: OrderDocumentItem[] } | null;
+}> {
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/purchases/${purchaseId}/documents/`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  let data: { results: OrderDocumentItem[] } | null = null;
+  try {
+    data = (await res.json()) as { results: OrderDocumentItem[] };
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
+export async function uploadPurchaseDocument(
+  purchaseId: number,
+  file: File,
+  kind?: string
+): Promise<{ status: number; data: OrderDocumentItem | null }> {
+  const csrfToken = getCsrfToken();
+  const formData = new FormData();
+  formData.append("file", file);
+  if (kind) formData.append("kind", kind);
+  const res = await fetch(`${djangoBaseUrl()}/bo/api/purchases/${purchaseId}/documents/upload/`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "X-CSRFToken": csrfToken ?? "" },
+    body: formData,
+  });
+  let data: OrderDocumentItem | null = null;
+  try {
+    data = (await res.json()) as OrderDocumentItem;
   } catch {
     data = null;
   }

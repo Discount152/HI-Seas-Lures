@@ -4,6 +4,7 @@ import ForcePasswordChangeGate from "@/components/bo/ForcePasswordChangeGate";
 import { ClientOnly } from "@/components/ClientOnly";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { SwrProvider } from "@/components/SwrProvider";
+import { CurrencyProvider } from "@/contexts/CurrencyContext";
 
 export default function BackofficeLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -12,7 +13,9 @@ export default function BackofficeLayout({ children }: { children: React.ReactNo
         <MeGate>
           <ForcePasswordChangeGate>
             <ClientOnly>
-              <Shell>{children}</Shell>
+              <CurrencyProvider>
+                <Shell>{children}</Shell>
+              </CurrencyProvider>
             </ClientOnly>
           </ForcePasswordChangeGate>
         </MeGate>

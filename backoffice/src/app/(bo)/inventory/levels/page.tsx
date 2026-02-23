@@ -15,10 +15,11 @@ import {
   type StockLevelItem,
 } from "@/lib/inventory";
 import { listProducts, type ProductListItem } from "@/lib/products";
-import { formatCents } from "@/lib/format";
+import { useCurrency } from "@/contexts/CurrencyContext";
 import Link from "next/link";
 
 export default function InventoryLevelsPage() {
+  const { formatCents } = useCurrency();
   const [filters, setFilters] = useState<{
     q?: string;
     location_id?: string;

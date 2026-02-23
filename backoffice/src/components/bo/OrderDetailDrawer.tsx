@@ -4,9 +4,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { X, ExternalLink } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { formatCents } from "@/lib/format";
-import { storefrontBaseUrl } from "@/lib/django";
-import { getOrderDetail, bulkUpdateOrderStatus, type OrderDetailResponse } from "@/lib/metrics";
+import { useCurrency } from "@/contexts/CurrencyContext";
+import { djangoBaseUrl, djangoMediaUrl, storefrontBaseUrl } from "@/lib/django";
+import {
+  getOrderDetail,
+  getOrderDocuments,
+  uploadOrderDocument,
+  bulkUpdateOrderStatus,
+  type OrderDetailResponse,
+  type OrderDocumentItem,
+} from "@/lib/metrics";
 
 function DrawerSkeleton() {
   return (
@@ -38,10 +45,13 @@ export function OrderDetailDrawer({
   onClose: () => void;
   onOrderUpdated?: () => void;
 }) {
+  const { formatCents } = useCurrency();
   const [order, setOrder] = useState<OrderDetailResponse | null>(null);
+  const [documents, setDocuments] = useState<OrderDocumentItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(false);
   const [statusUpdating, setStatusUpdating] = useState(false);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
   const drawerRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -61,10 +71,22 @@ export function OrderDetailDrawer({
       .finally(() => setIsLoading(false));
   }, [orderId]);
 
+  const fetchDocuments = useCallback(() => {
+    if (!orderId) return;
+    getOrderDocuments(orderId).then(({ status, data }) => {
+      if (status === 200 && data) setDocuments(data.results);
+    });
+  }, [orderId]);
+
   useEffect(() => {
     if (!isOpen || !orderId) return;
     queueMicrotask(() => fetchOrder());
   }, [isOpen, orderId, fetchOrder]);
+
+  useEffect(() => {
+    if (!isOpen || !orderId || !order) return;
+    fetchDocuments();
+  }, [isOpen, orderId, order, fetchDocuments]);
 
   // Escape to close
   useEffect(() => {
@@ -198,9 +220,110 @@ export function OrderDetailDrawer({
                     <span className="text-gray-600">Shipping</span>
                     <span className="font-medium">{formatCents(order.shipping_cents)}</span>
                   </div>
+                  {(order.total_vat_cents ?? 0) > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Total VAT</span>
+                      <span className="font-medium">{formatCents(order.total_vat_cents)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between pt-2 border-t border-gray-200">
                     <span className="font-semibold text-gray-900">Total</span>
                     <span className="font-bold text-lg">{formatCents(order.total_cents)}</span>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Invoice (tax compliance) */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    Invoice
+                    {order.simplified_invoice && (
+                      <span className="text-xs font-normal px-2 py-0.5 rounded bg-amber-100 text-amber-800">
+                        Simplified (&lt;€100)
+                      </span>
+                    )}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {(order.invoice_number || order.invoice_date || order.customer_vat_id) && (
+                    <div className="space-y-2">
+                      {order.invoice_number && (
+                        <div>
+                          <span className="text-gray-600">Invoice number:</span>{" "}
+                          <span className="font-medium">{order.invoice_number}</span>
+                        </div>
+                      )}
+                      {order.invoice_date && (
+                        <div>
+                          <span className="text-gray-600">Invoice date:</span>{" "}
+                          <span className="font-medium">{new Date(order.invoice_date).toLocaleDateString()}</span>
+                        </div>
+                      )}
+                      {order.supply_date && (
+                        <div>
+                          <span className="text-gray-600">Supply date:</span>{" "}
+                          <span className="font-medium">{new Date(order.supply_date).toLocaleDateString()}</span>
+                        </div>
+                      )}
+                      {order.customer_vat_id && (
+                        <div>
+                          <span className="text-gray-600">Customer VAT ID:</span>{" "}
+                          <span className="font-medium">{order.customer_vat_id}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={`${djangoBaseUrl()}/bo/api/orders/${order.id}/ubl.xml`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sm text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      Export UBL (e-invoice XML)
+                    </a>
+                  </div>
+                  {documents.length > 0 && (
+                    <div>
+                      <div className="text-sm font-medium text-gray-700 mb-1">Attached documents</div>
+                      <ul className="space-y-1">
+                        {documents.map((doc) => (
+                          <li key={doc.id}>
+                            <a
+                              href={doc.file ? djangoMediaUrl(doc.file) : "#"}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-sm text-indigo-600 hover:text-indigo-800"
+                            >
+                              {doc.file_name || "Invoice"} — {new Date(doc.uploaded_at).toLocaleDateString()}
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Attach invoice (PDF)</label>
+                    <input
+                      type="file"
+                      accept=".pdf,application/pdf"
+                      className="text-sm text-gray-600 file:mr-2 file:rounded file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:text-indigo-700"
+                      disabled={uploadingDoc}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file || !orderId) return;
+                        setUploadingDoc(true);
+                        const { status, data } = await uploadOrderDocument(orderId, file, "outgoing_invoice");
+                        if (status === 201 && data) {
+                          setDocuments((prev) => [data, ...prev]);
+                        }
+                        setUploadingDoc(false);
+                        e.target.value = "";
+                      }}
+                    />
+                    {uploadingDoc && <span className="text-xs text-gray-500 ml-2">Uploading…</span>}
                   </div>
                 </CardContent>
               </Card>
@@ -257,6 +380,9 @@ export function OrderDetailDrawer({
                           <div className="font-medium">{item.product_name}</div>
                           <div className="text-sm text-gray-600">
                             {item.quantity}x {formatCents(item.unit_price_cents)}
+                            {(item.vat_rate_percent ?? 21) > 0 && (
+                              <span className="ml-1 text-gray-500">VAT {item.vat_rate_percent}%</span>
+                            )}
                           </div>
                           {item.product_slug && (
                             <a
@@ -271,7 +397,12 @@ export function OrderDetailDrawer({
                             </a>
                           )}
                         </div>
-                        <div className="font-medium shrink-0">{formatCents(item.line_total_cents)}</div>
+                        <div className="text-right shrink-0">
+                          <div className="font-medium">{formatCents(item.line_total_cents)}</div>
+                          {(item.vat_cents ?? 0) > 0 && (
+                            <div className="text-xs text-gray-500">VAT {formatCents(item.vat_cents)}</div>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>

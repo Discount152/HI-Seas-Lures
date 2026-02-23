@@ -5,10 +5,11 @@ import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import KpiCardSkeleton from "@/components/ui/KpiCardSkeleton";
 import { getProductsSummary } from "@/lib/metrics";
-import { formatCents } from "@/lib/format";
+import { useCurrency } from "@/contexts/CurrencyContext";
 import { useDashboardRange } from "./DashboardRangeContext";
 
 export default function KpiTopProducts() {
+  const { formatCents } = useCurrency();
   const { range } = useDashboardRange();
   const [topProducts, setTopProducts] = useState<
     Array<{ product_id: number; product_name: string; revenue_cents: number; units: number }>

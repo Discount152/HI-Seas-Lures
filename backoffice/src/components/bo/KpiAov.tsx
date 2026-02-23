@@ -6,11 +6,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import KpiCardSkeleton from "@/components/ui/KpiCardSkeleton";
 import { SummaryKpiCard } from "./SummaryKpiCard";
 import { getOrdersSummary } from "@/lib/metrics";
-import { formatCents } from "@/lib/format";
+import { useCurrency } from "@/contexts/CurrencyContext";
 import { useBoFetch } from "@/lib/useBoFetch";
 import { useDashboardRange } from "./DashboardRangeContext";
 
 export default function KpiAov() {
+  const { formatCents } = useCurrency();
   const { range, options, compare } = useDashboardRange();
   const fetcher = useCallback(
     () => getOrdersSummary({ range, compare, status: "paid" }),
@@ -51,7 +52,7 @@ export default function KpiAov() {
   const displayValue = useMemo(() => {
     if (aovCents == null) return "—";
     return formatCents(aovCents);
-  }, [aovCents]);
+  }, [aovCents, formatCents]);
 
   if (isLoading && aovCents == null) {
     return <KpiCardSkeleton />;

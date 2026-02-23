@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import StatusPill from "@/components/ui/StatusPill";
 import { getCustomerDetail, type CustomerDetailResponse } from "@/lib/metrics";
-import { formatCents } from "@/lib/format";
+import { useCurrency } from "@/contexts/CurrencyContext";
 
 export function CustomerDetailDrawer({
   emailKey,
@@ -16,6 +16,7 @@ export function CustomerDetailDrawer({
   isOpen: boolean;
   onClose: () => void;
 }) {
+  const { formatCents } = useCurrency();
   const [customer, setCustomer] = useState<CustomerDetailResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(false);

@@ -59,6 +59,7 @@ def _product_list_item(product, request, extra: dict | None = None) -> dict:
         "limited_drop_released_at": product.limited_drop_released_at.isoformat() if product.limited_drop_released_at else None,
         "sku": product.sku or "",
         "weight_grams": product.weight_grams,
+        "vat_rate": getattr(product, "vat_rate", 21),
         "updated_at": product.updated_at.isoformat(),
         "primary_image_url": _primary_image_url(product, request),
     }
@@ -91,6 +92,7 @@ def _product_detail_payload(product, request) -> dict:
         "limited_drop_released_at": product.limited_drop_released_at.isoformat() if product.limited_drop_released_at else None,
         "sku": product.sku or "",
         "weight_grams": product.weight_grams,
+        "vat_rate": getattr(product, "vat_rate", 21),
         "created_at": product.created_at.isoformat(),
         "updated_at": product.updated_at.isoformat(),
         "primary_image_url": _primary_image_url(product, request),
@@ -267,6 +269,9 @@ def product_create(request):
         if sku and Product.objects.filter(sku=sku).exists():
             return JsonResponse({"detail": "SKU already exists", "code": "duplicate_sku", "field": "sku"}, status=400)
 
+    vat_rate = 21
+    if "vat_rate" in data and data["vat_rate"] in (0, 9, 21):
+        vat_rate = int(data["vat_rate"])
     product = Product(
         name=name.strip(),
         slug=slug,
@@ -274,6 +279,7 @@ def product_create(request):
         price_cents=price_cents,
         weight_grams=weight_grams,
         sku=sku,
+        vat_rate=vat_rate,
         is_active=bool(data.get("is_active", True)),
         is_published=bool(data.get("is_published", False)),
         is_limited_drop=bool(data.get("is_limited_drop", False)),
@@ -421,6 +427,14 @@ def product_patch(request, product_id: int):
     if "is_limited_drop" in data:
         product.is_limited_drop = bool(data["is_limited_drop"])
         updated_fields.append("is_limited_drop")
+
+    if "vat_rate" in data:
+        v = data["vat_rate"]
+        if v in (0, 9, 21):
+            product.vat_rate = int(v)
+            updated_fields.append("vat_rate")
+        else:
+            return JsonResponse({"detail": "vat_rate must be 0, 9, or 21", "code": "invalid_vat_rate"}, status=400)
 
     # Tag assignment (M2M, handled separately from scalar fields)
     tag_ids_raw = data.get("tag_ids")

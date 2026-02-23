@@ -215,6 +215,19 @@ async function patch<T>(path: string, body: unknown): Promise<T> {
 // Store config
 export const fetchConfig = () => get<StoreConfig>("/api/config/");
 
+/** Storefront copy (headings, CTAs). Returns {} on failure so UI can use fallbacks. */
+export type StorefrontCopyMap = Record<string, string>;
+export async function fetchStorefrontCopy(params?: { area?: string }): Promise<StorefrontCopyMap> {
+  const path = params?.area
+    ? `/api/storefront-copy/?area=${encodeURIComponent(params.area)}`
+    : "/api/storefront-copy/";
+  try {
+    return await get<StorefrontCopyMap>(path);
+  } catch {
+    return {};
+  }
+}
+
 // Home
 export const fetchHome = () => get<HomeData>("/api/home/");
 

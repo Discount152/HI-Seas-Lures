@@ -8,7 +8,7 @@ import StatusPill from "@/components/ui/StatusPill";
 import Image from "next/image";
 import { getProductDetail, updateProduct, type ProductDetailResponse } from "@/lib/metrics";
 import { djangoMediaUrl } from "@/lib/django";
-import { formatCents } from "@/lib/format";
+import { useCurrency } from "@/contexts/CurrencyContext";
 
 export function ProductDetailDrawer({
   productId,
@@ -21,6 +21,7 @@ export function ProductDetailDrawer({
   onClose: () => void;
   onUpdate?: () => void;
 }) {
+  const { formatCents } = useCurrency();
   const [product, setProduct] = useState<ProductDetailResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -31,6 +32,7 @@ export function ProductDetailDrawer({
   const [formData, setFormData] = useState({
     price_cents: 0,
     weight_grams: 0,
+    vat_rate: 21,
     description: "",
     is_active: false,
   });
@@ -50,6 +52,7 @@ export function ProductDetailDrawer({
           setFormData({
             price_cents: data.price_cents,
             weight_grams: data.weight_grams,
+            vat_rate: data.vat_rate ?? 21,
             description: data.description || "",
             is_active: data.is_active,
           });
@@ -188,6 +191,22 @@ export function ProductDetailDrawer({
                     )}
                   </div>
                   <div className="flex justify-between">
+                    <span className="text-gray-600">VAT rate</span>
+                    {editMode ? (
+                      <select
+                        value={formData.vat_rate}
+                        onChange={(e) => setFormData({ ...formData, vat_rate: parseInt(e.target.value, 10) })}
+                        className="px-2 py-1 text-sm border border-gray-300 rounded"
+                      >
+                        <option value={21}>21%</option>
+                        <option value={9}>9%</option>
+                        <option value={0}>0%</option>
+                      </select>
+                    ) : (
+                      <span className="font-medium">{(product as { vat_rate?: number }).vat_rate ?? 21}%</span>
+                    )}
+                  </div>
+                  <div className="flex justify-between">
                     <span className="text-gray-600">Slug</span>
                     <span className="font-medium text-sm">{product.slug}</span>
                   </div>
@@ -261,6 +280,7 @@ export function ProductDetailDrawer({
                     setFormData({
                       price_cents: product.price_cents,
                       weight_grams: product.weight_grams,
+                      vat_rate: (product as { vat_rate?: number }).vat_rate ?? 21,
                       description: product.description || "",
                       is_active: product.is_active,
                     });

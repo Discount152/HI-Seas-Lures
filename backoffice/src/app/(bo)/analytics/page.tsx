@@ -6,10 +6,11 @@ import PageHeader from "@/components/bo/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { getOrdersSummary, getCustomersSummary, getFinanceSummary } from "@/lib/metrics";
-import { formatCents } from "@/lib/format";
+import { useCurrency } from "@/contexts/CurrencyContext";
 
 /** Phase 6: Analytics & Reports — filtered views on existing aggregates. */
 export default function AnalyticsPage() {
+  const { formatCents } = useCurrency();
   const [range, setRange] = useState("30d");
   const [ordersSummary, setOrdersSummary] = useState<Awaited<ReturnType<typeof getOrdersSummary>>["data"]>(null);
   const [customersSummary, setCustomersSummary] = useState<Awaited<ReturnType<typeof getCustomersSummary>>["data"]>(null);

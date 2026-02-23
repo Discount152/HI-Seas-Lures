@@ -3,7 +3,7 @@
 .SYNOPSIS
   Start the HI Seas Lures dev environment: PostgreSQL, Django, Backoffice, Storefront, Cursor, and Opera.
 .DESCRIPTION
-  1. Ensures PostgreSQL Windows service is running (port 1520).
+  1. Ensures PostgreSQL: starts Docker Desktop if needed (when using Docker on port 5433), then starts Postgres via Docker Compose or Windows service.
   2. Runs Django migrations.
   3. Starts Django dev server        (http://localhost:8000)  in a new window.
   4. Starts Next.js backoffice       (http://localhost:3000)  in a new window.
@@ -84,6 +84,52 @@ function Wait-ForTcpPort {
     return $false
 }
 
+function Test-DockerDaemonReady {
+    try {
+        $null = docker info 2>&1
+        return ($LASTEXITCODE -eq 0)
+    } catch {
+        return $false
+    }
+}
+
+function Start-DockerDesktopIfNeeded {
+    param([int]$WaitSeconds = 90)
+    if (Test-DockerDaemonReady) {
+        Write-Log "Docker is already running." STEP
+        return $true
+    }
+    $dockerExePaths = @(
+        "${env:ProgramFiles}\Docker\Docker\Docker Desktop.exe",
+        "${env:ProgramFiles(x86)}\Docker\Docker\Docker Desktop.exe",
+        "$env:LOCALAPPDATA\Docker\wsl\Docker Desktop.exe"
+    )
+    $dockerExe = $dockerExePaths | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $dockerExe) {
+        Write-Log "Docker Desktop not found. Please install Docker Desktop or start it manually." ERROR
+        return $false
+    }
+    Write-Log "Starting Docker Desktop (this may take a minute)..." STEP
+    try {
+        Start-Process -FilePath $dockerExe -WindowStyle Hidden -ErrorAction Stop
+    } catch {
+        Write-Log "Could not start Docker Desktop: $_" ERROR
+        return $false
+    }
+    $elapsed = 0
+    while ($elapsed -lt $WaitSeconds) {
+        Start-Sleep -Seconds 3
+        $elapsed += 3
+        if (Test-DockerDaemonReady) {
+            Write-Log "Docker is ready." SUCCESS
+            return $true
+        }
+        Write-Log "  Waiting for Docker... ($elapsed/$WaitSeconds s)" STEP
+    }
+    Write-Log "Docker did not become ready within ${WaitSeconds}s. Start Docker Desktop manually and run the script again." ERROR
+    return $false
+}
+
 # --- Pre-flight checks ---
 Set-Location $RepoRoot
 if (-not (Test-Path (Join-Path $RepoRoot "pyproject.toml"))) {
@@ -131,28 +177,32 @@ if (Test-Path $envFile) {
 $dockerComposeFile = Join-Path $RepoRoot "docker-compose.django.yml"
 $usingDocker = $false
 if ((Test-Path $dockerComposeFile) -and ($dbPortFromEnv -eq 5433)) {
-    try {
-        $dockerPs = docker ps --format "{{.Names}}" 2>&1
-        if ($dockerPs -like "*django_db*") {
-            $usingDocker = $true
-            Write-Log "PostgreSQL running in Docker Compose (django_db)" STEP
-        } elseif ($LASTEXITCODE -eq 0) {
-            # Docker is available but container not running, try to start it
-            Write-Log "Starting PostgreSQL via Docker Compose..." STEP
-            Push-Location $RepoRoot
-            docker-compose -f docker-compose.django.yml up -d django_db 2>&1 | Out-Null
-            Pop-Location
-            Start-Sleep -Seconds 5
-            if (Wait-ForTcpPort -Port $PgPort -TimeoutSeconds 20) {
+    if (-not (Start-DockerDesktopIfNeeded)) {
+        Write-Log "Skipping Docker Compose; will try Windows PostgreSQL service or exit." STEP
+    } else {
+        try {
+            $dockerPs = docker ps --format "{{.Names}}" 2>&1
+            if ($dockerPs -like "*django_db*") {
                 $usingDocker = $true
-                Write-Log "PostgreSQL started via Docker Compose on port $PgPort" SUCCESS
-            } else {
-                Write-Log "Docker Compose PostgreSQL failed to start on port $PgPort" ERROR
+                Write-Log "PostgreSQL running in Docker Compose (django_db)" STEP
+            } elseif ($LASTEXITCODE -eq 0) {
+                # Docker is available but container not running, try to start it
+                Write-Log "Starting PostgreSQL via Docker Compose..." STEP
+                Push-Location $RepoRoot
+                docker-compose -f docker-compose.django.yml up -d django_db 2>&1 | Out-Null
+                Pop-Location
+                Start-Sleep -Seconds 5
+                if (Wait-ForTcpPort -Port $PgPort -TimeoutSeconds 20) {
+                    $usingDocker = $true
+                    Write-Log "PostgreSQL started via Docker Compose on port $PgPort" SUCCESS
+                } else {
+                    Write-Log "Docker Compose PostgreSQL failed to start on port $PgPort" ERROR
+                }
             }
+        } catch {
+            # Docker not available or error, continue to check Windows service
+            Write-Log "Docker not available, checking Windows services..." STEP
         }
-    } catch {
-        # Docker not available or error, continue to check Windows service
-        Write-Log "Docker not available, checking Windows services..." STEP
     }
 }
 

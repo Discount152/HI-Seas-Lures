@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Users, History, Tag, Globe, Shield } from "lucide-react";
+import { Users, History, Tag, Globe, Shield, Building2 } from "lucide-react";
 import PageHeader from "@/components/bo/PageHeader";
 import { Card, CardContent } from "@/components/ui/Card";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -9,6 +9,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 const SETTINGS_SECTIONS = [
   { href: "/settings/staff", title: "Staff Management", description: "Invite staff, assign roles, deactivate accounts. Superuser only.", icon: Users, superuserOnly: true },
   { href: "/settings/activity", title: "Activity Log", description: "Audit log of staff actions.", icon: History, superuserOnly: false },
+  { href: "/settings/company", title: "Company", description: "Company name, address, VAT number (invoices and tax reports).", icon: Building2, superuserOnly: false, permission: "bo.manage_settings" },
   { href: "/settings/tags", title: "Product Tags", description: "Shop filter tags for products.", icon: Tag, superuserOnly: false, permission: "bo.view_product_tags" },
   { href: "/settings/localization", title: "Localization & Store", description: "Regions, currencies, tax rules. Single store by default.", icon: Globe, superuserOnly: false },
   { href: "/settings/roles", title: "Roles", description: "View your role and how permissions map to roles.", icon: Shield, superuserOnly: false },

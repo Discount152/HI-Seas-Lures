@@ -5,10 +5,11 @@ import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import KpiCardSkeleton from "@/components/ui/KpiCardSkeleton";
 import { getDiscountsSummary } from "@/lib/metrics";
-import { formatCents } from "@/lib/format";
+import { useCurrency } from "@/contexts/CurrencyContext";
 import { useDashboardRange } from "./DashboardRangeContext";
 
 export default function KpiDiscounts() {
+  const { formatCents } = useCurrency();
   const { range } = useDashboardRange();
   const [discountedOrders, setDiscountedOrders] = useState<number | null>(null);
   const [totalDiscount, setTotalDiscount] = useState<number | null>(null);

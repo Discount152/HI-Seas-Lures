@@ -6,6 +6,7 @@ import Image from "next/image";
 import type { Product } from "@/lib/api";
 import { djangoMediaUrl } from "@/lib/django";
 import { useCart } from "@/hooks/useCart";
+import { useCopy } from "@/hooks/useCopy";
 
 type Props = {
   products: Product[];
@@ -13,6 +14,16 @@ type Props = {
 
 export default function FeaturedProducts({ products }: Props) {
   const topProducts = products.slice(0, 3);
+  const eyebrow = useCopy("home.top_sellers.eyebrow", "Top sellers");
+  const heading = useCopy(
+    "home.top_sellers.heading",
+    "Proven fish-catchers for northern waters"
+  );
+  const body = useCopy(
+    "home.top_sellers.body",
+    "These patterns lead the pack for perch, zander, and pike. Each bait ships tuned, scented, and ready to hunt."
+  );
+  const cta = useCopy("home.top_sellers.cta", "View full catalog");
 
   if (topProducts.length === 0) {
     return null;
@@ -23,21 +34,20 @@ export default function FeaturedProducts({ products }: Props) {
       <div className="flex flex-col gap-6 px-6 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-3">
           <p className="text-xs uppercase tracking-[0.4em] text-slate-500">
-            Top sellers
+            {eyebrow}
           </p>
           <h2 className="text-3xl sm:text-4xl font-semibold text-slate-900">
-            Proven fish-catchers for northern waters
+            {heading}
           </h2>
           <p className="text-sm sm:text-base text-slate-600">
-            These patterns lead the pack for perch, zander, and pike. Each bait
-            ships tuned, scented, and ready to hunt.
+            {body}
           </p>
         </div>
         <Link
           href="/shop"
           className="inline-flex items-center justify-center rounded-full border border-slate-300 px-6 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:text-slate-900"
         >
-          View full catalog
+          {cta}
         </Link>
       </div>
 

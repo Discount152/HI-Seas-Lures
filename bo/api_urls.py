@@ -2,6 +2,20 @@ from django.urls import path
 from .views import (
     api_root,
     me,
+    company_settings,
+    storefront_copy_list_or_patch,
+    purchases_list_or_create,
+    purchase_retrieve_update,
+    purchase_documents_list,
+    purchase_document_upload,
+    tax_calendar_list,
+    payroll_employees_list,
+    payroll_employee_create,
+    payroll_payments_list,
+    payroll_payment_create,
+    payroll_payment_documents_list,
+    payroll_payment_document_upload,
+    documents_list,
     regions_list,
     net_sales,
     net_sales_week_compare,
@@ -11,6 +25,9 @@ from .views import (
     revenue_analytics,
     orders_list,
     order_detail,
+    order_ubl_export,
+    order_documents_list,
+    order_document_upload,
     orders_summary,
     orders_bulk_status,
     orders_export_csv,
@@ -20,6 +37,10 @@ from .views import (
     customers_summary,
     discounts_summary,
     finance_summary,
+    finance_vat_summary,
+    finance_vat_export_csv,
+    finance_ledger_summary,
+    orders_receivables,
     inventory_lookup,
     inventory_movements,
     inventory_movement_detail,
@@ -45,6 +66,19 @@ from .views_products import (
 )
 from .views_staff import staff_list, staff_invite, staff_update, staff_change_own_password
 from .views_tags import tags_list_or_create, tag_detail
+from .views_p3 import (
+    time_entries_list,
+    time_entry_detail,
+    time_entry_create,
+    time_entries_export_csv,
+    mileage_entries_list,
+    mileage_entry_detail,
+    mileage_entry_create,
+    mileage_entries_export_csv,
+    bank_transactions_list,
+    bank_transactions_import_csv,
+    bank_transaction_detail,
+)
 
 urlpatterns = [
     path("", api_root, name="bo_api_root"),
@@ -58,6 +92,9 @@ urlpatterns = [
     # Orders
     path("orders/", orders_list, name="bo_api_orders_list"),
     path("orders/<int:order_id>/", order_detail, name="bo_api_order_detail"),
+    path("orders/<int:order_id>/ubl.xml", order_ubl_export, name="bo_api_order_ubl"),
+    path("orders/<int:order_id>/documents/", order_documents_list, name="bo_api_order_documents_list"),
+    path("orders/<int:order_id>/documents/upload/", order_document_upload, name="bo_api_order_document_upload"),
     path("orders/bulk-status/", orders_bulk_status, name="bo_api_orders_bulk_status"),
     path("orders/export.csv", orders_export_csv, name="bo_api_orders_export_csv"),
     path("pages/orders/summary/", orders_summary, name="bo_api_orders_summary"),
@@ -82,6 +119,37 @@ urlpatterns = [
     # Discounts
     path("pages/discounts/summary/", discounts_summary, name="bo_api_discounts_summary"),
     path("pages/finance/summary/", finance_summary, name="bo_api_finance_summary"),
+    path("pages/finance/vat-summary/", finance_vat_summary, name="bo_api_finance_vat_summary"),
+    path("pages/finance/vat-export.csv", finance_vat_export_csv, name="bo_api_finance_vat_export_csv"),
+    path("pages/finance/ledger-summary/", finance_ledger_summary, name="bo_api_finance_ledger_summary"),
+    path("orders/receivables/", orders_receivables, name="bo_api_orders_receivables"),
+    # Purchases (P1)
+    path("purchases/", purchases_list_or_create, name="bo_api_purchases_list"),
+    path("purchases/<int:purchase_id>/", purchase_retrieve_update, name="bo_api_purchase_detail"),
+    path("purchases/<int:purchase_id>/documents/", purchase_documents_list, name="bo_api_purchase_documents_list"),
+    path("purchases/<int:purchase_id>/documents/upload/", purchase_document_upload, name="bo_api_purchase_document_upload"),
+    path("pages/tax/calendar/", tax_calendar_list, name="bo_api_tax_calendar_list"),
+    # Payroll (P1)
+    path("payroll/employees/", payroll_employees_list, name="bo_api_payroll_employees_list"),
+    path("payroll/employees/create/", payroll_employee_create, name="bo_api_payroll_employee_create"),
+    path("payroll/payments/", payroll_payments_list, name="bo_api_payroll_payments_list"),
+    path("payroll/payments/create/", payroll_payment_create, name="bo_api_payroll_payment_create"),
+    path("payroll/payments/<int:payment_id>/documents/", payroll_payment_documents_list, name="bo_api_payroll_payment_documents_list"),
+    path("payroll/payments/<int:payment_id>/documents/upload/", payroll_payment_document_upload, name="bo_api_payroll_payment_document_upload"),
+    path("documents/", documents_list, name="bo_api_documents_list"),
+    # P3: Deductions (time & mileage)
+    path("deductions/time/", time_entries_list, name="bo_api_time_entries_list"),
+    path("deductions/time/export.csv", time_entries_export_csv, name="bo_api_time_entries_export_csv"),
+    path("deductions/time/create/", time_entry_create, name="bo_api_time_entry_create"),
+    path("deductions/time/<int:entry_id>/", time_entry_detail, name="bo_api_time_entry_detail"),
+    path("deductions/mileage/", mileage_entries_list, name="bo_api_mileage_entries_list"),
+    path("deductions/mileage/export.csv", mileage_entries_export_csv, name="bo_api_mileage_entries_export_csv"),
+    path("deductions/mileage/create/", mileage_entry_create, name="bo_api_mileage_entry_create"),
+    path("deductions/mileage/<int:entry_id>/", mileage_entry_detail, name="bo_api_mileage_entry_detail"),
+    # P3: Bank transactions
+    path("bank/transactions/", bank_transactions_list, name="bo_api_bank_transactions_list"),
+    path("bank/transactions/import/", bank_transactions_import_csv, name="bo_api_bank_transactions_import"),
+    path("bank/transactions/<int:transaction_id>/", bank_transaction_detail, name="bo_api_bank_transaction_detail"),
     # Inventory
     path("inventory/lookup/", inventory_lookup, name="bo_api_inventory_lookup"),
     path("inventory/movements/", inventory_movements, name="bo_api_inventory_movements"),
@@ -97,6 +165,8 @@ urlpatterns = [
     # Audit log
     path("audit-log/", audit_log_list, name="bo_api_audit_log"),
     path("regions/", regions_list, name="bo_api_regions_list"),
+    path("settings/company/", company_settings, name="bo_api_company_settings"),
+    path("storefront-copy/", storefront_copy_list_or_patch, name="bo_api_storefront_copy"),
     # Staff management (superuser-only)
     path("staff/", staff_list, name="bo_api_staff_list"),
     path("staff/invite/", staff_invite, name="bo_api_staff_invite"),

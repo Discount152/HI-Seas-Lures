@@ -452,6 +452,15 @@ def api_config(request) -> JsonResponse:
     })
 
 
+@require_GET
+def api_storefront_copy(request) -> JsonResponse:
+    """Public storefront copy (merged defaults + DB overrides). Optional ?area=home|footer|..."""
+    from bo.storefront_copy_utils import get_merged_storefront_copy
+    area = request.GET.get("area", "").strip() or None
+    merged = get_merged_storefront_copy(area=area)
+    return JsonResponse(merged)
+
+
 # ---------------------------------------------------------------------------
 # Builder Results
 # ---------------------------------------------------------------------------

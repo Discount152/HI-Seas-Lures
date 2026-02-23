@@ -5,7 +5,7 @@ from functools import wraps
 
 import csv
 import json
-
+import xml.etree.ElementTree as ET
 import uuid
 
 from django.core.paginator import Paginator
@@ -883,6 +883,10 @@ def orders_list(request):
             "id": order.id,
             "created_at": order.created_at.isoformat(),
             "status": order.status,
+            "invoice_number": order.invoice_number or None,
+            "invoice_date": order.invoice_date.isoformat() if order.invoice_date else None,
+            "supply_date": order.supply_date.isoformat() if order.supply_date else None,
+            "total_vat_cents": getattr(order, "total_vat_cents", 0) or 0,
             "email": order.email,
             "shipping_name": order.shipping_name,
             "shipping_postcode": order.shipping_postcode,
@@ -925,6 +929,8 @@ def order_detail(request, order_id: int):
             "quantity": item.quantity,
             "line_total_cents": item.line_total_cents,
             "weight_grams": item.weight_grams,
+            "vat_rate_percent": getattr(item, "vat_rate_percent", 21),
+            "vat_cents": getattr(item, "vat_cents", 0) or 0,
         })
     
     return JsonResponse({
@@ -932,6 +938,12 @@ def order_detail(request, order_id: int):
         "created_at": order.created_at.isoformat(),
         "updated_at": order.updated_at.isoformat(),
         "status": order.status,
+        "invoice_number": order.invoice_number or None,
+        "invoice_date": order.invoice_date.isoformat() if order.invoice_date else None,
+        "supply_date": order.supply_date.isoformat() if order.supply_date else None,
+        "customer_vat_id": order.customer_vat_id or "",
+        "simplified_invoice": getattr(order, "simplified_invoice", False),
+        "total_vat_cents": getattr(order, "total_vat_cents", 0) or 0,
         "email": order.email,
         "phone": order.phone,
         "shipping_name": order.shipping_name,
@@ -948,6 +960,169 @@ def order_detail(request, order_id: int):
         "user_id": order.user_id,
         "items": items,
     })
+
+
+@require_GET
+@require_bo_perm("bo.view_orders")
+def order_ubl_export(request, order_id: int):
+    """Generate UBL 2.1 Invoice XML for an order (for e-invoicing / accounting)."""
+    Order = _order_model()
+    try:
+        order = Order.objects.prefetch_related("items").get(id=order_id)
+    except Order.DoesNotExist:
+        return JsonResponse({"detail": "not found"}, status=404)
+
+    from .models import CompanySettings
+    company = CompanySettings.get_singleton()
+
+    NS = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+    CAC = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+    CBC = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"
+
+    def el(parent, tag, text=None, currency_id=None):
+        attrib = {"currencyID": currency_id} if currency_id else {}
+        child = ET.SubElement(parent, tag, attrib=attrib)
+        if text is not None:
+            child.text = str(text)
+        return child
+
+    root = ET.Element(f"{{{NS}}}Invoice", attrib={
+        "xmlns": NS,
+        "xmlns:cac": CAC,
+        "xmlns:cbc": CBC,
+    })
+    el(root, f"{{{CBC}}}CustomizationID", "urn:cen.eu:en16931:2017")
+    el(root, f"{{{CBC}}}ID", order.invoice_number or str(order.id))
+    issue_date = (order.invoice_date or timezone.now().date()).isoformat()
+    el(root, f"{{{CBC}}}IssueDate", issue_date)
+    doc_cur = ET.SubElement(root, f"{{{CBC}}}DocumentCurrencyCode")
+    doc_cur.text = order.currency or "EUR"
+
+    supplier = ET.SubElement(root, f"{{{CAC}}}AccountingSupplierParty")
+    party = ET.SubElement(supplier, f"{{{CAC}}}Party")
+    party_name = ET.SubElement(party, f"{{{CAC}}}PartyName")
+    el(party_name, f"{{{CBC}}}Name", (company.company_name or "Supplier")[:256])
+    addr = ET.SubElement(party, f"{{{CAC}}}PostalAddress")
+    addr_lines = [s.strip() for s in (company.company_address or "").split("\n") if s.strip()][:3]
+    if addr_lines:
+        el(addr, f"{{{CBC}}}StreetName", addr_lines[0][:256])
+    if company.vat_number:
+        party_tax = ET.SubElement(party, f"{{{CAC}}}PartyTaxScheme")
+        el(party_tax, f"{{{CBC}}}CompanyID", company.vat_number[:32])
+        scheme_el = ET.SubElement(party_tax, f"{{{CAC}}}TaxScheme")
+        el(scheme_el, f"{{{CBC}}}ID", "VAT")
+
+    customer = ET.SubElement(root, f"{{{CAC}}}AccountingCustomerParty")
+    cust_party = ET.SubElement(customer, f"{{{CAC}}}Party")
+    cust_name = ET.SubElement(cust_party, f"{{{CAC}}}PartyName")
+    el(cust_name, f"{{{CBC}}}Name", (order.shipping_name or "")[:256])
+    cust_addr = ET.SubElement(cust_party, f"{{{CAC}}}PostalAddress")
+    el(cust_addr, f"{{{CBC}}}StreetName", (order.shipping_street or "")[:256])
+    el(cust_addr, f"{{{CBC}}}CityName", (order.shipping_city or "")[:256])
+    el(cust_addr, f"{{{CBC}}}PostalZone", (order.shipping_postcode or "")[:32])
+    if order.shipping_state:
+        el(cust_addr, f"{{{CBC}}}CountrySubentity", order.shipping_state[:32])
+    country = ET.SubElement(cust_addr, f"{{{CAC}}}Country")
+    el(country, f"{{{CBC}}}IdentificationCode", (order.shipping_country or "NL")[:2])
+    if order.customer_vat_id:
+        cust_tax = ET.SubElement(cust_party, f"{{{CAC}}}PartyTaxScheme")
+        el(cust_tax, f"{{{CBC}}}CompanyID", order.customer_vat_id[:32])
+        scheme_el = ET.SubElement(cust_tax, f"{{{CAC}}}TaxScheme")
+        el(scheme_el, f"{{{CBC}}}ID", "VAT")
+
+    total_vat = getattr(order, "total_vat_cents", 0) or 0
+    tax_total = ET.SubElement(root, f"{{{CAC}}}TaxTotal")
+    tax_amt = ET.SubElement(tax_total, f"{{{CBC}}}TaxAmount", attrib={"currencyID": order.currency or "EUR"})
+    tax_amt.text = f"{total_vat / 100:.2f}"
+
+    mon_total = ET.SubElement(root, f"{{{CAC}}}LegalMonetaryTotal")
+    for name, cents in [
+        ("LineExtensionAmount", order.subtotal_cents),
+        ("TaxExclusiveAmount", order.total_cents - total_vat),
+        ("TaxInclusiveAmount", order.total_cents),
+        ("PayableAmount", order.total_cents),
+    ]:
+        amt = ET.SubElement(mon_total, f"{{{CBC}}}{name}", attrib={"currencyID": order.currency or "EUR"})
+        amt.text = f"{cents / 100:.2f}"
+
+    for idx, item in enumerate(order.items.all(), start=1):
+        line = ET.SubElement(root, f"{{{CAC}}}InvoiceLine")
+        el(line, f"{{{CBC}}}ID", str(idx))
+        qty = ET.SubElement(line, f"{{{CBC}}}InvoicedQuantity", attrib={"unitCode": "C62"})
+        qty.text = str(item.quantity)
+        ext = ET.SubElement(line, f"{{{CBC}}}LineExtensionAmount", attrib={"currencyID": order.currency or "EUR"})
+        ext.text = f"{item.line_total_cents / 100:.2f}"
+        item_el = ET.SubElement(line, f"{{{CAC}}}Item")
+        el(item_el, f"{{{CBC}}}Description", (item.product_name or "")[:256])
+        price_el = ET.SubElement(line, f"{{{CAC}}}Price")
+        price_amt = ET.SubElement(price_el, f"{{{CBC}}}PriceAmount", attrib={"currencyID": order.currency or "EUR"})
+        price_amt.text = f"{item.unit_price_cents / 100:.2f}"
+
+    xml_str = ET.tostring(root, encoding="unicode", default_namespace=NS)
+    filename = f"invoice-{order.id}-{order.invoice_number or order.id}.xml"
+    response = HttpResponse(xml_str, content_type="application/xml; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return response
+
+
+@require_GET
+@require_bo_perm("bo.view_orders")
+def order_documents_list(request, order_id: int):
+    """List documents attached to an order (e.g. outgoing invoice)."""
+    from django.contrib.contenttypes.models import ContentType
+    from .models import Document
+
+    Order = _order_model()
+    try:
+        order = Order.objects.get(id=order_id)
+    except Order.DoesNotExist:
+        return JsonResponse({"detail": "not found"}, status=404)
+    ct = ContentType.objects.get_for_model(Order)
+    docs = Document.objects.filter(content_type=ct, object_id=order_id).order_by("-uploaded_at")
+    results = []
+    for doc in docs:
+        results.append({
+            "id": doc.id,
+            "kind": doc.kind,
+            "file": doc.file.url if doc.file else None,
+            "file_name": doc.file.name.split("/")[-1] if doc.file else None,
+            "uploaded_at": doc.uploaded_at.isoformat(),
+        })
+    return JsonResponse({"results": results})
+
+
+@require_POST
+@require_bo_perm("bo.manage_orders")
+def order_document_upload(request, order_id: int):
+    """Attach a document (e.g. outgoing invoice PDF) to an order."""
+    from django.contrib.contenttypes.models import ContentType
+    from .models import Document
+
+    Order = _order_model()
+    try:
+        order = Order.objects.get(id=order_id)
+    except Order.DoesNotExist:
+        return JsonResponse({"detail": "not found"}, status=404)
+    file_obj = request.FILES.get("file")
+    if not file_obj:
+        return JsonResponse({"detail": "No file provided"}, status=400)
+    kind = (request.POST.get("kind") or "").strip() or Document.KIND_OUTGOING_INVOICE
+    if kind not in [Document.KIND_OUTGOING_INVOICE]:
+        return JsonResponse({"detail": "Invalid kind"}, status=400)
+    ct = ContentType.objects.get_for_model(Order)
+    doc = Document.objects.create(
+        content_type=ct,
+        object_id=order_id,
+        kind=kind,
+        file=file_obj,
+    )
+    return JsonResponse({
+        "id": doc.id,
+        "kind": doc.kind,
+        "file": doc.file.url if doc.file else None,
+        "file_name": doc.file.name.split("/")[-1] if doc.file else None,
+        "uploaded_at": doc.uploaded_at.isoformat(),
+    }, status=201)
 
 
 @require_GET
@@ -1903,6 +2078,689 @@ def finance_summary(request):
     })
 
 
+def _finance_vat_period(request):
+    """Parse range or start/end from request; return (start_dt, end_dt, start_date, end_date)."""
+    Order = _order_model()
+    range_key = (request.GET.get("range") or "30d").strip()
+    start_s = request.GET.get("start_date", "").strip()
+    end_s = request.GET.get("end_date", "").strip()
+    now = timezone.now()
+    today_local = timezone.localtime(now).date()
+    if start_s and end_s:
+        try:
+            start_date = datetime.strptime(start_s, "%Y-%m-%d").date()
+            end_date = datetime.strptime(end_s, "%Y-%m-%d").date()
+            if start_date > end_date:
+                start_date, end_date = end_date, start_date
+        except ValueError:
+            start_date = today_local - timedelta(days=29)
+            end_date = today_local
+    else:
+        if range_key == "7d":
+            start_date = today_local - timedelta(days=6)
+        elif range_key == "14d":
+            start_date = today_local - timedelta(days=13)
+        elif range_key == "90d":
+            start_date = today_local - timedelta(days=89)
+        else:
+            start_date = today_local - timedelta(days=29)
+        end_date = today_local
+    start_dt = timezone.make_aware(datetime.combine(start_date, time.min))
+    end_dt = timezone.make_aware(datetime.combine(end_date, time.max))
+    return start_dt, end_dt, start_date, end_date
+
+
+@require_GET
+@require_bo_perm("bo.view_orders")
+def finance_vat_summary(request):
+    """VAT report: turnover and VAT per rate (0, 9, 21) for paid orders in period. Period: range=7d|14d|30d|90d or start_date&end_date."""
+    from store.models import OrderItem
+
+    Order = _order_model()
+    start_dt, end_dt, start_date, end_date = _finance_vat_period(request)
+    items_qs = OrderItem.objects.filter(
+        order__status=Order.Status.PAID,
+        order__created_at__gte=start_dt,
+        order__created_at__lte=end_dt,
+    )
+    by_rate = list(
+        items_qs.values("vat_rate_percent")
+        .annotate(
+            turnover_cents=Coalesce(Sum("line_total_cents"), 0),
+            vat_cents=Coalesce(Sum("vat_cents"), 0),
+        )
+        .order_by("vat_rate_percent")
+    )
+    # Ensure all rates 0, 9, 21 present
+    rate_map = {r["vat_rate_percent"]: r for r in by_rate}
+    for rate in (0, 9, 21):
+        if rate not in rate_map:
+            rate_map[rate] = {"vat_rate_percent": rate, "turnover_cents": 0, "vat_cents": 0}
+    by_rate = [rate_map[r] for r in (0, 9, 21)]
+    total_turnover = sum(r["turnover_cents"] for r in by_rate)
+    total_vat = sum(r["vat_cents"] for r in by_rate)
+    # Deductible VAT from purchases (P1)
+    from .models import Purchase
+    deductible = Purchase.objects.filter(
+        invoice_date__gte=start_date,
+        invoice_date__lte=end_date,
+    ).aggregate(s=Coalesce(Sum("vat_cents"), 0))
+    deductible_vat_cents = int(deductible["s"] or 0)
+    net_vat_cents = total_vat - deductible_vat_cents
+    return JsonResponse({
+        "period": {"start": start_date.isoformat(), "end": end_date.isoformat()},
+        "by_rate": [{"rate": r["vat_rate_percent"], "turnover_cents": r["turnover_cents"], "vat_cents": r["vat_cents"]} for r in by_rate],
+        "total_turnover_cents": total_turnover,
+        "total_vat_cents": total_vat,
+        "deductible_vat_cents": deductible_vat_cents,
+        "net_vat_cents": net_vat_cents,
+    })
+
+
+@require_GET
+@require_bo_perm("bo.view_orders")
+def finance_vat_export_csv(request):
+    """Export VAT summary for period as CSV (for VAT return)."""
+    from django.http import HttpResponse as HttpResponseBase
+    from store.models import OrderItem
+
+    Order = _order_model()
+    start_dt, end_dt, start_date, end_date = _finance_vat_period(request)
+    items_qs = OrderItem.objects.filter(
+        order__status=Order.Status.PAID,
+        order__created_at__gte=start_dt,
+        order__created_at__lte=end_dt,
+    )
+    by_rate = list(
+        items_qs.values("vat_rate_percent")
+        .annotate(
+            turnover_cents=Coalesce(Sum("line_total_cents"), 0),
+            vat_cents=Coalesce(Sum("vat_cents"), 0),
+        )
+        .order_by("vat_rate_percent")
+    )
+    rate_map = {r["vat_rate_percent"]: r for r in by_rate}
+    for rate in (0, 9, 21):
+        if rate not in rate_map:
+            rate_map[rate] = {"vat_rate_percent": rate, "turnover_cents": 0, "vat_cents": 0}
+    by_rate = [rate_map[r] for r in (0, 9, 21)]
+    total_turnover = sum(r["turnover_cents"] for r in by_rate)
+    total_vat = sum(r["vat_cents"] for r in by_rate)
+    from .models import Purchase
+    deductible = Purchase.objects.filter(
+        invoice_date__gte=start_date,
+        invoice_date__lte=end_date,
+    ).aggregate(s=Coalesce(Sum("vat_cents"), 0))
+    deductible_vat_cents = int(deductible["s"] or 0)
+    net_vat_cents = total_vat - deductible_vat_cents
+
+    response = HttpResponseBase(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="vat-report-{start_date.isoformat()}-to-{end_date.isoformat()}.csv"'
+    writer = csv.writer(response)
+    writer.writerow(["VAT rate %", "Turnover (cents)", "VAT (cents)"])
+    for r in by_rate:
+        writer.writerow([r["vat_rate_percent"], r["turnover_cents"], r["vat_cents"]])
+    writer.writerow(["Total (sales)", total_turnover, total_vat])
+    writer.writerow(["Deductible (purchases)", "", deductible_vat_cents])
+    writer.writerow(["Net VAT", "", net_vat_cents])
+    return response
+
+
+# =====================================================
+# PURCHASES (P1 — expenses for VAT deduction)
+# =====================================================
+
+@require_http_methods(["GET", "POST"])
+def purchases_list_or_create(request):
+    """GET: list purchases (bo.view_purchases). POST: create purchase (bo.manage_purchases)."""
+    if request.method == "GET" and not request.user.has_perm("bo.view_purchases"):
+        return JsonResponse({"detail": "Forbidden"}, status=403)
+    if request.method == "POST" and not request.user.has_perm("bo.manage_purchases"):
+        return JsonResponse({"detail": "Forbidden"}, status=403)
+    if request.method == "POST":
+        return _purchase_create(request)
+    return _purchases_list(request)
+
+
+def _purchases_list(request):
+    from .models import Purchase
+
+    qs = Purchase.objects.all()
+    start_dt, end_dt = _parse_date_range(request, default_days=90)
+    if start_dt:
+        qs = qs.filter(invoice_date__gte=start_dt.date())
+    if end_dt:
+        qs = qs.filter(invoice_date__lte=end_dt.date())
+    supplier = request.GET.get("supplier", "").strip()
+    if supplier:
+        qs = qs.filter(supplier_name__icontains=supplier)
+    category = request.GET.get("category", "").strip()
+    if category and category in dict(Purchase.CATEGORY_CHOICES):
+        qs = qs.filter(category=category)
+    ordering = request.GET.get("ordering", "-invoice_date")
+    if ordering.lstrip("-") in ("invoice_date", "created_at", "amount_incl_vat_cents", "supplier_name"):
+        qs = qs.order_by(ordering)
+    else:
+        qs = qs.order_by("-invoice_date", "-created_at")
+    page_data = _paginate_queryset(qs, request, page_size=50)
+    results = []
+    for p in page_data["results"]:
+        results.append({
+            "id": p.id,
+            "supplier_name": p.supplier_name,
+            "supplier_vat_id": p.supplier_vat_id or "",
+            "invoice_number": p.invoice_number or "",
+            "invoice_date": p.invoice_date.isoformat() if p.invoice_date else None,
+            "supply_date": p.supply_date.isoformat() if p.supply_date else None,
+            "description": p.description or "",
+            "amount_ex_vat_cents": p.amount_ex_vat_cents,
+            "vat_rate_percent": p.vat_rate_percent,
+            "vat_cents": p.vat_cents,
+            "amount_incl_vat_cents": p.amount_incl_vat_cents,
+            "category": p.category,
+            "created_at": p.created_at.isoformat(),
+            "updated_at": p.updated_at.isoformat(),
+        })
+    return JsonResponse({**page_data, "results": results})
+
+
+def _purchase_serialize(p):
+    return {
+        "id": p.id,
+        "supplier_name": p.supplier_name,
+        "supplier_vat_id": p.supplier_vat_id or "",
+        "invoice_number": p.invoice_number or "",
+        "invoice_date": p.invoice_date.isoformat() if p.invoice_date else None,
+        "supply_date": p.supply_date.isoformat() if p.supply_date else None,
+        "description": p.description or "",
+        "amount_ex_vat_cents": p.amount_ex_vat_cents,
+        "vat_rate_percent": p.vat_rate_percent,
+        "vat_cents": p.vat_cents,
+        "amount_incl_vat_cents": p.amount_incl_vat_cents,
+        "category": p.category,
+        "created_at": p.created_at.isoformat(),
+        "updated_at": p.updated_at.isoformat(),
+    }
+
+
+@require_http_methods(["GET", "PATCH"])
+def purchase_retrieve_update(request, purchase_id: int):
+    """GET: retrieve (bo.view_purchases). PATCH: update (bo.manage_purchases)."""
+    if request.method == "GET" and not request.user.has_perm("bo.view_purchases"):
+        return JsonResponse({"detail": "Forbidden"}, status=403)
+    if request.method == "PATCH" and not request.user.has_perm("bo.manage_purchases"):
+        return JsonResponse({"detail": "Forbidden"}, status=403)
+    if request.method == "PATCH":
+        return _purchase_update(request, purchase_id)
+    return _purchase_detail(request, purchase_id)
+
+
+def _purchase_detail(request, purchase_id: int):
+    from .models import Purchase
+
+    try:
+        p = Purchase.objects.get(id=purchase_id)
+    except Purchase.DoesNotExist:
+        return JsonResponse({"detail": "not found"}, status=404)
+    return JsonResponse(_purchase_serialize(p))
+
+
+def _purchase_create(request):
+    """Create a purchase entry."""
+    from .models import Purchase
+
+    try:
+        data = json.loads(request.body) if request.body else {}
+    except json.JSONDecodeError:
+        return JsonResponse({"detail": "Invalid JSON"}, status=400)
+    supplier_name = (data.get("supplier_name") or "").strip()
+    if not supplier_name:
+        return JsonResponse({"detail": "supplier_name is required"}, status=400)
+    amount_ex = int(data.get("amount_ex_vat_cents", 0) or 0)
+    vat_rate = int(data.get("vat_rate_percent", 21) or 21)
+    if vat_rate not in (0, 9, 21):
+        vat_rate = 21
+    vat_cents = int(data.get("vat_cents", 0) or 0)
+    if vat_cents == 0 and amount_ex > 0:
+        vat_cents = round(amount_ex * vat_rate / 100)
+    amount_incl = int(data.get("amount_incl_vat_cents", 0) or 0)
+    if amount_incl == 0:
+        amount_incl = amount_ex + vat_cents
+    invoice_date = None
+    if data.get("invoice_date"):
+        try:
+            invoice_date = datetime.strptime(str(data["invoice_date"])[:10], "%Y-%m-%d").date()
+        except (ValueError, TypeError):
+            pass
+    supply_date = None
+    if data.get("supply_date"):
+        try:
+            supply_date = datetime.strptime(str(data["supply_date"])[:10], "%Y-%m-%d").date()
+        except (ValueError, TypeError):
+            pass
+    category = (data.get("category") or "").strip() or Purchase.CATEGORY_OTHER
+    if category not in dict(Purchase.CATEGORY_CHOICES):
+        category = Purchase.CATEGORY_OTHER
+    p = Purchase.objects.create(
+        supplier_name=supplier_name,
+        supplier_vat_id=(data.get("supplier_vat_id") or "")[:32],
+        invoice_number=(data.get("invoice_number") or "")[:64],
+        invoice_date=invoice_date,
+        supply_date=supply_date,
+        description=(data.get("description") or "")[:2000],
+        amount_ex_vat_cents=amount_ex,
+        vat_rate_percent=vat_rate,
+        vat_cents=vat_cents,
+        amount_incl_vat_cents=amount_incl,
+        category=category,
+    )
+    log_action(request, "purchase.create", "Purchase", str(p.id), {"supplier_name": p.supplier_name})
+    return JsonResponse(_purchase_serialize(p), status=201)
+
+
+@require_http_methods(["PATCH"])
+@require_bo_perm("bo.manage_purchases")
+def purchase_update(request, purchase_id: int):
+    """Update a purchase entry."""
+    from .models import Purchase
+
+    try:
+        p = Purchase.objects.get(id=purchase_id)
+    except Purchase.DoesNotExist:
+        return JsonResponse({"detail": "not found"}, status=404)
+    try:
+        data = json.loads(request.body) if request.body else {}
+    except json.JSONDecodeError:
+        return JsonResponse({"detail": "Invalid JSON"}, status=400)
+    if "supplier_name" in data:
+        p.supplier_name = str(data["supplier_name"])[:200]
+    if "supplier_vat_id" in data:
+        p.supplier_vat_id = str(data["supplier_vat_id"])[:32]
+    if "invoice_number" in data:
+        p.invoice_number = str(data["invoice_number"])[:64]
+    if "invoice_date" in data:
+        try:
+            p.invoice_date = datetime.strptime(str(data["invoice_date"])[:10], "%Y-%m-%d").date()
+        except (ValueError, TypeError):
+            pass
+    if "supply_date" in data:
+        try:
+            p.supply_date = datetime.strptime(str(data["supply_date"])[:10], "%Y-%m-%d").date()
+        except (ValueError, TypeError):
+            pass
+    if "description" in data:
+        p.description = str(data["description"])[:2000]
+    if "amount_ex_vat_cents" in data:
+        p.amount_ex_vat_cents = int(data["amount_ex_vat_cents"]) or 0
+    if "vat_rate_percent" in data:
+        r = int(data["vat_rate_percent"])
+        if r in (0, 9, 21):
+            p.vat_rate_percent = r
+    if "vat_cents" in data:
+        p.vat_cents = int(data["vat_cents"]) or 0
+    if "amount_incl_vat_cents" in data:
+        p.amount_incl_vat_cents = int(data["amount_incl_vat_cents"]) or 0
+    if "category" in data and str(data["category"]) in dict(Purchase.CATEGORY_CHOICES):
+        p.category = str(data["category"])
+    p.save()
+    log_action(request, "purchase.update", "Purchase", str(p.id), {"supplier_name": p.supplier_name})
+    return JsonResponse(_purchase_serialize(p))
+
+
+@require_GET
+@require_bo_perm("bo.view_purchases")
+def purchase_documents_list(request, purchase_id: int):
+    """List documents attached to a purchase (receipts, incoming invoices)."""
+    from django.contrib.contenttypes.models import ContentType
+    from .models import Document, Purchase
+
+    try:
+        Purchase.objects.get(id=purchase_id)
+    except Purchase.DoesNotExist:
+        return JsonResponse({"detail": "not found"}, status=404)
+    ct = ContentType.objects.get_for_model(Purchase)
+    docs = Document.objects.filter(content_type=ct, object_id=purchase_id).order_by("-uploaded_at")
+    results = []
+    for doc in docs:
+        results.append({
+            "id": doc.id,
+            "kind": doc.kind,
+            "file": doc.file.url if doc.file else None,
+            "file_name": doc.file.name.split("/")[-1] if doc.file else None,
+            "uploaded_at": doc.uploaded_at.isoformat(),
+        })
+    return JsonResponse({"results": results})
+
+
+@require_POST
+@require_bo_perm("bo.manage_purchases")
+def purchase_document_upload(request, purchase_id: int):
+    """Attach a document (receipt or incoming invoice) to a purchase."""
+    from django.contrib.contenttypes.models import ContentType
+    from .models import Document, Purchase
+
+    try:
+        Purchase.objects.get(id=purchase_id)
+    except Purchase.DoesNotExist:
+        return JsonResponse({"detail": "not found"}, status=404)
+    file_obj = request.FILES.get("file")
+    if not file_obj:
+        return JsonResponse({"detail": "No file provided"}, status=400)
+    kind = (request.POST.get("kind") or "").strip() or Document.KIND_RECEIPT
+    if kind not in (Document.KIND_RECEIPT, Document.KIND_INCOMING_INVOICE):
+        kind = Document.KIND_RECEIPT
+    ct = ContentType.objects.get_for_model(Purchase)
+    doc = Document.objects.create(
+        content_type=ct,
+        object_id=purchase_id,
+        kind=kind,
+        file=file_obj,
+    )
+    return JsonResponse({
+        "id": doc.id,
+        "kind": doc.kind,
+        "file": doc.file.url if doc.file else None,
+        "file_name": doc.file.name.split("/")[-1] if doc.file else None,
+        "uploaded_at": doc.uploaded_at.isoformat(),
+    }, status=201)
+
+
+@require_GET
+@require_bo_perm("bo.view_orders")
+def finance_ledger_summary(request):
+    """P2: Income vs expenses summary for period (revenue, expenses, VAT, profit-relevant)."""
+    from .models import Purchase
+    from store.models import OrderItem
+
+    Order = _order_model()
+    start_dt, end_dt, start_date, end_date = _finance_vat_period(request)
+    paid = Order.objects.filter(
+        status=Order.Status.PAID,
+        created_at__gte=start_dt,
+        created_at__lte=end_dt,
+    )
+    income_cents = int(paid.aggregate(s=Coalesce(Sum("total_cents"), 0))["s"] or 0)
+    expenses_agg = Purchase.objects.filter(
+        invoice_date__gte=start_date,
+        invoice_date__lte=end_date,
+    ).aggregate(total=Coalesce(Sum("amount_incl_vat_cents"), 0), vat=Coalesce(Sum("vat_cents"), 0))
+    expenses_cents = int(expenses_agg["total"] or 0)
+    vat_collected = int(
+        OrderItem.objects.filter(
+            order__status=Order.Status.PAID,
+            order__created_at__gte=start_dt,
+            order__created_at__lte=end_dt,
+        ).aggregate(s=Coalesce(Sum("vat_cents"), 0))["s"] or 0
+    )
+    vat_deductible = int(expenses_agg["vat"] or 0)
+    net_vat = vat_collected - vat_deductible
+    profit_relevant_cents = income_cents - expenses_cents
+    return JsonResponse({
+        "period": {"start": start_date.isoformat(), "end": end_date.isoformat()},
+        "income_cents": income_cents,
+        "expenses_cents": expenses_cents,
+        "vat_collected_cents": vat_collected,
+        "vat_deductible_cents": vat_deductible,
+        "net_vat_cents": net_vat,
+        "profit_relevant_cents": profit_relevant_cents,
+    })
+
+
+@require_GET
+@require_bo_perm("bo.view_orders")
+def orders_receivables(request):
+    """P2: Unpaid (pending) orders with total due."""
+    Order = _order_model()
+    qs = Order.objects.filter(status=Order.Status.PENDING).order_by("-created_at")[:200]
+    total_cents = qs.aggregate(s=Coalesce(Sum("total_cents"), 0))["s"] or 0
+    results = []
+    for o in qs:
+        results.append({
+            "id": o.id,
+            "created_at": o.created_at.isoformat(),
+            "email": o.email,
+            "shipping_name": o.shipping_name,
+            "total_cents": o.total_cents,
+        })
+    return JsonResponse({"results": results, "total_due_cents": total_cents, "count": len(results)})
+
+
+@require_GET
+@require_bo_perm("bo.view_orders")
+def tax_calendar_list(request):
+    """List upcoming tax deadlines (due_date >= today). Optional: limit, days_ahead."""
+    from .models import TaxDeadline
+    from django.utils import timezone as tz
+
+    today = tz.localtime(tz.now()).date()
+    days_ahead = 90
+    try:
+        days_ahead = int(request.GET.get("days_ahead", "90"))
+    except (ValueError, TypeError):
+        pass
+    end_date = today + timedelta(days=days_ahead)
+    qs = TaxDeadline.objects.filter(due_date__gte=today, due_date__lte=end_date).order_by("due_date")[:50]
+    results = []
+    for d in qs:
+        results.append({
+            "id": d.id,
+            "deadline_type": d.deadline_type,
+            "due_date": d.due_date.isoformat(),
+            "reminder_days": d.reminder_days,
+            "label": d.label or d.get_deadline_type_display(),
+        })
+    return JsonResponse({"results": results})
+
+
+# =====================================================
+# PAYROLL (P1 — record-keeping only)
+# =====================================================
+
+@require_GET
+@require_bo_perm("bo.view_payroll")
+def payroll_employees_list(request):
+    """List payroll employees."""
+    from .models import PayrollEmployee
+    employees = list(PayrollEmployee.objects.all().order_by("name").values("id", "name", "identifier", "created_at"))
+    for e in employees:
+        e["created_at"] = e["created_at"].isoformat()
+    return JsonResponse({"results": employees})
+
+
+@require_POST
+@require_bo_perm("bo.manage_payroll")
+def payroll_employee_create(request):
+    """Create a payroll employee."""
+    from .models import PayrollEmployee
+    try:
+        data = json.loads(request.body) if request.body else {}
+    except json.JSONDecodeError:
+        return JsonResponse({"detail": "Invalid JSON"}, status=400)
+    name = (data.get("name") or "").strip()
+    if not name:
+        return JsonResponse({"detail": "name is required"}, status=400)
+    emp = PayrollEmployee.objects.create(name=name, identifier=(data.get("identifier") or "")[:64])
+    return JsonResponse({"id": emp.id, "name": emp.name, "identifier": emp.identifier, "created_at": emp.created_at.isoformat()}, status=201)
+
+
+@require_GET
+@require_bo_perm("bo.view_payroll")
+def payroll_payments_list(request):
+    """List payroll payments; filter by employee_id, date_from, date_to."""
+    from .models import PayrollPayment
+    qs = PayrollPayment.objects.select_related("employee").all().order_by("-payment_date", "-created_at")
+    emp_id = request.GET.get("employee_id")
+    if emp_id:
+        try:
+            qs = qs.filter(employee_id=int(emp_id))
+        except (ValueError, TypeError):
+            pass
+    date_from = request.GET.get("date_from")
+    date_to = request.GET.get("date_to")
+    if date_from:
+        try:
+            qs = qs.filter(payment_date__gte=datetime.strptime(date_from[:10], "%Y-%m-%d").date())
+        except ValueError:
+            pass
+    if date_to:
+        try:
+            qs = qs.filter(payment_date__lte=datetime.strptime(date_to[:10], "%Y-%m-%d").date())
+        except ValueError:
+            pass
+    qs = qs[:100]
+    results = []
+    for p in qs:
+        results.append({
+            "id": p.id,
+            "employee_id": p.employee_id,
+            "employee_name": p.employee.name,
+            "payment_date": p.payment_date.isoformat(),
+            "gross_amount_cents": p.gross_amount_cents,
+            "note": p.note or "",
+            "created_at": p.created_at.isoformat(),
+        })
+    return JsonResponse({"results": results})
+
+
+@require_POST
+@require_bo_perm("bo.manage_payroll")
+def payroll_payment_create(request):
+    """Create a payroll payment record."""
+    from .models import PayrollEmployee, PayrollPayment
+    try:
+        data = json.loads(request.body) if request.body else {}
+    except json.JSONDecodeError:
+        return JsonResponse({"detail": "Invalid JSON"}, status=400)
+    employee_id = data.get("employee_id")
+    if not employee_id:
+        return JsonResponse({"detail": "employee_id is required"}, status=400)
+    try:
+        emp = PayrollEmployee.objects.get(id=employee_id)
+    except PayrollEmployee.DoesNotExist:
+        return JsonResponse({"detail": "Employee not found"}, status=404)
+    payment_date = None
+    if data.get("payment_date"):
+        try:
+            payment_date = datetime.strptime(str(data["payment_date"])[:10], "%Y-%m-%d").date()
+        except (ValueError, TypeError):
+            pass
+    if not payment_date:
+        return JsonResponse({"detail": "payment_date is required"}, status=400)
+    gross = int(data.get("gross_amount_cents", 0) or 0)
+    p = PayrollPayment.objects.create(
+        employee=emp,
+        payment_date=payment_date,
+        gross_amount_cents=gross,
+        note=(data.get("note") or "")[:255],
+    )
+    return JsonResponse({
+        "id": p.id,
+        "employee_id": p.employee_id,
+        "employee_name": p.employee.name,
+        "payment_date": p.payment_date.isoformat(),
+        "gross_amount_cents": p.gross_amount_cents,
+        "note": p.note or "",
+        "created_at": p.created_at.isoformat(),
+    }, status=201)
+
+
+@require_GET
+@require_bo_perm("bo.view_payroll")
+def payroll_payment_documents_list(request, payment_id: int):
+    """List documents (payslips) attached to a payroll payment."""
+    from django.contrib.contenttypes.models import ContentType
+    from .models import Document, PayrollPayment
+    try:
+        PayrollPayment.objects.get(id=payment_id)
+    except PayrollPayment.DoesNotExist:
+        return JsonResponse({"detail": "not found"}, status=404)
+    ct = ContentType.objects.get_for_model(PayrollPayment)
+    docs = Document.objects.filter(content_type=ct, object_id=payment_id).order_by("-uploaded_at")
+    results = [{"id": d.id, "kind": d.kind, "file": d.file.url if d.file else None, "file_name": d.file.name.split("/")[-1] if d.file else None, "uploaded_at": d.uploaded_at.isoformat()} for d in docs]
+    return JsonResponse({"results": results})
+
+
+@require_POST
+@require_bo_perm("bo.manage_payroll")
+def payroll_payment_document_upload(request, payment_id: int):
+    """Attach a document (payslip) to a payroll payment."""
+    from django.contrib.contenttypes.models import ContentType
+    from .models import Document, PayrollPayment
+    try:
+        PayrollPayment.objects.get(id=payment_id)
+    except PayrollPayment.DoesNotExist:
+        return JsonResponse({"detail": "not found"}, status=404)
+    file_obj = request.FILES.get("file")
+    if not file_obj:
+        return JsonResponse({"detail": "No file provided"}, status=400)
+    ct = ContentType.objects.get_for_model(PayrollPayment)
+    doc = Document.objects.create(content_type=ct, object_id=payment_id, kind=Document.KIND_PAYSLIP, file=file_obj)
+    return JsonResponse({"id": doc.id, "kind": doc.kind, "file": doc.file.url if doc.file else None, "file_name": doc.file.name.split("/")[-1] if doc.file else None, "uploaded_at": doc.uploaded_at.isoformat()}, status=201)
+
+
+# =====================================================
+# DOCUMENTS (P2 optional — global archive)
+# =====================================================
+
+@require_GET
+@require_bo_perm("bo.view_orders")
+def documents_list(request):
+    """List all documents with filters: kind, linked_type (order|purchase|payroll), date_from, date_to."""
+    from django.contrib.contenttypes.models import ContentType
+    from .models import Document, Purchase, PayrollPayment
+
+    Order = _order_model()
+    ct_order = ContentType.objects.get_for_model(Order)
+    ct_purchase = ContentType.objects.get_for_model(Purchase)
+    ct_payroll = ContentType.objects.get_for_model(PayrollPayment)
+
+    qs = Document.objects.all().order_by("-uploaded_at")
+    linked_type = request.GET.get("linked_type", "").strip().lower()
+    if linked_type == "order":
+        qs = qs.filter(content_type=ct_order)
+    elif linked_type == "purchase":
+        qs = qs.filter(content_type=ct_purchase)
+    elif linked_type == "payroll":
+        qs = qs.filter(content_type=ct_payroll)
+
+    kind = request.GET.get("kind", "").strip()
+    if kind and kind in dict(Document.KIND_CHOICES):
+        qs = qs.filter(kind=kind)
+
+    date_from = request.GET.get("date_from", "").strip()
+    date_to = request.GET.get("date_to", "").strip()
+    if date_from:
+        try:
+            start_date = datetime.strptime(date_from[:10], "%Y-%m-%d").date()
+            start_dt = timezone.make_aware(datetime.combine(start_date, time.min))
+            qs = qs.filter(uploaded_at__gte=start_dt)
+        except ValueError:
+            pass
+    if date_to:
+        try:
+            end_date = datetime.strptime(date_to[:10], "%Y-%m-%d").date()
+            end_dt = timezone.make_aware(datetime.combine(end_date, time.max))
+            qs = qs.filter(uploaded_at__lte=end_dt)
+        except ValueError:
+            pass
+
+    qs = qs[:500]
+    id_to_type = {ct_order.id: "order", ct_purchase.id: "purchase", ct_payroll.id: "payroll"}
+    results = []
+    for doc in qs:
+        linked_type_val = id_to_type.get(doc.content_type_id, "other")
+        results.append({
+            "id": doc.id,
+            "kind": doc.kind,
+            "file": doc.file.url if doc.file else None,
+            "file_name": doc.file.name.split("/")[-1] if doc.file else None,
+            "uploaded_at": doc.uploaded_at.isoformat(),
+            "linked_type": linked_type_val,
+            "linked_id": doc.object_id,
+        })
+    return JsonResponse({"results": results, "count": len(results)})
+
+
 # =====================================================
 # LOCALIZATION (Phase 7 — stub: single store, no new models yet)
 # =====================================================
@@ -1916,6 +2774,86 @@ def regions_list(request):
             {"id": "default", "name": "Default", "currency_code": "EUR", "is_default": True},
         ],
     })
+
+
+@require_http_methods(["GET", "PATCH"])
+@require_bo_perm("bo.manage_settings")
+def company_settings(request):
+    """
+    GET: Return company settings (name, address, vat_number, next_invoice_number).
+    PATCH: Update company settings. Body: { "company_name", "company_address", "vat_number" }.
+    next_invoice_number is read-only via this endpoint (managed when assigning invoice numbers).
+    """
+    from .models import CompanySettings
+
+    settings_obj = CompanySettings.get_singleton()
+    if request.method == "GET":
+        return JsonResponse({
+            "company_name": settings_obj.company_name,
+            "company_address": settings_obj.company_address,
+            "vat_number": settings_obj.vat_number,
+            "next_invoice_number": settings_obj.next_invoice_number,
+        })
+    # PATCH
+    try:
+        data = json.loads(request.body) if request.body else {}
+    except json.JSONDecodeError:
+        return JsonResponse({"detail": "Invalid JSON"}, status=400)
+    if "company_name" in data:
+        settings_obj.company_name = str(data["company_name"])[:200]
+    if "company_address" in data:
+        settings_obj.company_address = str(data["company_address"])
+    if "vat_number" in data:
+        settings_obj.vat_number = str(data["vat_number"])[:32]
+    settings_obj.save()
+    return JsonResponse({
+        "company_name": settings_obj.company_name,
+        "company_address": settings_obj.company_address,
+        "vat_number": settings_obj.vat_number,
+        "next_invoice_number": settings_obj.next_invoice_number,
+    })
+
+
+@require_http_methods(["GET", "PATCH"])
+@require_bo_perm("bo.manage_settings")
+def storefront_copy_list_or_patch(request):
+    """
+    GET: Return merged storefront copy (defaults + DB). Optional ?area=home.
+    PATCH: Update copy. Body: { "key": "value" } for single, or { "updates": { "key": "value", ... } } for bulk.
+    """
+    from .models import StorefrontCopy
+    from .storefront_copy_utils import get_merged_storefront_copy
+
+    if request.method == "GET":
+        area = request.GET.get("area", "").strip() or None
+        merged = get_merged_storefront_copy(area=area)
+        return JsonResponse(merged)
+    # PATCH
+    try:
+        data = json.loads(request.body) if request.body else {}
+    except json.JSONDecodeError:
+        return JsonResponse({"detail": "Invalid JSON"}, status=400)
+    updates = data.get("updates")
+    if updates is not None:
+        if not isinstance(updates, dict):
+            return JsonResponse({"detail": "updates must be an object"}, status=400)
+    else:
+        key = data.get("key")
+        value = data.get("value")
+        if key is None:
+            return JsonResponse({"detail": "Provide 'key' and 'value' or 'updates'"}, status=400)
+        updates = {str(key): value}
+    for k, v in updates.items():
+        k = str(k).strip()[:200]
+        if not k:
+            continue
+        StorefrontCopy.objects.update_or_create(
+            key=k,
+            defaults={"value": str(v) if v is not None else ""},
+        )
+    area = request.GET.get("area", "").strip() or None
+    merged = get_merged_storefront_copy(area=area)
+    return JsonResponse(merged)
 
 
 # =====================================================
@@ -2086,15 +3024,27 @@ def orders_export_csv(request):
         items_count=Coalesce(Sum("items__quantity"), Value(0), output_field=models.IntegerField())
     )
     
-    # Generate CSV
+    # Generate CSV (include invoice and VAT columns for tax compliance)
     def generate_csv():
-        yield "Order ID,Created At,Status,Email,Shipping Name,Shipping Postcode,Shipping Country,Items Count,Subtotal (€),Discount (€),Shipping (€),Total (€),Stripe Payment Intent ID,User ID\n"
-        
+        yield (
+            "Order ID,Created At,Status,Invoice Number,Invoice Date,Supply Date,Customer VAT ID,"
+            "Email,Shipping Name,Shipping Postcode,Shipping Country,Items Count,"
+            "Subtotal (€),Discount (€),Shipping (€),Total VAT (€),Total ex VAT (€),Total (€),"
+            "Stripe Payment Intent ID,User ID\n"
+        )
         for order in qs.iterator(chunk_size=100):
+            inv_date = order.invoice_date.isoformat() if order.invoice_date else ""
+            supply = order.supply_date.isoformat() if order.supply_date else ""
+            total_vat = getattr(order, "total_vat_cents", 0) or 0
+            total_ex_vat = (order.total_cents - total_vat) / 100.0
             yield (
                 f"{order.id},"
                 f"{order.created_at.isoformat()},"
                 f"{order.status},"
+                f'"{order.invoice_number or ""}",'
+                f'"{inv_date}",'
+                f'"{supply}",'
+                f'"{order.customer_vat_id or ""}",'
                 f'"{order.email}",'
                 f'"{order.shipping_name}",'
                 f'"{order.shipping_postcode}",'
@@ -2103,6 +3053,8 @@ def orders_export_csv(request):
                 f"{order.subtotal_cents / 100:.2f},"
                 f"{order.discount_cents / 100:.2f},"
                 f"{order.shipping_cents / 100:.2f},"
+                f"{total_vat / 100:.2f},"
+                f"{total_ex_vat:.2f},"
                 f"{order.total_cents / 100:.2f},"
                 f'"{order.stripe_payment_intent_id}",'
                 f"{order.user_id or ''}\n"
