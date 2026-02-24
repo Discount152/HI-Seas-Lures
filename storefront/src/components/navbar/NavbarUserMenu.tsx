@@ -76,6 +76,27 @@ export function NavbarUserMenu() {
               >
                 My Profile
               </Link>
+              <Link
+                href="/account/wishlist"
+                className="block w-full text-center py-3 border border-white/10 rounded mb-2 hover:bg-white/10"
+                onClick={() => setUserOpen(false)}
+              >
+                Wishlist
+              </Link>
+              <Link
+                href="/account/returns"
+                className="block w-full text-center py-3 border border-white/10 rounded mb-2 hover:bg-white/10"
+                onClick={() => setUserOpen(false)}
+              >
+                Returns
+              </Link>
+              <Link
+                href="/account/subscriptions"
+                className="block w-full text-center py-3 border border-white/10 rounded mb-2 hover:bg-white/10"
+                onClick={() => setUserOpen(false)}
+              >
+                Subscriptions
+              </Link>
               <button
                 onClick={async () => {
                   await logout();

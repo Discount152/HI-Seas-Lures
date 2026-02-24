@@ -10,8 +10,9 @@ import {
   updatePaymentIntent,
   createOrder,
   estimateShipping,
+  validateAddress,
 } from "@/lib/api";
-import type { CartData, ProfileData } from "@/lib/api";
+import type { CartData, ProfileData, ShippingOption, AddressSuggestion } from "@/lib/api";
 import { COUNTRIES } from "@/data/countries";
 import { getAddressFormat } from "@/data/addressFormats";
 
@@ -21,13 +22,14 @@ type Props = {
   onSummaryChange?: (shippingCents: number, shippingFormatted: string) => void;
   /** From init payment intent; used for mobile order summary */
   discountCents?: number;
+  taxCents?: number;
   isMember?: boolean;
 };
 
 const INPUT_CLASS =
   "w-full rounded-md border border-slate-200/70 bg-white px-4 py-3 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-300 focus:border-slate-300";
 
-export default function CheckoutForm({ cart, profile, onSummaryChange, discountCents: propDiscountCents = 0, isMember: propIsMember = false }: Props) {
+export default function CheckoutForm({ cart, profile, onSummaryChange, discountCents: propDiscountCents = 0, taxCents: propTaxCents = 0, isMember: propIsMember = false }: Props) {
   const stripe = useStripe();
   const elements = useElements();
 
@@ -41,11 +43,16 @@ export default function CheckoutForm({ cart, profile, onSummaryChange, discountC
   const [state, setState] = useState(profile?.shipping_state ?? "");
   const [shippingCents, setShippingCents] = useState(0);
   const [shippingFormatted, setShippingFormatted] = useState("");
+  const [shippingOptions, setShippingOptions] = useState<ShippingOption[]>([]);
+  const [selectedOptionIndex, setSelectedOptionIndex] = useState(0);
   const discountCents = propDiscountCents;
+  const taxCents = propTaxCents;
   const isMember = propIsMember;
   const [paymentReady, setPaymentReady] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [addressSuggestion, setAddressSuggestion] = useState<AddressSuggestion | null>(null);
+  const [validatingAddress, setValidatingAddress] = useState(false);
 
   const subtotalCents = cart.subtotal_cents;
   const totalCents = subtotalCents - discountCents + shippingCents;
@@ -56,22 +63,58 @@ export default function CheckoutForm({ cart, profile, onSummaryChange, discountC
     onSummaryChange?.(shippingCents, shippingFormatted);
   }, [onSummaryChange, shippingCents, shippingFormatted]);
 
+  // Keep shipping amount in sync with selected option
+  useEffect(() => {
+    if (shippingOptions.length > 0 && selectedOptionIndex < shippingOptions.length) {
+      const opt = shippingOptions[selectedOptionIndex];
+      setShippingCents(opt.price_cents);
+      setShippingFormatted(`€${(opt.price_cents / 100).toFixed(2)}`);
+    }
+  }, [selectedOptionIndex, shippingOptions]);
+
+  // When user changes selected shipping option and payment is ready, update intent
+  useEffect(() => {
+    if (!paymentReady || shippingOptions.length === 0 || !country) return;
+    const opt = shippingOptions[Math.min(selectedOptionIndex, shippingOptions.length - 1)];
+    updatePaymentIntent({
+      postcode: postcode.trim(),
+      country,
+      shipping_cents: opt.price_cents,
+    }).then(() => elements?.fetchUpdates()).catch(() => {});
+  }, [selectedOptionIndex]);
+
   // Reset state field when country changes and new country doesn't use it
   useEffect(() => {
     if (!fmt.showState) setState("");
   }, [fmt.showState]);
 
-  // Debounced real-time shipping estimate (NL only — Dutch PostNL rates)
+  // Debounced shipping options: NL needs postcode (6+ chars); others need country only
   useEffect(() => {
-    if (country !== "NL") return;
-    const pc = postcode.trim();
-    if (pc.length < 6) return;
+    if (!country) return;
+    if (country === "NL" && postcode.trim().length < 6) return;
     const t = setTimeout(() => {
-      estimateShipping(pc)
-        .then((data) => {
-          if (data.success && data.shipping_cents !== undefined) {
+      estimateShipping(postcode.trim(), country)
+        .then(async (data) => {
+          if (!data.success) return;
+          const opts = data.options ?? [];
+          setShippingOptions(opts);
+          if (opts.length > 0) {
+            setSelectedOptionIndex(0);
+            setShippingCents(opts[0].price_cents);
+            setShippingFormatted(data.shipping_formatted ?? `€${(opts[0].price_cents / 100).toFixed(2)}`);
+            if (paymentReady) {
+              try {
+                await updatePaymentIntent({
+                  postcode: postcode.trim(),
+                  country,
+                  shipping_cents: opts[0].price_cents,
+                });
+                if (elements) await elements.fetchUpdates();
+              } catch (_) {}
+            }
+          } else if (data.shipping_cents !== undefined) {
             setShippingCents(data.shipping_cents);
-            setShippingFormatted(data.shipping_formatted!);
+            setShippingFormatted(data.shipping_formatted ?? "");
           }
         })
         .catch((err) => console.error("Error calculating shipping:", err));
@@ -79,24 +122,28 @@ export default function CheckoutForm({ cart, profile, onSummaryChange, discountC
     return () => clearTimeout(t);
   }, [postcode, country]);
 
-  // Clear live shipping estimate when switching away from NL
-  useEffect(() => {
-    if (country && country !== "NL") {
-      setShippingCents(0);
-      setShippingFormatted("");
-    }
-  }, [country]);
-
   async function handlePostcodeBlur() {
-    if (country !== "NL") return;
-    if (!postcode.trim() || postcode.length < 6) return;
+    if (!country || (country === "NL" && (!postcode.trim() || postcode.length < 6))) return;
     try {
-      const data = await estimateShipping(postcode);
-      if (data.success && data.shipping_cents !== undefined) {
-        setShippingCents(data.shipping_cents);
-        setShippingFormatted(data.shipping_formatted!);
-        if (paymentReady) {
-          await updatePaymentIntent(postcode);
+      const data = await estimateShipping(postcode.trim(), country);
+      if (data.success) {
+        const opts = data.options ?? [];
+        setShippingOptions(opts);
+        if (opts.length > 0) {
+          const idx = Math.min(selectedOptionIndex, opts.length - 1);
+          setSelectedOptionIndex(idx);
+          setShippingCents(opts[idx].price_cents);
+          setShippingFormatted(`€${(opts[idx].price_cents / 100).toFixed(2)}`);
+        } else if (data.shipping_cents !== undefined) {
+          setShippingCents(data.shipping_cents);
+          setShippingFormatted(data.shipping_formatted ?? "");
+        }
+        if (paymentReady && (opts.length > 0 || data.shipping_cents !== undefined)) {
+          await updatePaymentIntent({
+            postcode: postcode.trim(),
+            country,
+            shipping_cents: opts.length > 0 ? opts[Math.min(selectedOptionIndex, opts.length - 1)].price_cents : data.shipping_cents,
+          });
           if (elements) await elements.fetchUpdates();
         }
       }
@@ -179,6 +226,41 @@ export default function CheckoutForm({ cart, profile, onSummaryChange, discountC
         <h2 className="text-lg font-semibold text-slate-900 mb-4">Shipping Address</h2>
         <div className="space-y-4">
           {/* Country — first so format drives other fields */}
+          {addressSuggestion && (
+            <div className="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
+              <p className="text-sm font-medium text-amber-800 mb-2">Did you mean this address?</p>
+              <p className="text-sm text-amber-700 mb-3">
+                {[
+                  addressSuggestion.shipping_street,
+                  [addressSuggestion.shipping_postcode, addressSuggestion.shipping_city].filter(Boolean).join(" "),
+                  addressSuggestion.shipping_country,
+                ].filter(Boolean).join(", ")}
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (addressSuggestion.shipping_street) setAddress(addressSuggestion.shipping_street);
+                    if (addressSuggestion.shipping_city) setCity(addressSuggestion.shipping_city);
+                    if (addressSuggestion.shipping_postcode) setPostcode(addressSuggestion.shipping_postcode);
+                    if (addressSuggestion.shipping_country) setCountry(addressSuggestion.shipping_country);
+                    if (addressSuggestion.shipping_state != null) setState(addressSuggestion.shipping_state ?? "");
+                    setAddressSuggestion(null);
+                  }}
+                  className="text-sm font-medium text-amber-800 underline hover:no-underline"
+                >
+                  Use this address
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAddressSuggestion(null)}
+                  className="text-sm text-amber-700 hover:text-amber-900"
+                >
+                  Keep current
+                </button>
+              </div>
+            </div>
+          )}
           <div>
             <label htmlFor="country" className="block text-sm text-slate-600 mb-2">Country</label>
             <select
@@ -263,6 +345,53 @@ export default function CheckoutForm({ cart, profile, onSummaryChange, discountC
               </div>
             )}
           </div>
+          <div className="mt-2">
+            <button
+              type="button"
+              onClick={async () => {
+                setValidatingAddress(true);
+                setAddressSuggestion(null);
+                try {
+                  const res = await validateAddress({
+                    shipping_street: address,
+                    shipping_city: city,
+                    postcode,
+                    country,
+                    shipping_state: fmt.showState ? state : undefined,
+                  });
+                  if (res.suggested) setAddressSuggestion(res.suggested);
+                } catch (_) {}
+                setValidatingAddress(false);
+              }}
+              disabled={validatingAddress || !address || !city || !postcode || !country}
+              className="text-sm text-slate-600 hover:text-slate-900 underline disabled:opacity-50 disabled:no-underline"
+            >
+              {validatingAddress ? "Checking…" : "Validate address"}
+            </button>
+          </div>
+          {shippingOptions.length > 1 && (
+            <div className="mt-4 pt-4 border-t border-slate-200/70">
+              <label className="block text-sm font-medium text-slate-700 mb-2">Shipping method</label>
+              <div className="space-y-2">
+                {shippingOptions.map((opt, idx) => (
+                  <label key={idx} className="flex items-center gap-3 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="shipping_option"
+                      checked={selectedOptionIndex === idx}
+                      onChange={() => setSelectedOptionIndex(idx)}
+                      className="rounded-full border-slate-300 text-slate-900 focus:ring-slate-400"
+                    />
+                    <span className="text-slate-800">{opt.label}</span>
+                    <span className="ml-auto text-slate-600 font-medium">€{(opt.price_cents / 100).toFixed(2)}</span>
+                    {opt.eta_days != null && (
+                      <span className="text-slate-500 text-sm">{opt.eta_days} day{opt.eta_days === 1 ? "" : "s"}</span>
+                    )}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -307,6 +436,12 @@ export default function CheckoutForm({ cart, profile, onSummaryChange, discountC
             <span className="text-slate-500">Shipping</span>
             <span className={shippingCents > 0 ? "text-slate-900" : "text-slate-500"}>{shippingFormatted || "—"}</span>
           </div>
+          {taxCents > 0 && (
+            <div className="flex justify-between text-slate-600">
+              <span>Tax (VAT)</span>
+              <span className="text-slate-900">€{(taxCents / 100).toFixed(2)}</span>
+            </div>
+          )}
           <div className="flex justify-between font-semibold text-lg pt-2 border-t border-slate-200/70 text-slate-900">
             <span>Total</span>
             <span>€{(totalCents / 100).toFixed(2)}</span>

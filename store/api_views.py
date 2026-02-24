@@ -5,11 +5,12 @@ These endpoints power the React storefront (Next.js on :3001).
 All responses are JSON. No HTML rendering.
 """
 import json
+from typing import Optional
 
 from django.conf import settings as django_settings
 from django.contrib.auth import authenticate, login, logout
 from django.core.paginator import Paginator
-from django.db.models import Count, F, Q, Sum
+from django.db.models import Avg, Count, F, Q, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.http import JsonResponse
@@ -19,7 +20,7 @@ from django.core.cache import cache
 from django_ratelimit.decorators import ratelimit
 
 from .categories import CATEGORIES, CATEGORY_BY_SLUG
-from .models import Order, OrderItem, Product, ProductTag, Profile
+from .models import BlogPost, CustomerGroup, NewsletterSubscriber, Order, OrderItem, Product, ProductTag, Profile, Return, ReturnItem, Review, Subscription, Wishlist
 from .shapes import SHAPES
 from . import cart as cart_module
 from . import shipping
@@ -29,15 +30,36 @@ from . import shipping
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _product_to_dict(product: Product, *, include_gallery: bool = False, include_variants: bool = False, include_stock: bool = False) -> dict:
-    """Serialize a Product to a JSON-safe dict."""
+def _get_customer_group(request) -> Optional[CustomerGroup]:
+    """Return the authenticated user's customer_group for B2B pricing, or None."""
+    if not getattr(request, "user", None) or not getattr(request.user, "is_authenticated", False):
+        return None
+    profile = Profile.objects.filter(user=request.user).select_related("customer_group").first()
+    return profile.customer_group if profile else None
+
+
+def _product_to_dict(
+    product: Product,
+    *,
+    include_gallery: bool = False,
+    include_variants: bool = False,
+    include_stock: bool = False,
+    customer_group=None,
+    display_currency: Optional[str] = None,
+) -> dict:
+    """Serialize a Product to a JSON-safe dict. If display_currency given (multi-currency), format prices in that currency."""
+    from . import currency as currency_module
+    if display_currency and display_currency != "EUR":
+        price_formatted = currency_module.format_price(product.price_cents, display_currency)
+    else:
+        price_formatted = product.price_formatted
     data = {
         "id": product.id,
         "name": product.name,
         "slug": product.slug,
         "description": product.description,
         "price_cents": product.price_cents,
-        "price_formatted": product.price_formatted,
+        "price_formatted": price_formatted,
         "weight_grams": product.weight_grams,
         "is_active": product.is_active,
         "is_limited_drop": product.is_limited_drop,
@@ -48,7 +70,24 @@ def _product_to_dict(product: Product, *, include_gallery: bool = False, include
         ),
         "image_url": product.primary_image_url,
         "created_at": product.created_at.isoformat(),
+        "is_subscription": getattr(product, "is_subscription", False),
     }
+    if customer_group:
+        tiers = list(
+            product.tiered_prices.filter(customer_group=customer_group)
+            .order_by("min_quantity")
+            .values_list("min_quantity", "price_cents")
+        )
+        if tiers:
+            data["tiered_prices"] = [{"min_quantity": m, "price_cents": p} for m, p in tiers]
+            from . import pricing
+            data["wholesale_price_cents"] = pricing.get_effective_unit_price_cents(
+                product, customer_group, 1
+            )
+            w_formatted = currency_module.format_price(data["wholesale_price_cents"], display_currency or "EUR")
+            data["wholesale_price_formatted"] = w_formatted
+    if display_currency:
+        data["display_currency"] = display_currency
     if include_gallery:
         images = []
         if product.image:
@@ -111,7 +150,7 @@ def api_products(request) -> JsonResponse:
     """List active, published products with optional filters."""
     qs = Product.objects.filter(
         is_archived=False, is_published=True
-    ).prefetch_related("gallery_images", "tags")
+    ).prefetch_related("gallery_images", "tags", "stock_levels")
 
     # Optional filters
     shape = request.GET.get("shape", "").strip()
@@ -192,11 +231,42 @@ def api_products(request) -> JsonResponse:
     else:
         qs = qs.order_by("-created_at")
 
+    qs = qs.prefetch_related("tiered_prices", "stock_levels")
     meta, items = _paginate(qs, request)
-    resp = {**meta, "results": [_product_to_dict(p) for p in items]}
+    cg = _get_customer_group(request)
+    from django.conf import settings as django_settings
+    display_currency = None
+    if getattr(django_settings, "FEATURE_MULTI_CURRENCY", False):
+        from . import currency as currency_module
+        display_currency = currency_module.get_request_currency(request)
+    resp = {**meta, "results": [_product_to_dict(p, customer_group=cg, display_currency=display_currency, include_stock=True) for p in items]}
     if best_sellers_has_sales is not None:
         resp["best_sellers_has_sales"] = best_sellers_has_sales
     return JsonResponse(resp)
+
+
+def _get_related_products(product: Product, limit: int = 8):
+    """Return related products (same category/keywords) for personalization / you-may-like."""
+    related_q = Q(is_active=True) & Q(is_archived=False) & Q(is_published=True) & ~Q(id=product.id)
+    cat = None
+    for c in CATEGORIES:
+        for kw in c["keywords"]:
+            if kw.lower() in product.name.lower() or kw.lower() in product.slug.lower():
+                cat = c
+                break
+        if cat:
+            break
+    if cat:
+        kw_q = Q()
+        for kw in cat["keywords"]:
+            kw_q |= Q(name__icontains=kw) | Q(slug__icontains=kw)
+        return list(
+            Product.objects.filter(related_q & kw_q)
+            .prefetch_related("gallery_images", "tiered_prices", "stock_levels")[:limit]
+        )
+    return list(
+        Product.objects.filter(related_q).prefetch_related("gallery_images", "tiered_prices", "stock_levels")[:limit]
+    )
 
 
 @require_GET
@@ -205,7 +275,7 @@ def api_product_detail(request, slug: str) -> JsonResponse:
     from django.http import Http404
 
     try:
-        product = Product.objects.prefetch_related("gallery_images").get(slug=slug)
+        product = Product.objects.prefetch_related("gallery_images", "variants", "tiered_prices", "stock_levels").get(slug=slug)
     except Product.DoesNotExist:
         return JsonResponse({"error": "Product not found"}, status=404)
 
@@ -222,20 +292,162 @@ def api_product_detail(request, slug: str) -> JsonResponse:
         if cat:
             break
 
-    # Related products
-    related_q = Q(is_active=True) & Q(is_archived=False) & Q(is_published=True) & ~Q(id=product.id)
-    if cat:
-        kw_q = Q()
-        for kw in cat["keywords"]:
-            kw_q |= Q(name__icontains=kw) | Q(slug__icontains=kw)
-        related = Product.objects.filter(related_q & kw_q).prefetch_related("gallery_images")[:8]
-    else:
-        related = Product.objects.filter(related_q).prefetch_related("gallery_images")[:8]
+    related = _get_related_products(product, 8)
 
-    data = _product_to_dict(product, include_gallery=True)
+    cg = _get_customer_group(request)
+    from django.conf import settings as django_settings
+    display_currency = None
+    if getattr(django_settings, "FEATURE_MULTI_CURRENCY", False):
+        from . import currency as currency_module
+        display_currency = currency_module.get_request_currency(request)
+    data = _product_to_dict(product, include_gallery=True, include_variants=True, include_stock=True, customer_group=cg, display_currency=display_currency)
     data["category"] = cat
-    data["related"] = [_product_to_dict(p) for p in related]
+    data["related"] = [_product_to_dict(p, customer_group=cg, display_currency=display_currency, include_stock=True) for p in related]
+    # Aggregate rating from approved reviews
+    agg = Review.objects.filter(product=product, status=Review.Status.APPROVED).aggregate(
+        avg=Avg("rating"), count=Count("id")
+    )
+    data["review_rating_avg"] = round(agg["avg"], 1) if agg["avg"] is not None else None
+    data["review_count"] = agg["count"] or 0
     return JsonResponse(data)
+
+
+@require_GET
+def api_recommendations(request) -> JsonResponse:
+    """You-may-like: related products for a given product, or curated list (e.g. best sellers) when no product context."""
+    product_id = request.GET.get("product_id", "").strip()
+    slug_param = request.GET.get("slug", "").strip()
+    limit = min(20, max(1, int(request.GET.get("limit", "8"))))
+    cg = _get_customer_group(request)
+    display_currency = None
+    if getattr(django_settings, "FEATURE_MULTI_CURRENCY", False):
+        from . import currency as currency_module
+        display_currency = currency_module.get_request_currency(request)
+
+    if product_id or slug_param:
+        try:
+            if product_id:
+                product = Product.objects.get(id=int(product_id))
+            else:
+                product = Product.objects.get(slug=slug_param)
+        except (Product.DoesNotExist, ValueError, TypeError):
+            return JsonResponse({"results": []})
+        if product.is_archived or not product.is_published:
+            return JsonResponse({"results": []})
+        related = _get_related_products(product, limit)
+        results = [_product_to_dict(p, customer_group=cg, display_currency=display_currency) for p in related]
+        return JsonResponse({"results": results})
+
+    # No product context: return best sellers (14d) for homepage/cart "You may like"
+    cutoff = timezone.now() - timezone.timedelta(days=14)
+    paid_filter = Q(
+        order_items__order__status=Order.Status.PAID,
+        order_items__order__created_at__gte=cutoff,
+    )
+    qs = (
+        Product.objects.filter(is_active=True, is_archived=False, is_published=True)
+        .annotate(
+            units_sold_14d=Coalesce(Sum("order_items__quantity", filter=paid_filter), 0),
+        )
+        .filter(units_sold_14d__gt=0)
+        .order_by("-units_sold_14d", "-created_at")
+        .prefetch_related("gallery_images", "tiered_prices")[:limit]
+    )
+    if not qs.exists():
+        qs = (
+            Product.objects.filter(is_active=True, is_archived=False, is_published=True)
+            .order_by("-created_at")
+            .prefetch_related("gallery_images", "tiered_prices")[:limit]
+        )
+    results = [_product_to_dict(p, customer_group=cg, display_currency=display_currency) for p in qs]
+    return JsonResponse({"results": results})
+
+
+@require_GET
+def api_product_reviews(request, slug: str) -> JsonResponse:
+    """List approved reviews for a product (paginated)."""
+    try:
+        product = Product.objects.get(slug=slug)
+    except Product.DoesNotExist:
+        return JsonResponse({"error": "Product not found"}, status=404)
+    if product.is_archived or not product.is_published:
+        return JsonResponse({"error": "Product not available"}, status=404)
+
+    qs = Review.objects.filter(product=product, status=Review.Status.APPROVED).select_related("user").order_by("-created_at")
+    meta, items = _paginate(qs, request, per_page=10)
+    reviews = [
+        {
+            "id": r.id,
+            "user_display": r.user.get_full_name() or r.user.email.split("@")[0],
+            "rating": r.rating,
+            "title": r.title or "",
+            "body": r.body or "",
+            "created_at": r.created_at.isoformat(),
+        }
+        for r in items
+    ]
+    return JsonResponse({**meta, "reviews": reviews})
+
+
+@require_POST
+def api_review_create(request) -> JsonResponse:
+    """Create a review (auth required). Product by slug or id; rating 1-5; optional title and body."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Authentication required"}, status=401)
+    try:
+        body = json.loads(request.body) if request.body else {}
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Invalid JSON"}, status=400)
+    product_slug = body.get("product_slug") or ""
+    product_id = body.get("product_id")
+    rating = body.get("rating")
+    title = (body.get("title") or "").strip()[:200]
+    body_text = (body.get("body") or "").strip()[:2000]
+
+    if product_id is not None:
+        try:
+            product = Product.objects.get(id=product_id)
+        except (Product.DoesNotExist, TypeError, ValueError):
+            return JsonResponse({"error": "Product not found"}, status=404)
+    elif product_slug:
+        try:
+            product = Product.objects.get(slug=product_slug)
+        except Product.DoesNotExist:
+            return JsonResponse({"error": "Product not found"}, status=404)
+    else:
+        return JsonResponse({"error": "product_id or product_slug required"}, status=400)
+
+    if product.is_archived or not product.is_published:
+        return JsonResponse({"error": "Product not available"}, status=400)
+
+    try:
+        r = int(rating)
+        if r < 1 or r > 5:
+            raise ValueError("Rating must be 1-5")
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "rating must be 1-5"}, status=400)
+
+    review, created = Review.objects.get_or_create(
+        product=product,
+        user=request.user,
+        defaults={"rating": r, "title": title, "body": body_text, "status": Review.Status.PENDING},
+    )
+    if not created:
+        review.rating = r
+        review.title = title
+        review.body = body_text
+        review.status = Review.Status.PENDING
+        review.save(update_fields=["rating", "title", "body", "status", "updated_at"])
+
+    return JsonResponse({
+        "id": review.id,
+        "rating": review.rating,
+        "title": review.title,
+        "body": review.body,
+        "status": review.status,
+        "created_at": review.created_at.isoformat(),
+        "message": "Review submitted for moderation.",
+    }, status=201)
 
 
 # ---------------------------------------------------------------------------
@@ -262,11 +474,11 @@ def api_category_detail(request, slug: str) -> JsonResponse:
 
     products = Product.objects.filter(
         q, is_archived=False, is_published=True
-    ).order_by("name")
+    ).prefetch_related("stock_levels").order_by("name")
 
     return JsonResponse({
         "category": cat,
-        "products": [_product_to_dict(p) for p in products],
+        "products": [_product_to_dict(p, include_stock=True) for p in products],
     })
 
 
@@ -316,13 +528,13 @@ def api_search(request) -> JsonResponse:
     if not q:
         return JsonResponse({"results": [], "query": ""})
 
-    base = Product.objects.filter(is_archived=False, is_published=True)
+    base = Product.objects.filter(is_archived=False, is_published=True).prefetch_related("stock_levels")
 
     # Exact match
     exact = base.filter(Q(name__iexact=q) | Q(slug__iexact=slugify(q))).first()
     if exact:
         return JsonResponse({
-            "results": [_product_to_dict(exact)],
+            "results": [_product_to_dict(exact, include_stock=True)],
             "query": q,
             "exact_match": True,
             "redirect_slug": exact.slug,
@@ -341,7 +553,7 @@ def api_search(request) -> JsonResponse:
     # Single result for multi-word query
     if len(tokens) > 1 and len(products) == 1:
         return JsonResponse({
-            "results": [_product_to_dict(products[0])],
+            "results": [_product_to_dict(products[0], include_stock=True)],
             "query": q,
             "exact_match": True,
             "redirect_slug": products[0].slug,
@@ -349,10 +561,34 @@ def api_search(request) -> JsonResponse:
 
     return JsonResponse({
         **meta,
-        "results": [_product_to_dict(p) for p in products],
+        "results": [_product_to_dict(p, include_stock=True) for p in products],
         "query": q,
         "exact_match": False,
     })
+
+
+@require_GET
+def api_search_suggest(request) -> JsonResponse:
+    """Typeahead suggestions for search. Returns products (and optionally categories) matching q."""
+    q = (request.GET.get("q") or "").strip()[:80]
+    limit = min(int(request.GET.get("limit", 5)), 10)
+
+    if not q:
+        return JsonResponse({"suggestions": []})
+
+    base = Product.objects.filter(is_archived=False, is_published=True)
+    tokens = q.lower().split()
+    qs = base
+    for t in tokens:
+        qs = qs.filter(Q(name__icontains=t) | Q(description__icontains=t))
+    products = list(qs.order_by("name")[:limit])
+
+    suggestions = [
+        {"type": "product", "slug": p.slug, "name": p.name}
+        for p in products
+    ]
+
+    return JsonResponse({"suggestions": suggestions})
 
 
 # ---------------------------------------------------------------------------
@@ -389,7 +625,7 @@ def api_home(request) -> JsonResponse:
     """Homepage data: featured products, highlight card products, shapes, shipping threshold."""
     from django.db.models.functions import Random
 
-    base_qs = Product.objects.filter(is_archived=False, is_published=True)
+    base_qs = Product.objects.filter(is_archived=False, is_published=True).prefetch_related("stock_levels")
 
     featured = base_qs.order_by("-created_at")[:8]
 
@@ -416,13 +652,13 @@ def api_home(request) -> JsonResponse:
 
     threshold_cents = shipping.FREE_SHIPPING_THRESHOLD_CENTS
     return JsonResponse({
-        "featured": [_product_to_dict(p) for p in featured],
+        "featured": [_product_to_dict(p, include_stock=True) for p in featured],
         "limited_drop_product": (
-            _product_to_dict(limited_drop_product) if limited_drop_product else None
+            _product_to_dict(limited_drop_product, include_stock=True) if limited_drop_product else None
         ),
-        "highlights_new": [_product_to_dict(p) for p in highlights_new],
-        "highlights_limited": [_product_to_dict(p) for p in highlights_limited],
-        "highlights_best_sellers": [_product_to_dict(p) for p in best_list],
+        "highlights_new": [_product_to_dict(p, include_stock=True) for p in highlights_new],
+        "highlights_limited": [_product_to_dict(p, include_stock=True) for p in highlights_limited],
+        "highlights_best_sellers": [_product_to_dict(p, include_stock=True) for p in best_list],
         "shapes": SHAPES,
         "free_shipping_threshold_cents": threshold_cents,
         "free_shipping_threshold_formatted": (
@@ -439,9 +675,9 @@ def api_home(request) -> JsonResponse:
 @require_GET
 @cache_page(60 * 30)  # Cache for 30 minutes (config may change more frequently)
 def api_config(request) -> JsonResponse:
-    """Store configuration data (shapes, categories, shipping threshold)."""
+    """Store configuration data (shapes, categories, shipping threshold, feature flags)."""
     threshold_cents = shipping.FREE_SHIPPING_THRESHOLD_CENTS
-    return JsonResponse({
+    resp = {
         "shapes": SHAPES,
         "categories": CATEGORIES,
         "free_shipping_threshold_cents": threshold_cents,
@@ -449,15 +685,32 @@ def api_config(request) -> JsonResponse:
             shipping.format_cents_as_euro(threshold_cents) if threshold_cents else None
         ),
         "show_limited_drop": getattr(django_settings, "LIMITED_DROP_ENABLED", False),
-    })
+        "feature_flags": {
+            "pdp_variants": getattr(django_settings, "FEATURE_PDP_VARIANTS", True),
+            "multi_carrier": getattr(django_settings, "FEATURE_MULTI_CARRIER", True),
+            "b2b_prices": getattr(django_settings, "FEATURE_B2B_PRICES", True),
+            "returns_portal": getattr(django_settings, "FEATURE_RETURNS_PORTAL", True),
+            "wishlist": getattr(django_settings, "FEATURE_WISHLIST", True),
+            "multi_currency": getattr(django_settings, "FEATURE_MULTI_CURRENCY", False),
+        },
+    }
+    if getattr(django_settings, "FEATURE_MULTI_CURRENCY", False):
+        from .models import CurrencyExchangeRate
+        rates = {r.to_currency: float(r.rate) for r in CurrencyExchangeRate.objects.all()}
+        rates["EUR"] = 1.0
+        resp["supported_currencies"] = getattr(django_settings, "SUPPORTED_CURRENCIES", ["EUR", "USD", "GBP"])
+        resp["default_currency"] = getattr(django_settings, "DEFAULT_CURRENCY", "EUR")
+        resp["exchange_rates_eur"] = rates
+    return JsonResponse(resp)
 
 
 @require_GET
 def api_storefront_copy(request) -> JsonResponse:
-    """Public storefront copy (merged defaults + DB overrides). Optional ?area=home|footer|..."""
+    """Public storefront copy (merged defaults + DB overrides). Optional ?area=... and ?locale=en|nl (Phase 3 i18n)."""
     from bo.storefront_copy_utils import get_merged_storefront_copy
     area = request.GET.get("area", "").strip() or None
-    merged = get_merged_storefront_copy(area=area)
+    locale = request.GET.get("locale", "").strip() or "en"
+    merged = get_merged_storefront_copy(area=area, locale=locale)
     return JsonResponse(merged)
 
 
@@ -512,7 +765,7 @@ def api_builder_results(request) -> JsonResponse:
         is_archived=False,
         is_published=True,
         tags__in=tags
-    ).prefetch_related("gallery_images", "variants", "tags").annotate(
+    ).prefetch_related("gallery_images", "variants", "tags", "stock_levels").annotate(
         matching_tag_count=Count("tags", filter=Q(tags__in=tags))
     ).filter(
         matching_tag_count=len(required_tag_slugs)  # Must have all tags
@@ -524,7 +777,7 @@ def api_builder_results(request) -> JsonResponse:
     meta, items = _paginate(qs, request)
     resp = {
         **meta,
-        "results": [_product_to_dict(p, include_variants=True) for p in items]
+        "results": [_product_to_dict(p, include_variants=True, include_stock=True) for p in items]
     }
     return JsonResponse(resp)
 
@@ -542,7 +795,8 @@ def api_auth_me(request) -> JsonResponse:
             "user": None,
         })
 
-    profile_obj = Profile.objects.filter(user=request.user).first()
+    profile_obj = Profile.objects.filter(user=request.user).select_related("customer_group").first()
+    cg = profile_obj.customer_group if profile_obj else None
     return JsonResponse({
         "is_authenticated": True,
         "user": {
@@ -551,6 +805,7 @@ def api_auth_me(request) -> JsonResponse:
             "is_member": profile_obj.is_member if profile_obj else False,
             "is_staff": request.user.is_staff,
             "is_superuser": request.user.is_superuser,
+            "customer_group": {"id": cg.id, "name": cg.name, "slug": cg.slug} if cg else None,
         },
     })
 
@@ -701,6 +956,7 @@ def api_profile(request) -> JsonResponse:
         return JsonResponse({"error": "Authentication required"}, status=401)
 
     profile_obj, _ = Profile.objects.get_or_create(user=request.user)
+    cg = profile_obj.customer_group
     return JsonResponse({
         "email": request.user.email,
         "phone": profile_obj.phone,
@@ -711,6 +967,8 @@ def api_profile(request) -> JsonResponse:
         "shipping_postcode": profile_obj.shipping_postcode,
         "shipping_country": profile_obj.shipping_country or "",
         "is_member": profile_obj.is_member,
+        "customer_group": {"id": cg.id, "name": cg.name, "slug": cg.slug} if cg else None,
+        "preferred_currency": (profile_obj.preferred_currency or "EUR").upper()[:3],
     })
 
 
@@ -728,13 +986,18 @@ def api_profile_update(request) -> JsonResponse:
 
     profile_obj, _ = Profile.objects.get_or_create(user=request.user)
 
-    updatable_fields = ["phone", "shipping_name", "shipping_street", "shipping_city", "shipping_state", "shipping_postcode", "shipping_country"]
+    updatable_fields = ["phone", "shipping_name", "shipping_street", "shipping_city", "shipping_state", "shipping_postcode", "shipping_country", "preferred_currency"]
     update_fields = []
+    supported_currencies = getattr(django_settings, "SUPPORTED_CURRENCIES", ["EUR"])
     for field in updatable_fields:
         if field in data:
             value = (data[field] or "").strip()
             if field == "shipping_country":
                 value = value.upper()[:2]
+            if field == "preferred_currency":
+                value = value.upper()[:3]
+                if value and value not in supported_currencies:
+                    value = "EUR"
             setattr(profile_obj, field, value)
             update_fields.append(field)
 
@@ -785,6 +1048,7 @@ def api_orders(request) -> JsonResponse:
             "total_formatted": order.total_formatted,
             "items": [
                 {
+                    "id": item.id,
                     "product_name": item.product_name,
                     "quantity": item.quantity,
                     "unit_price_cents": item.unit_price_cents,
@@ -798,3 +1062,319 @@ def api_orders(request) -> JsonResponse:
         **meta,
         "orders": results,
     })
+
+
+# ---------------------------------------------------------------------------
+# Returns (RMA)
+# ---------------------------------------------------------------------------
+
+def _return_can_access(request, return_obj: Return) -> bool:
+    """User can only access returns for their own orders."""
+    if not request.user.is_authenticated:
+        return False
+    return return_obj.order.user_id == request.user.id
+
+
+@require_GET
+def api_returns_list(request) -> JsonResponse:
+    """List returns for the authenticated user."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Authentication required"}, status=401)
+
+    qs = Return.objects.filter(order__user=request.user).prefetch_related("items__order_item").order_by("-created_at")
+    meta, items = _paginate(qs, request, per_page=20)
+
+    results = []
+    for r in items:
+        results.append({
+            "id": r.id,
+            "order_id": r.order_id,
+            "status": r.status,
+            "reason": r.reason,
+            "rma_number": r.rma_number or "",
+            "created_at": r.created_at.isoformat(),
+            "updated_at": r.updated_at.isoformat(),
+            "items": [
+                {
+                    "order_item_id": ri.order_item_id,
+                    "product_name": ri.order_item.product_name,
+                    "quantity": ri.quantity,
+                }
+                for ri in r.items.all()
+            ],
+        })
+
+    return JsonResponse({
+        **meta,
+        "returns": results,
+    })
+
+
+@require_POST
+def api_return_create(request) -> JsonResponse:
+    """Create a return request. Body: { order_id, reason, items: [{ order_item_id, quantity }] }."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Authentication required"}, status=401)
+
+    try:
+        data = json.loads(request.body) if request.body else {}
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Invalid JSON"}, status=400)
+
+    order_id = data.get("order_id")
+    if not order_id:
+        return JsonResponse({"error": "order_id is required"}, status=400)
+
+    order = Order.objects.filter(id=order_id, user=request.user).prefetch_related("items").first()
+    if not order:
+        return JsonResponse({"error": "Order not found"}, status=404)
+
+    if order.status != Order.Status.PAID:
+        return JsonResponse({"error": "Only paid orders can be returned"}, status=400)
+
+    reason = (data.get("reason") or "").strip()
+    items_data = data.get("items") or []
+    if not isinstance(items_data, list) or not items_data:
+        return JsonResponse({"error": "At least one item with quantity is required"}, status=400)
+
+    # Build (order_item_id -> quantity); validate order_item belongs to order
+    order_item_ids = {item.id for item in order.items.all()}
+    order_item_qty = {item.id: item.quantity for item in order.items.all()}
+    return_quantities = {}
+    for entry in items_data:
+        oi_id = entry.get("order_item_id")
+        qty = int(entry.get("quantity", 0))
+        if oi_id not in order_item_ids or qty <= 0:
+            continue
+        return_quantities[oi_id] = min(qty, order_item_qty.get(oi_id, 0))
+
+    if not return_quantities:
+        return JsonResponse({"error": "Valid items with quantity required"}, status=400)
+
+    # Generate RMA number
+    from django.db.models import Max
+    year = timezone.now().year
+    prefix = f"RMA-{year}-"
+    last = Return.objects.filter(rma_number__startswith=prefix).aggregate(Max("rma_number"))["rma_number__max"]
+    if last:
+        num = int(last.replace(prefix, "")) + 1
+    else:
+        num = 1
+    rma_number = f"{prefix}{num:04d}"
+
+    return_obj = Return.objects.create(
+        order=order,
+        user=request.user,
+        status=Return.Status.REQUESTED,
+        reason=reason,
+        rma_number=rma_number,
+    )
+    for order_item_id, qty in return_quantities.items():
+        ReturnItem.objects.create(
+            return_request=return_obj,
+            order_item_id=order_item_id,
+            quantity=qty,
+        )
+
+    return JsonResponse({
+        "id": return_obj.id,
+        "rma_number": return_obj.rma_number,
+        "status": return_obj.status,
+    }, status=201)
+
+
+@require_GET
+def api_return_detail(request, return_id: int) -> JsonResponse:
+    """Get a single return by ID (must belong to user's order)."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Authentication required"}, status=401)
+
+    return_obj = Return.objects.filter(id=return_id).prefetch_related("items__order_item").first()
+    if not return_obj:
+        return JsonResponse({"error": "Return not found"}, status=404)
+    if return_obj.order.user_id != request.user.id:
+        return JsonResponse({"error": "Not found"}, status=404)
+
+    return JsonResponse({
+        "id": return_obj.id,
+        "order_id": return_obj.order_id,
+        "status": return_obj.status,
+        "reason": return_obj.reason,
+        "rma_number": return_obj.rma_number or "",
+        "created_at": return_obj.created_at.isoformat(),
+        "updated_at": return_obj.updated_at.isoformat(),
+        "items": [
+            {
+                "order_item_id": ri.order_item_id,
+                "product_name": ri.order_item.product_name,
+                "quantity": ri.quantity,
+            }
+            for ri in return_obj.items.all()
+        ],
+    })
+
+
+# ---------------------------------------------------------------------------
+# Wishlist
+# ---------------------------------------------------------------------------
+
+@require_GET
+def api_wishlist(request) -> JsonResponse:
+    """List wishlist product IDs and product summaries (authenticated)."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Authentication required"}, status=401)
+
+    items = Wishlist.objects.filter(user=request.user).select_related("product").order_by("-created_at")
+    product_ids = [w.product_id for w in items]
+    products = [_product_to_dict(w.product) for w in items if w.product and not w.product.is_archived and w.product.is_published]
+
+    return JsonResponse({
+        "product_ids": product_ids,
+        "products": products,
+    })
+
+
+@require_POST
+def api_wishlist_add(request, product_id: int) -> JsonResponse:
+    """Add product to wishlist (authenticated)."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Authentication required"}, status=401)
+
+    product = Product.objects.filter(id=product_id, is_archived=False, is_published=True).first()
+    if not product:
+        return JsonResponse({"error": "Product not found"}, status=404)
+
+    Wishlist.objects.get_or_create(user=request.user, product=product)
+    return JsonResponse({"success": True, "product_id": product_id})
+
+
+@require_POST
+def api_wishlist_remove(request, product_id: int) -> JsonResponse:
+    """Remove product from wishlist (authenticated)."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Authentication required"}, status=401)
+
+    Wishlist.objects.filter(user=request.user, product_id=product_id).delete()
+    return JsonResponse({"success": True})
+
+
+# ---------------------------------------------------------------------------
+# Blog / Angler resources
+# ---------------------------------------------------------------------------
+
+@require_GET
+def api_blog_list(request) -> JsonResponse:
+    """List published blog posts (for /blog page)."""
+    from django.utils import timezone
+    now = timezone.now()
+    qs = BlogPost.objects.filter(is_published=True, published_at__lte=now).order_by("-published_at")
+    meta, items = _paginate(qs, request, per_page=10)
+    posts = [
+        {
+            "id": p.id,
+            "title": p.title,
+            "slug": p.slug,
+            "excerpt": p.excerpt,
+            "published_at": p.published_at.isoformat() if p.published_at else None,
+        }
+        for p in items
+    ]
+    return JsonResponse({**meta, "posts": posts})
+
+
+@require_GET
+def api_blog_detail(request, slug: str) -> JsonResponse:
+    """Single blog post (for /blog/[slug])."""
+    post = BlogPost.objects.filter(slug=slug, is_published=True).first()
+    if not post:
+        return JsonResponse({"error": "Not found"}, status=404)
+    from django.utils import timezone
+    if post.published_at and post.published_at > timezone.now():
+        return JsonResponse({"error": "Not found"}, status=404)
+    return JsonResponse({
+        "id": post.id,
+        "title": post.title,
+        "slug": post.slug,
+        "excerpt": post.excerpt,
+        "body": post.body,
+        "published_at": post.published_at.isoformat() if post.published_at else None,
+        "updated_at": post.updated_at.isoformat(),
+    })
+
+
+# ---------------------------------------------------------------------------
+# Subscriptions (Phase 3: recurring products; wire Stripe Billing later)
+# ---------------------------------------------------------------------------
+
+@require_GET
+def api_subscriptions_list(request) -> JsonResponse:
+    """List current user's subscriptions (authenticated)."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Authentication required"}, status=401)
+    items = Subscription.objects.filter(user=request.user).select_related("product").order_by("-created_at")
+    subs = [
+        {
+            "id": s.id,
+            "product_id": s.product_id,
+            "product_name": s.product.name,
+            "product_slug": s.product.slug,
+            "status": s.status,
+            "quantity": s.quantity,
+            "current_period_end": s.current_period_end.isoformat() if s.current_period_end else None,
+            "created_at": s.created_at.isoformat(),
+        }
+        for s in items
+    ]
+    return JsonResponse({"subscriptions": subs})
+
+
+@require_POST
+def api_subscription_create(request) -> JsonResponse:
+    """Create a subscription (authenticated). Stub: creates record; wire to Stripe Billing for payment."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Authentication required"}, status=401)
+    try:
+        data = json.loads(request.body) if request.body else {}
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Invalid JSON"}, status=400)
+    product_id = data.get("product_id")
+    quantity = max(1, int(data.get("quantity", 1)))
+    if not product_id:
+        return JsonResponse({"error": "product_id required"}, status=400)
+    product = Product.objects.filter(id=product_id, is_archived=False, is_published=True, is_subscription=True).first()
+    if not product:
+        return JsonResponse({"error": "Subscription product not found"}, status=404)
+    sub, created = Subscription.objects.get_or_create(
+        user=request.user,
+        product=product,
+        status=Subscription.Status.ACTIVE,
+        defaults={"quantity": quantity},
+    )
+    if not created:
+        sub.quantity = quantity
+        sub.save(update_fields=["quantity", "updated_at"])
+    return JsonResponse({
+        "id": sub.id,
+        "product_id": sub.product_id,
+        "status": sub.status,
+        "quantity": sub.quantity,
+        "message": "Subscription created. Payment will be set up via Stripe Billing when configured.",
+    }, status=201)
+
+
+# ---------------------------------------------------------------------------
+# Newsletter (email marketing / ESP sync)
+# ---------------------------------------------------------------------------
+
+@require_POST
+def api_newsletter_subscribe(request) -> JsonResponse:
+    """Subscribe email to newsletter. Can be synced to Klaviyo/ESP later."""
+    try:
+        data = json.loads(request.body) if request.body else {}
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Invalid JSON"}, status=400)
+    email = (data.get("email") or "").strip().lower()
+    if not email or "@" not in email:
+        return JsonResponse({"error": "Valid email required"}, status=400)
+    NewsletterSubscriber.objects.get_or_create(defaults={"email": email}, email=email)
+    return JsonResponse({"success": True, "message": "Subscribed."})

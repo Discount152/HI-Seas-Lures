@@ -7,6 +7,7 @@ import type { PaginatedResponse, Product, TagsByCategory } from "@/lib/api";
 import { fetchProducts, fetchTags } from "@/lib/api";
 import ProductCard from "@/components/ProductCard";
 import ShopSidebar, { type FilterParams } from "./ShopSidebar";
+import { useCurrency } from "@/contexts/CurrencyContext";
 import { Filter } from "lucide-react";
 
 export type ShopPreset = "default" | "new_arrivals" | "best_sellers_14d";
@@ -93,6 +94,7 @@ export default function ShopPLP({ preset }: Props) {
 function ShopPLPContent({ preset }: Props) {
   const searchParams = useSearchParams();
   const filter = parseFilterParams(searchParams);
+  const currencyCtx = useCurrency();
 
   const [data, setData] = useState<PaginatedResponse<Product> | null>(null);
   const [tags, setTags] = useState<TagsByCategory | null>(null);
@@ -102,12 +104,13 @@ function ShopPLPContent({ preset }: Props) {
   useEffect(() => {
     setLoading(true);
     const params = buildParams(preset, filter);
+    if (currencyCtx?.multiCurrencyEnabled && currencyCtx.currency) params.currency = currencyCtx.currency;
     fetchProducts(params)
       .then(setData)
       .catch(console.error)
       .finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset, filter.shape, filter.water_type, filter.species.join(","), filter.depth_current.join(","), filter.sort, filter.page]);
+  }, [preset, filter.shape, filter.water_type, filter.species.join(","), filter.depth_current.join(","), filter.sort, filter.page, currencyCtx?.currency]);
 
   useEffect(() => {
     if (preset === "default") {

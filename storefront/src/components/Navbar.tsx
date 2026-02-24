@@ -9,6 +9,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { NavbarSearch } from "@/components/navbar/NavbarSearch";
 import { NavbarUserMenu } from "@/components/navbar/NavbarUserMenu";
 import { NavbarShopDropdown } from "@/components/navbar/NavbarShopDropdown";
+import { CurrencySwitcher } from "@/components/navbar/CurrencySwitcher";
+import { LanguageSwitcher } from "@/components/navbar/LanguageSwitcher";
 
 const SHAPES = [
   { slug: "curly_tail_grub", name: "Curly Tail Grub" },
@@ -76,6 +78,9 @@ export default function Navbar() {
             <Link href="/limited" className="hover:opacity-80 py-3 min-h-[44px] flex items-center">
               Limited
             </Link>
+            <Link href="/help" className="hover:opacity-80 py-3 min-h-[44px] flex items-center">
+              Help
+            </Link>
             <Link href="/contact" className="hover:opacity-80 py-3 min-h-[44px] flex items-center">
               Contact
             </Link>
@@ -89,6 +94,8 @@ export default function Navbar() {
 
           {/* Desktop right icons */}
           <div className="hidden md:flex items-center gap-2 text-white shrink-0 pr-6">
+            <LanguageSwitcher />
+            <CurrencySwitcher />
             <NavbarSearch />
             <NavbarUserMenu />
 
@@ -211,6 +218,9 @@ export default function Navbar() {
               </Link>
               <Link href="/about" className="text-white/60 min-h-[44px] flex items-center py-3 border-b border-white/5" onClick={() => setMobileOpen(false)}>
                 About us
+              </Link>
+              <Link href="/help" className="text-white min-h-[44px] flex items-center py-3 border-b border-white/5" onClick={() => setMobileOpen(false)}>
+                Help
               </Link>
               <Link href="/contact" className="text-white min-h-[44px] flex items-center py-3 border-b border-white/5" onClick={() => setMobileOpen(false)}>
                 Contact

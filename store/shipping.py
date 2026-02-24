@@ -1,11 +1,15 @@
 """
 Shipping calculation: PostNL domestic rates for Netherlands (NL) only.
 Other countries use a flat international rate in checkout.
-Rates are approximate and can be adjusted as needed.
+Multi-carrier: get_shipping_options() returns a list of options (carrier, label, price_cents, eta)
+for checkout to display; PostNL remains default for NL.
 """
 
 import re
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
+
+# International flat rate when not NL (in cents)
+INTERNATIONAL_FLAT_RATE_CENTS = 1500
 
 # Dutch postcode regex: 4 digits + optional space + 2 letters
 DUTCH_POSTCODE_REGEX = re.compile(r'^[1-9][0-9]{3}\s?[A-Za-z]{2}$')
@@ -38,6 +42,65 @@ def normalize_postcode(postcode: str) -> str:
     """Normalize postcode to standard format (1234AB - no space, uppercase)."""
     cleaned = postcode.strip().upper().replace(" ", "")
     return f"{cleaned[:4]} {cleaned[4:]}"  # Add space back: "1234 AB"
+
+
+def get_shipping_options(
+    total_weight_grams: int,
+    subtotal_cents: int,
+    country_code: str,
+    postcode: str = "",
+) -> List[dict]:
+    """
+    Return list of shipping options for given address.
+    Each option: {"carrier": str, "label": str, "price_cents": int, "eta_days": int | None}.
+    For NL: PostNL options (and optional DHL); for others: international option(s).
+    """
+    country = (country_code or "").strip().upper()[:2]
+    options: List[dict] = []
+
+    if country == "NL":
+        if not validate_dutch_postcode(postcode):
+            raise ValueError("For Netherlands, use postcode format: 4 digits, 2 letters (e.g. 1234 AB).")
+        if FREE_SHIPPING_THRESHOLD_CENTS > 0 and subtotal_cents >= FREE_SHIPPING_THRESHOLD_CENTS:
+            options.append({
+                "carrier": "postnl",
+                "label": "PostNL (free shipping)",
+                "price_cents": 0,
+                "eta_days": 2,
+            })
+        else:
+            for max_weight, price_cents, description in SHIPPING_RATES:
+                if total_weight_grams <= max_weight:
+                    options.append({
+                        "carrier": "postnl",
+                        "label": f"PostNL — {description}",
+                        "price_cents": price_cents,
+                        "eta_days": 2,
+                    })
+                    break
+            else:
+                _, price_cents, description = SHIPPING_RATES[-1]
+                options.append({
+                    "carrier": "postnl",
+                    "label": f"PostNL — {description}",
+                    "price_cents": price_cents,
+                    "eta_days": 2,
+                })
+        # Optional second carrier for NL (same logic, different label/price for "express")
+        options.append({
+            "carrier": "dhl",
+            "label": "DHL Express (1–2 business days)",
+            "price_cents": options[0]["price_cents"] + 350 if options[0]["price_cents"] > 0 else 590,
+            "eta_days": 1,
+        })
+    else:
+        options.append({
+            "carrier": "international",
+            "label": "International delivery",
+            "price_cents": INTERNATIONAL_FLAT_RATE_CENTS,
+            "eta_days": 5,
+        })
+    return options
 
 
 def calculate_shipping_cost(

@@ -1,16 +1,19 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { fetchStorefrontCopy, type StorefrontCopyMap } from "@/lib/api";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 const CopyContext = createContext<StorefrontCopyMap | null>(null);
 
 export function CopyProvider({ children }: { children: ReactNode }) {
+  const { locale, hydrated } = useLanguage();
   const [copy, setCopy] = useState<StorefrontCopyMap>({});
 
   useEffect(() => {
+    if (!hydrated) return;
     let cancelled = false;
-    fetchStorefrontCopy()
+    fetchStorefrontCopy({ locale })
       .then((data) => {
         if (!cancelled) setCopy(data);
       })
@@ -20,7 +23,7 @@ export function CopyProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [locale, hydrated]);
 
   return <CopyContext.Provider value={copy}>{children}</CopyContext.Provider>;
 }

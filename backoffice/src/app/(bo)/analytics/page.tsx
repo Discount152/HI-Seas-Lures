@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { Download, RefreshCw } from "lucide-react";
 import PageHeader from "@/components/bo/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { getOrdersSummary, getCustomersSummary, getFinanceSummary } from "@/lib/metrics";
+import { getOrdersSummary, getCustomersSummary, getFinanceSummary, getAnalyticsFeed } from "@/lib/metrics";
 import { useCurrency } from "@/contexts/CurrencyContext";
 
 /** Phase 6: Analytics & Reports — filtered views on existing aggregates. */
@@ -80,6 +80,7 @@ export default function AnalyticsPage() {
       )}
 
       {!isLoading && (ordersSummary || customersSummary || financeSummary) && (
+        <>
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <Card>
             <CardHeader><CardTitle className="text-sm">Orders ({rangeLabel})</CardTitle></CardHeader>
@@ -121,6 +122,49 @@ export default function AnalyticsPage() {
             </CardContent>
           </Card>
         </div>
+
+        <Card className="mt-6">
+          <CardHeader>
+            <CardTitle className="text-sm">Data feed &amp; reports</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-gray-600">
+              Export combined analytics as JSON for BI tools or custom reports. Use the same date range as above.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={async () => {
+                  const to = new Date();
+                  const from = new Date();
+                  if (range === "7d") from.setDate(from.getDate() - 7);
+                  else if (range === "14d") from.setDate(from.getDate() - 14);
+                  else if (range === "90d") from.setDate(from.getDate() - 90);
+                  else from.setDate(from.getDate() - 30);
+                  const date_from = from.toISOString().split("T")[0];
+                  const date_to = to.toISOString().split("T")[0];
+                  const { status, data } = await getAnalyticsFeed({ date_from, date_to });
+                  if (status === 200 && data && !("error" in data)) {
+                    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+                    const a = document.createElement("a");
+                    a.href = URL.createObjectURL(blob);
+                    a.download = `analytics-feed-${date_from}-${date_to}.json`;
+                    a.click();
+                    URL.revokeObjectURL(a.href);
+                  }
+                }}
+              >
+                <Download className="h-4 w-4 mr-1" />
+                Export JSON
+              </Button>
+            </div>
+            <p className="text-xs text-gray-500">
+              Custom reports: Sales by product, cohort analysis — coming soon. Use the dashboard and Orders/Finance pages for now.
+            </p>
+          </CardContent>
+        </Card>
+        </>
       )}
     </div>
   );

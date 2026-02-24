@@ -10,6 +10,7 @@ import {
   Newsletter,
   TrustBar,
   ValueSection,
+  YouMayLike,
 } from "@/features/home";
 
 export default function HomePage() {
@@ -60,6 +61,7 @@ export default function HomePage() {
           </div>
         </section>
       )}
+      <YouMayLike />
       <ValueSection />
       <Newsletter />
     </div>

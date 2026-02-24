@@ -3,7 +3,7 @@ import re
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.core.validators import RegexValidator, MinValueValidator
+from django.core.validators import RegexValidator, MinValueValidator, MaxValueValidator
 from django.db import models
 
 User = get_user_model()
@@ -57,8 +57,81 @@ class Profile(models.Model):
     # Membership
     is_member = models.BooleanField(default=False)
     
+    # B2B: customer group for wholesale/tiered pricing (optional)
+    customer_group = models.ForeignKey(
+        "CustomerGroup",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="profiles",
+    )
+    # Multi-currency: preferred display/payment currency (e.g. EUR, USD)
+    preferred_currency = models.CharField(max_length=3, default="EUR", blank=True)
+    
     def __str__(self):
         return f"Profile for {self.user.email}"
+
+
+class CurrencyExchangeRate(models.Model):
+    """Exchange rate from base currency (EUR) to target. Rate = 1 EUR = rate units of to_currency."""
+    to_currency = models.CharField(max_length=3, unique=True, db_index=True)
+    rate = models.DecimalField(max_digits=12, decimal_places=6, help_text="1 EUR = rate units of to_currency")
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        verbose_name = "Currency exchange rate"
+        verbose_name_plural = "Currency exchange rates"
+    
+    def __str__(self):
+        return f"1 EUR = {self.rate} {self.to_currency}"
+
+
+class CustomerGroup(models.Model):
+    """B2B customer group (e.g. wholesale) for tiered pricing."""
+    name = models.CharField(max_length=80)
+    slug = models.SlugField(max_length=80, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        ordering = ["name"]
+    
+    def __str__(self):
+        return self.name
+
+
+class TieredPrice(models.Model):
+    """Per-product, per-group tiered/wholesale price (min quantity → price in cents)."""
+    product = models.ForeignKey(
+        "Product",
+        on_delete=models.CASCADE,
+        related_name="tiered_prices",
+    )
+    customer_group = models.ForeignKey(
+        CustomerGroup,
+        on_delete=models.CASCADE,
+        related_name="tiered_prices",
+    )
+    min_quantity = models.PositiveIntegerField(
+        default=1,
+        validators=[MinValueValidator(1)],
+        help_text="Minimum quantity for this price tier",
+    )
+    price_cents = models.PositiveIntegerField(
+        validators=[MinValueValidator(1)],
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        ordering = ["customer_group", "min_quantity"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["product", "customer_group", "min_quantity"],
+                name="uniq_tiered_product_group_minqty",
+            ),
+        ]
+    
+    def __str__(self):
+        return f"{self.product.name} @ {self.customer_group.slug} qty>={self.min_quantity}: €{self.price_cents/100:.2f}"
 
 
 class ProductTag(models.Model):
@@ -121,6 +194,8 @@ class Product(models.Model):
     is_published = models.BooleanField(default=False, db_index=True)
     is_limited_drop = models.BooleanField(default=False, db_index=True)
     limited_drop_released_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    # Phase 3: recurring subscription product (e.g. Lure of the month)
+    is_subscription = models.BooleanField(default=False, db_index=True)
     # Dutch VAT rate (percent): 0, 9, 21. Used for invoices and VAT reports.
     vat_rate = models.PositiveSmallIntegerField(
         default=21,
@@ -335,6 +410,36 @@ class StockMovement(models.Model):
         return f"{self.get_movement_type_display()}: {delta_sign}{self.quantity_delta} units ({sku})"
 
 
+class PromoCode(models.Model):
+    """Promo/coupon code for cart discount. Applied at checkout."""
+    class DiscountType(models.TextChoices):
+        PERCENT = "percent", "Percentage"
+        FIXED = "fixed", "Fixed amount (cents)"
+
+    code = models.CharField(max_length=64, unique=True, db_index=True)
+    discount_type = models.CharField(max_length=20, choices=DiscountType.choices, default=DiscountType.PERCENT)
+    amount = models.PositiveIntegerField(help_text="Percent (1-100) or fixed amount in cents")
+    valid_from = models.DateTimeField(null=True, blank=True)
+    valid_until = models.DateTimeField(null=True, blank=True)
+    is_active = models.BooleanField(default=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Promo code"
+        verbose_name_plural = "Promo codes"
+
+    def __str__(self):
+        return f"{self.code} ({self.get_discount_type_display()})"
+
+    def discount_for_subtotal(self, subtotal_cents: int) -> int:
+        """Return discount in cents for given subtotal. Cap at subtotal for fixed."""
+        if self.discount_type == self.DiscountType.PERCENT:
+            return min(subtotal_cents * self.amount // 100, subtotal_cents)
+        return min(self.amount, subtotal_cents)
+
+
 class Order(models.Model):
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"
@@ -415,6 +520,74 @@ class OrderItem(models.Model):
         return f"{self.quantity}x {self.product_name}"
 
 
+class Subscription(models.Model):
+    """Recurring subscription (e.g. Lure of the month). Wire to Stripe Billing or ReCharge later."""
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        PAUSED = "paused", "Paused"
+        CANCELLED = "cancelled", "Cancelled"
+        PAST_DUE = "past_due", "Past due"
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="subscriptions")
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="subscriptions")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE, db_index=True)
+    quantity = models.PositiveIntegerField(default=1)
+    stripe_subscription_id = models.CharField(max_length=255, blank=True, db_index=True)
+    current_period_end = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["user", "status"], name="store_sub_user_status_idx")]
+
+    def __str__(self):
+        return f"{self.user.email} — {self.product.name} ({self.status})"
+
+
+class Return(models.Model):
+    """Customer return request (RMA) for an order."""
+    class Status(models.TextChoices):
+        REQUESTED = "requested", "Requested"
+        APPROVED = "approved", "Approved"
+        RECEIVED = "received", "Received"
+        REFUNDED = "refunded", "Refunded"
+        REJECTED = "rejected", "Rejected"
+
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="returns")
+    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="returns")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.REQUESTED, db_index=True)
+    reason = models.TextField(blank=True)
+    rma_number = models.CharField(max_length=32, unique=True, blank=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Return"
+        verbose_name_plural = "Returns"
+
+    def __str__(self):
+        return f"Return {self.rma_number or self.id} ({self.order_id})"
+
+
+class ReturnItem(models.Model):
+    """Line item in a return (references order item and quantity to return)."""
+    return_request = models.ForeignKey(Return, on_delete=models.CASCADE, related_name="items")
+    order_item = models.ForeignKey(OrderItem, on_delete=models.PROTECT, related_name="return_items")
+    quantity = models.PositiveIntegerField()
+
+    class Meta:
+        verbose_name = "Return item"
+        verbose_name_plural = "Return items"
+        constraints = [
+            models.UniqueConstraint(fields=["return_request", "order_item"], name="uniq_returnitem_return_orderitem"),
+        ]
+
+    def __str__(self):
+        return f"{self.quantity}x {self.order_item.product_name}"
+
+
 class ProductVariant(models.Model):
     """Color variants for products with variant-specific images."""
     product = models.ForeignKey(
@@ -463,6 +636,102 @@ class ProductImage(models.Model):
 
     def __str__(self):
         return f"Image for {self.product.name}"
+
+
+class Wishlist(models.Model):
+    """User wishlist (saved products)."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="wishlist_items")
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="wishlist_entries")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "product"], name="uniq_wishlist_user_product"),
+        ]
+        verbose_name = "Wishlist item"
+        verbose_name_plural = "Wishlist items"
+
+    def __str__(self):
+        return f"{self.user.email} — {self.product.name}"
+
+
+class Review(models.Model):
+    """User review for a product (rating, title, body); moderated via status."""
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.CASCADE,
+        related_name="reviews"
+    )
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="product_reviews"
+    )
+    rating = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(5)],
+        help_text="1-5 stars",
+    )
+    title = models.CharField(max_length=200, blank=True)
+    body = models.TextField(blank=True)
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["product", "status"]),
+        ]
+        verbose_name = "Product review"
+        verbose_name_plural = "Product reviews"
+
+    def __str__(self):
+        return f"Review by {self.user.email} for {self.product.name} ({self.rating}★)"
+
+
+class BlogPost(models.Model):
+    """Simple blog / Angler resources; can be replaced by headless CMS later."""
+    title = models.CharField(max_length=200)
+    slug = models.SlugField(max_length=220, unique=True)
+    excerpt = models.TextField(blank=True)
+    body = models.TextField(blank=True)
+    is_published = models.BooleanField(default=False, db_index=True)
+    published_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-published_at", "-created_at"]
+        verbose_name = "Blog post"
+        verbose_name_plural = "Blog posts"
+
+    def __str__(self):
+        return self.title
+
+
+class NewsletterSubscriber(models.Model):
+    """Email captured from storefront newsletter signup; can be synced to ESP (Klaviyo, etc.)."""
+    email = models.EmailField(unique=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Newsletter subscriber"
+        verbose_name_plural = "Newsletter subscribers"
+
+    def __str__(self):
+        return self.email
 
 
 class VisitorDay(models.Model):

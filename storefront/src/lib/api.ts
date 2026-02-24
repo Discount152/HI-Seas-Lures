@@ -8,6 +8,14 @@ import { djangoBaseUrl, getCsrfToken } from "./django";
 // Types
 // ---------------------------------------------------------------------------
 
+export type ProductVariant = {
+  id: number;
+  color_name: string;
+  color_hex: string;
+  image_url: string;
+  is_default: boolean;
+};
+
 export type Product = {
   id: number;
   name: string;
@@ -25,7 +33,23 @@ export type Product = {
   images?: ProductImage[];
   category?: Category | null;
   related?: Product[];
+  variants?: ProductVariant[];
+  review_rating_avg?: number | null;
+  review_count?: number;
+  /** B2B: when user is in a customer group with tiered pricing */
+  tiered_prices?: { min_quantity: number; price_cents: number }[];
+  wholesale_price_cents?: number;
+  wholesale_price_formatted?: string;
+  is_subscription?: boolean;
+  /** From API when include_stock=true. null = no StockLevel for "main" yet → treat as out of stock. */
+  available_quantity?: number | null;
 };
+
+/** Out of stock when available_quantity is null (no stock level) or <= 0. */
+export function isOutOfStock(product: Product): boolean {
+  const q = product.available_quantity;
+  return q == null || q <= 0;
+}
 
 export type ProductImage = {
   id?: number;
@@ -68,6 +92,10 @@ export type CartItem = {
   line_total_formatted: string;
   image_url: string;
   weight_grams: number;
+  // when line is for a specific variant
+  variant_id?: number;
+  variant_display_name?: string;
+  variant_image_url?: string;
 };
 
 export type CartData = {
@@ -112,11 +140,29 @@ export type OrderSummary = {
   total_cents: number;
   total_formatted: string;
   items: {
+    id: number;
     product_name: string;
     quantity: number;
     unit_price_cents: number;
     line_total_cents: number;
   }[];
+};
+
+export type ReturnItemSummary = {
+  order_item_id: number;
+  product_name: string;
+  quantity: number;
+};
+
+export type ReturnSummary = {
+  id: number;
+  order_id: number;
+  status: string;
+  reason: string;
+  rma_number: string;
+  created_at: string;
+  updated_at: string;
+  items: ReturnItemSummary[];
 };
 
 export type HomeData = {
@@ -131,12 +177,26 @@ export type HomeData = {
   show_limited_drop: boolean;
 };
 
+export type FeatureFlags = {
+  pdp_variants: boolean;
+  multi_carrier: boolean;
+  b2b_prices: boolean;
+  returns_portal: boolean;
+  wishlist: boolean;
+  multi_currency?: boolean;
+};
+
 export type StoreConfig = {
   shapes: Shape[];
   categories: Category[];
   free_shipping_threshold_cents: number;
   free_shipping_threshold_formatted: string | null;
   show_limited_drop: boolean;
+  feature_flags?: FeatureFlags;
+  /** Phase 3: when FEATURE_MULTI_CURRENCY is on */
+  supported_currencies?: string[];
+  default_currency?: string;
+  exchange_rates_eur?: Record<string, number>;
 };
 
 // ---------------------------------------------------------------------------
@@ -215,12 +275,14 @@ async function patch<T>(path: string, body: unknown): Promise<T> {
 // Store config
 export const fetchConfig = () => get<StoreConfig>("/api/config/");
 
-/** Storefront copy (headings, CTAs). Returns {} on failure so UI can use fallbacks. */
+/** Storefront copy (headings, CTAs). Returns {} on failure so UI can use fallbacks. Locale for i18n (Phase 3). */
 export type StorefrontCopyMap = Record<string, string>;
-export async function fetchStorefrontCopy(params?: { area?: string }): Promise<StorefrontCopyMap> {
-  const path = params?.area
-    ? `/api/storefront-copy/?area=${encodeURIComponent(params.area)}`
-    : "/api/storefront-copy/";
+export async function fetchStorefrontCopy(params?: { area?: string; locale?: string }): Promise<StorefrontCopyMap> {
+  const search = new URLSearchParams();
+  if (params?.area) search.set("area", params.area);
+  if (params?.locale) search.set("locale", params.locale);
+  const qs = search.toString();
+  const path = qs ? `/api/storefront-copy/?${qs}` : "/api/storefront-copy/";
   try {
     return await get<StorefrontCopyMap>(path);
   } catch {
@@ -237,10 +299,47 @@ export function fetchProducts(params?: Record<string, string>) {
   return get<PaginatedResponse<Product>>(`/api/products/${qs}`);
 }
 
-export const fetchProduct = (slug: string) =>
-  get<Product & { images: ProductImage[]; category: Category | null; related: Product[] }>(
-    `/api/products/${slug}/`
-  );
+export function fetchProduct(slug: string, options?: { currency?: string }) {
+  const path = options?.currency
+    ? `/api/products/${encodeURIComponent(slug)}/?currency=${encodeURIComponent(options.currency)}`
+    : `/api/products/${encodeURIComponent(slug)}/`;
+  return get<Product & { images: ProductImage[]; category: Category | null; related: Product[] }>(path);
+}
+
+export type ProductReview = {
+  id: number;
+  user_display: string;
+  rating: number;
+  title: string;
+  body: string;
+  created_at: string;
+};
+
+export type ProductReviewsResponse = {
+  reviews: ProductReview[];
+  page: number;
+  num_pages: number;
+  count: number;
+  has_next: boolean;
+  has_previous: boolean;
+};
+
+export const fetchProductReviews = (slug: string, page = 1) =>
+  get<ProductReviewsResponse>(`/api/products/${encodeURIComponent(slug)}/reviews/?page=${page}`);
+
+export type CreateReviewPayload = { product_slug: string; rating: number; title?: string; body?: string };
+
+export function createReview(payload: CreateReviewPayload) {
+  return post<{
+    id: number;
+    rating: number;
+    title: string;
+    body: string;
+    status: string;
+    created_at: string;
+    message: string;
+  }>("/api/reviews/create/", payload);
+}
 
 // Builder results (water type + species + depth/current)
 export function fetchBuilderResults(params: {
@@ -269,10 +368,28 @@ export const fetchCategories = () =>
 export const fetchCategory = (slug: string) =>
   get<{ category: Category; products: Product[] }>(`/api/categories/${slug}/`);
 
+/** You-may-like: optional productId or slug for related products; no arg = curated (e.g. best sellers). */
+export function fetchRecommendations(options?: { productId?: number; slug?: string; limit?: number }) {
+  const params = new URLSearchParams();
+  if (options?.productId != null) params.set("product_id", String(options.productId));
+  if (options?.slug) params.set("slug", options.slug);
+  if (options?.limit != null) params.set("limit", String(options.limit));
+  const qs = params.toString();
+  const path = qs ? `/api/recommendations/?${qs}` : "/api/recommendations/";
+  return get<{ results: Product[] }>(path);
+}
+
 // Search
 export const fetchSearch = (query: string) =>
   get<{ results: Product[]; query: string; exact_match?: boolean; redirect_slug?: string }>(
     `/api/search/?q=${encodeURIComponent(query)}`
+  );
+
+export type SearchSuggestion = { type: string; slug: string; name: string };
+
+export const fetchSearchSuggest = (query: string, limit = 5) =>
+  get<{ suggestions: SearchSuggestion[] }>(
+    `/api/search/suggest/?q=${encodeURIComponent(query)}&limit=${limit}`
   );
 
 // Limited drops
@@ -284,36 +401,56 @@ export function fetchLimitedDrops(params?: Record<string, string>) {
 // Cart
 export const fetchCart = () => get<CartData>("/cart/data/");
 
-export function addToCart(productId: number, qty: number = 1) {
+export function applyCoupon(code: string) {
+  return post<{ success: boolean; code: string; discountCents: number }>("/cart/apply-coupon/", { code });
+}
+
+export function removeCoupon() {
+  return post<{ success: boolean }>("/cart/remove-coupon/", {});
+}
+
+export function addToCart(productId: number, qty: number = 1, variantId?: number) {
   const form = new FormData();
   form.append("qty", String(qty));
+  if (variantId != null) form.append("variant_id", String(variantId));
   return postForm<CartData>(`/cart/add/${productId}/`, form);
 }
 
-export function updateCartItem(productId: number, qty: number) {
+export function updateCartItem(productId: number, qty: number, variantId?: number) {
   const form = new FormData();
   form.append("qty", String(qty));
+  if (variantId != null) form.append("variant_id", String(variantId));
   return postForm<CartData>(`/cart/update/${productId}/`, form);
 }
 
-export function removeCartItem(productId: number) {
-  // Need to send as POST with CSRF
+export function removeCartItem(productId: number, variantId?: number) {
   const fd = new FormData();
+  if (variantId != null) fd.append("variant_id", String(variantId));
   return postForm<CartData>(`/cart/remove/${productId}/`, fd);
 }
 
-export const estimateShipping = (postcode: string) =>
-  post<{
-    success: boolean;
-    postcode?: string;
-    shipping_cents?: number;
-    shipping_formatted?: string;
-    shipping_description?: string;
-    subtotal_cents?: number;
-    total_cents?: number;
-    total_formatted?: string;
-    error?: string;
-  }>("/cart/estimate-shipping/", { postcode });
+export type ShippingOption = {
+  carrier: string;
+  label: string;
+  price_cents: number;
+  eta_days: number | null;
+};
+
+export type EstimateShippingResponse = {
+  success: boolean;
+  postcode?: string;
+  shipping_cents?: number;
+  shipping_formatted?: string;
+  shipping_description?: string;
+  subtotal_cents?: number;
+  total_cents?: number;
+  total_formatted?: string;
+  options?: ShippingOption[];
+  error?: string;
+};
+
+export const estimateShipping = (postcode: string, country: string) =>
+  post<EstimateShippingResponse>("/cart/estimate-shipping/", { postcode, country });
 
 // Checkout
 export const initPaymentIntent = () =>
@@ -322,11 +459,34 @@ export const initPaymentIntent = () =>
     paymentIntentId: string;
     discountCents: number;
     isMember: boolean;
+    taxCents?: number;
+    appliedCouponCode?: string;
     customerSessionClientSecret?: string;
   }>("/checkout/init-payment/", {});
 
-export const updatePaymentIntent = (postcode: string) =>
-  post<{ success: boolean; total_cents: number }>("/checkout/update-payment/", { postcode });
+export const updatePaymentIntent = (data: {
+  postcode: string;
+  country: string;
+  shipping_cents?: number;
+}) =>
+  post<{ success: boolean; total_cents: number }>("/checkout/update-payment/", data);
+
+export type AddressSuggestion = {
+  shipping_street?: string;
+  shipping_city?: string;
+  shipping_postcode?: string;
+  shipping_country?: string;
+  shipping_state?: string;
+};
+
+export const validateAddress = (data: {
+  shipping_street?: string;
+  shipping_city?: string;
+  postcode?: string;
+  country?: string;
+  shipping_state?: string;
+}) =>
+  post<{ suggested: AddressSuggestion | null }>("/checkout/validate-address/", data);
 
 export const createOrder = (data: {
   email: string;
@@ -338,6 +498,36 @@ export const createOrder = (data: {
   postcode: string;
   country: string;
 }) => post<{ orderId: number }>("/checkout/create-order/", data);
+
+export const subscribeNewsletter = (email: string) =>
+  post<{ success: boolean; message?: string }>("/api/newsletter/subscribe/", { email });
+
+// Subscriptions (Phase 3)
+export type SubscriptionSummary = {
+  id: number;
+  product_id: number;
+  product_name: string;
+  product_slug: string;
+  status: string;
+  quantity: number;
+  current_period_end: string | null;
+  created_at: string;
+};
+export const fetchSubscriptions = () =>
+  get<{ subscriptions: SubscriptionSummary[] }>("/api/subscriptions/");
+export const createSubscription = (productId: number, quantity = 1) =>
+  post<{ id: number; product_id: number; status: string; quantity: number; message?: string }>(
+    "/api/subscriptions/create/",
+    { product_id: productId, quantity }
+  );
+
+// Blog
+export type BlogPostSummary = { id: number; title: string; slug: string; excerpt: string; published_at: string | null };
+export type BlogPostDetail = BlogPostSummary & { body: string; updated_at: string };
+export const fetchBlogPosts = (page = 1) =>
+  get<{ posts: BlogPostSummary[]; page: number; num_pages: number; count: number }>(`/api/blog/?page=${page}`);
+export const fetchBlogPost = (slug: string) =>
+  get<BlogPostDetail>(`/api/blog/${encodeURIComponent(slug)}/`);
 
 // Auth
 export const fetchMe = () =>
@@ -367,3 +557,24 @@ export const updateProfile = (data: Partial<ProfileData>) =>
 
 // Orders
 export const fetchOrders = () => get<{ orders: OrderSummary[] }>("/api/orders/");
+
+// Returns (RMA)
+export const fetchReturns = (params?: { page?: number }) => {
+  const qs = params?.page ? `?page=${params.page}` : "";
+  return get<{ returns: ReturnSummary[]; page: number; num_pages: number; count: number }>(`/api/returns/${qs}`);
+};
+
+export const fetchReturnDetail = (id: number) => get<ReturnSummary>(`/api/returns/${id}/`);
+
+export const createReturn = (data: { order_id: number; reason: string; items: { order_item_id: number; quantity: number }[] }) =>
+  post<{ id: number; rma_number: string; status: string }>("/api/returns/create/", data);
+
+// Wishlist
+export const fetchWishlist = () =>
+  get<{ product_ids: number[]; products: Product[] }>("/api/wishlist/");
+
+export const addToWishlist = (productId: number) =>
+  post<{ success: boolean; product_id: number }>(`/api/wishlist/add/${productId}/`, {});
+
+export const removeFromWishlist = (productId: number) =>
+  post<{ success: boolean }>(`/api/wishlist/remove/${productId}/`, {});

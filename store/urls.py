@@ -32,12 +32,15 @@ urlpatterns = [
     
     # Cart API (for drawer AJAX)
     path("cart/data/", views.cart_data, name="cart_data"),
+    path("cart/apply-coupon/", views.apply_coupon, name="apply_coupon"),
+    path("cart/remove-coupon/", views.remove_coupon, name="remove_coupon"),
     path("cart/estimate-shipping/", views.estimate_shipping, name="estimate_shipping"),
     
     # Checkout
     path("checkout/", views.checkout, name="checkout"),
     path("checkout/init-payment/", views.init_payment_intent, name="init_payment_intent"),
     path("checkout/update-payment/", views.update_payment_intent, name="update_payment_intent"),
+    path("checkout/validate-address/", views.validate_address, name="validate_address"),
     path("checkout/create-order/", views.create_order, name="create_order"),
     path("checkout/success/", views.checkout_success, name="checkout_success"),
     

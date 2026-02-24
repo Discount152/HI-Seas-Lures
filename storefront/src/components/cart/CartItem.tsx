@@ -7,8 +7,8 @@ import type { CartItem as CartItemType } from "@/lib/api";
 
 type CartItemProps = {
   item: CartItemType;
-  onUpdate: (id: number, qty: number) => void;
-  onRemove: (id: number) => void;
+  onUpdate: (productId: number, qty: number, variantId?: number) => void;
+  onRemove: (productId: number, variantId?: number) => void;
 };
 
 export function CartItem({ item, onUpdate, onRemove }: CartItemProps) {
@@ -31,12 +31,15 @@ export function CartItem({ item, onUpdate, onRemove }: CartItemProps) {
 
       {/* Details */}
       <div className="flex-1 min-w-0">
-        <h3 className="font-medium text-sm truncate text-white">{item.name}</h3>
+        <h3 className="font-medium text-sm truncate text-white">
+          {item.name}
+          {item.variant_display_name ? ` (${item.variant_display_name})` : ""}
+        </h3>
         <p className="text-white/90 text-sm">{item.price_formatted}</p>
         <div className="flex items-center gap-2 mt-2">
           <div className="flex items-center border border-white/20 rounded bg-white/10">
             <button
-              onClick={() => onUpdate(item.id, item.quantity - 1)}
+              onClick={() => onUpdate(item.id, item.quantity - 1, item.variant_id)}
               className="min-h-[44px] min-w-[44px] flex items-center justify-center px-2 py-1 hover:bg-white/10 text-white"
               aria-label="Decrease quantity"
             >
@@ -46,7 +49,7 @@ export function CartItem({ item, onUpdate, onRemove }: CartItemProps) {
               {item.quantity}
             </span>
             <button
-              onClick={() => onUpdate(item.id, item.quantity + 1)}
+              onClick={() => onUpdate(item.id, item.quantity + 1, item.variant_id)}
               className="min-h-[44px] min-w-[44px] flex items-center justify-center px-2 py-1 hover:bg-white/10 text-white"
               aria-label="Increase quantity"
             >
@@ -54,7 +57,7 @@ export function CartItem({ item, onUpdate, onRemove }: CartItemProps) {
             </button>
           </div>
           <button
-            onClick={() => onRemove(item.id)}
+            onClick={() => onRemove(item.id, item.variant_id)}
             className="min-h-[44px] min-w-[44px] flex items-center justify-center text-white/70 hover:text-red-400 p-2"
             aria-label="Remove item"
           >

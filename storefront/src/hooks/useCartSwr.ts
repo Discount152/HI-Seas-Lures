@@ -32,22 +32,22 @@ export function useCartSwr() {
     }
   );
 
-  const addToCart = useCallback(async (productId: number, qty = 1) => {
-    const newCart = await apiAddToCart(productId, qty);
+  const addToCart = useCallback(async (productId: number, qty = 1, variantId?: number) => {
+    const newCart = await apiAddToCart(productId, qty, variantId);
     await mutate(newCart, false); // Update cache optimistically
     return newCart;
   }, [mutate]);
 
-  const updateItem = useCallback(async (productId: number, qty: number) => {
+  const updateItem = useCallback(async (productId: number, qty: number, variantId?: number) => {
     const newCart = qty <= 0
-      ? await apiRemoveCartItem(productId)
-      : await apiUpdateCartItem(productId, qty);
+      ? await apiRemoveCartItem(productId, variantId)
+      : await apiUpdateCartItem(productId, qty, variantId);
     await mutate(newCart, false);
     return newCart;
   }, [mutate]);
 
-  const removeItem = useCallback(async (productId: number) => {
-    const newCart = await apiRemoveCartItem(productId);
+  const removeItem = useCallback(async (productId: number, variantId?: number) => {
+    const newCart = await apiRemoveCartItem(productId, variantId);
     await mutate(newCart, false);
     return newCart;
   }, [mutate]);

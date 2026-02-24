@@ -3,9 +3,11 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import type { Product, ProductVariant } from "@/lib/api";
+import { isOutOfStock } from "@/lib/api";
 import { djangoMediaUrl } from "@/lib/django";
 import ColorSwatchSelector from "@/components/ColorSwatchSelector";
 import QuantitySelector from "@/components/QuantitySelector";
+import { OutOfStockBadge, LimitedBadge } from "@/components/ProductBadges";
 import { ImageIcon } from "lucide-react";
 
 type Props = {
@@ -24,6 +26,7 @@ export default function BundleProductCard({
   onVariantChange,
 }: Props) {
   const variants = product.variants || [];
+  const outOfStock = isOutOfStock(product);
   const [displayImage, setDisplayImage] = useState<string>(product.image_url);
 
   // Update display image when variant changes
@@ -51,7 +54,7 @@ export default function BundleProductCard({
   return (
     <div className="rounded-[var(--radius-card)] bg-white ring-1 ring-slate-200/70 shadow-[var(--shadow-soft)] p-4 transition-shadow duration-200 hover:shadow-[var(--shadow-float)] hover:-translate-y-[2px] transition-transform">
       {/* Product Image - Clickable to product detail */}
-      <Link href={`/products/${product.slug}`}>
+      <Link href={`/products/${product.slug}`} className="block relative">
         <div className="rounded-xl h-36 bg-slate-100 border border-slate-200/70 overflow-hidden flex items-center justify-center mb-3">
           {displayImage ? (
             <img
@@ -62,6 +65,10 @@ export default function BundleProductCard({
           ) : (
             <ImageIcon size={32} className="text-slate-500" strokeWidth={1} />
           )}
+        </div>
+        <div className="absolute left-3 top-3 z-10 flex flex-col gap-1.5">
+          {outOfStock && <OutOfStockBadge />}
+          {product.is_limited_drop && <LimitedBadge />}
         </div>
       </Link>
 
@@ -89,23 +96,23 @@ export default function BundleProductCard({
         <QuantitySelector
           value={quantity}
           min={0}
-          max={99}
+          max={outOfStock ? 0 : 99}
           onChange={onQuantityChange}
-          disabled={!product.is_active}
+          disabled={outOfStock}
         />
       </div>
 
       {/* Stock Status */}
       <div className="mt-3 inline-flex items-center gap-2 text-xs">
-        {product.is_active ? (
-          <>
-            <span className="text-green-400">●</span>
-            <span className="text-slate-600">In stock</span>
-          </>
-        ) : (
+        {outOfStock ? (
           <>
             <span className="text-red-400">●</span>
             <span className="text-slate-600">Out of stock</span>
+          </>
+        ) : (
+          <>
+            <span className="text-green-400">●</span>
+            <span className="text-slate-600">In stock</span>
           </>
         )}
       </div>

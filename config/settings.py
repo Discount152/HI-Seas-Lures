@@ -192,6 +192,19 @@ LOGOUT_REDIRECT_URL = STOREFRONT_BASE_URL
 # Email backend (console for dev; override in production via .env)
 EMAIL_BACKEND = env("EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend")
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="no-reply@localhost")
+# Optional: comma-separated emails to receive low-stock reorder alerts (run: python manage.py send_low_stock_alerts)
+LOW_STOCK_ALERT_EMAIL = env("LOW_STOCK_ALERT_EMAIL", default="")
+
+# Feature flags (enable/disable without code deploy). See docs/feature-flags.md
+FEATURE_PDP_VARIANTS = env.bool("FEATURE_PDP_VARIANTS", default=True)
+FEATURE_MULTI_CARRIER = env.bool("FEATURE_MULTI_CARRIER", default=True)
+FEATURE_B2B_PRICES = env.bool("FEATURE_B2B_PRICES", default=True)
+FEATURE_RETURNS_PORTAL = env.bool("FEATURE_RETURNS_PORTAL", default=True)
+FEATURE_WISHLIST = env.bool("FEATURE_WISHLIST", default=True)
+# Phase 3: multi-currency (default off; EUR remains default)
+FEATURE_MULTI_CURRENCY = env.bool("FEATURE_MULTI_CURRENCY", default=False)
+SUPPORTED_CURRENCIES = env.list("SUPPORTED_CURRENCIES", default=["EUR", "USD", "GBP"])
+DEFAULT_CURRENCY = "EUR"
 
 # --- Backoffice dev (Next.js) origin allowlist ---
 # Allows http://localhost:3000 (Next dev server) to call Django with session cookies.
@@ -224,3 +237,7 @@ if not DEBUG and not ALLOWED_HOSTS:
 
 # Storefront UX: show Limited Drop module on homepage when True
 LIMITED_DROP_ENABLED = False
+
+# Phase 3: PIM/ERP integration (sync products, inventory, orders). Stub until APIs configured.
+PIM_ERP_ENABLED = env.bool("PIM_ERP_ENABLED", default=False)
+PIM_ERP_PROVIDER = env("PIM_ERP_PROVIDER", default="")  # e.g. netsuite, quickbooks, pim

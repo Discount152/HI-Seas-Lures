@@ -52,6 +52,7 @@ from .views import (
     dashboard_recent_orders,
     dashboard_recent_activity,
     audit_log_list,
+    analytics_feed,
 )
 from .views_products import (
     products_list,
@@ -89,6 +90,7 @@ urlpatterns = [
     path("metrics/visitors-week-compare/", visitors_week_compare, name="bo_metrics_visitors_week_compare"),
     path("metrics/visitors-range-compare/", visitors_range_compare, name="bo_metrics_visitors_range_compare"),
     path("metrics/revenue-analytics/", revenue_analytics, name="bo_metrics_revenue_analytics"),
+    path("analytics/feed/", analytics_feed, name="bo_api_analytics_feed"),
     # Orders
     path("orders/", orders_list, name="bo_api_orders_list"),
     path("orders/<int:order_id>/", order_detail, name="bo_api_order_detail"),

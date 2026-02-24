@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useCart } from "@/hooks/useCart";
 import type { Product } from "@/lib/api";
+import { isOutOfStock } from "@/lib/api";
 import { buttonClasses } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 
@@ -17,8 +18,8 @@ export default function AddBundleButton({ products, quantities }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   const handleAddBundle = async () => {
-    // Filter products with quantity > 0
-    const itemsToAdd = products.filter((p) => quantities[p.id] > 0);
+    // Filter products with quantity > 0 and in stock
+    const itemsToAdd = products.filter((p) => quantities[p.id] > 0 && !isOutOfStock(p));
 
     if (itemsToAdd.length === 0) {
       setError("Please select at least one product");
@@ -43,7 +44,7 @@ export default function AddBundleButton({ products, quantities }: Props) {
     }
   };
 
-  const hasItems = products.some((p) => quantities[p.id] > 0);
+  const hasItems = products.some((p) => quantities[p.id] > 0 && !isOutOfStock(p));
 
   return (
     <div className="mt-8">

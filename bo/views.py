@@ -2078,6 +2078,43 @@ def finance_summary(request):
     })
 
 
+@require_GET
+@require_bo_perm("bo.view_dashboard")
+def analytics_feed(request):
+    """Phase 3: Combined analytics data feed for BI / export. Query params: date_from, date_to (or range=7d|30d|90d)."""
+    Order = _order_model()
+    from django.db.models.functions import Lower
+
+    start_dt, end_dt = _parse_date_range(request, default_days=30)
+    if not start_dt or not end_dt:
+        return JsonResponse({"error": "date_from and date_to required (YYYY-MM-DD)"}, status=400)
+
+    paid = Order.objects.filter(
+        status=Order.Status.PAID,
+        created_at__gte=start_dt,
+        created_at__lte=end_dt,
+    )
+    rev_agg = paid.aggregate(
+        subtotal=Coalesce(Sum("subtotal_cents"), 0),
+        discount=Coalesce(Sum("discount_cents"), 0),
+    )
+    revenue_cents = int((rev_agg["subtotal"] or 0) - (rev_agg["discount"] or 0))
+    orders_count = paid.count()
+    aov_cents = int(revenue_cents / orders_count) if orders_count > 0 else 0
+    unique_customers = paid.annotate(email_lower=Lower("email")).values("email_lower").distinct().count()
+
+    start_date = timezone.localtime(start_dt).date()
+    end_date = timezone.localtime(end_dt).date()
+    payload = {
+        "date_from": start_date.isoformat(),
+        "date_to": end_date.isoformat(),
+        "orders": {"orders_paid": orders_count, "net_merch_sales_cents": revenue_cents, "aov_cents": aov_cents},
+        "customers": {"unique_customers": unique_customers},
+        "finance": {"revenue_cents": revenue_cents, "orders_count": orders_count},
+    }
+    return JsonResponse(payload)
+
+
 def _finance_vat_period(request):
     """Parse range or start/end from request; return (start_dt, end_dt, start_date, end_date)."""
     Order = _order_model()

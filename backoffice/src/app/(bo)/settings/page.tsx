@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Users, History, Tag, Globe, Shield, Building2 } from "lucide-react";
+import { Users, History, Tag, Globe, Shield, Building2, Plug } from "lucide-react";
 import PageHeader from "@/components/bo/PageHeader";
 import { Card, CardContent } from "@/components/ui/Card";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -13,6 +13,7 @@ const SETTINGS_SECTIONS = [
   { href: "/settings/tags", title: "Product Tags", description: "Shop filter tags for products.", icon: Tag, superuserOnly: false, permission: "bo.view_product_tags" },
   { href: "/settings/localization", title: "Localization & Store", description: "Regions, currencies, tax rules. Single store by default.", icon: Globe, superuserOnly: false },
   { href: "/settings/roles", title: "Roles", description: "View your role and how permissions map to roles.", icon: Shield, superuserOnly: false },
+  { href: "/settings/integrations", title: "Integrations (PIM/ERP)", description: "NetSuite, QuickBooks, PIM sync. Configure and run sync jobs.", icon: Plug, superuserOnly: false, permission: "bo.manage_settings" },
 ] as const;
 
 export default function SettingsPage() {

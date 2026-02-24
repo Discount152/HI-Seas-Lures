@@ -4,9 +4,11 @@ import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import type { Product } from "@/lib/api";
+import { isOutOfStock } from "@/lib/api";
 import { djangoMediaUrl } from "@/lib/django";
 import { useCart } from "@/hooks/useCart";
 import { useCopy } from "@/hooks/useCopy";
+import { OutOfStockBadge, LimitedBadge } from "@/components/ProductBadges";
 
 type Props = {
   products: Product[];
@@ -63,6 +65,11 @@ export default function FeaturedProducts({ products }: Props) {
 function ProductHighlightCard({ product }: { product: Product }) {
   const { addToCart } = useCart();
   const [adding, setAdding] = useState(false);
+  const outOfStock = isOutOfStock(product);
+  const fallbackDescription = useCopy("home.product.fallback_description", "High performance soft plastic bait.");
+  const viewLabel = useCopy("home.product.view", "View");
+  const addLabel = useCopy("home.product.add", "Add");
+  const addingLabel = useCopy("home.product.adding", "Adding…");
 
   async function handleAddToCart() {
     try {
@@ -89,11 +96,10 @@ function ProductHighlightCard({ product }: { product: Product }) {
             <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
           </svg>
         )}
-        {product.is_limited_drop && (
-          <span className="absolute left-4 top-4 rounded-full bg-rose-600 px-3 py-1 text-xs font-semibold uppercase text-white shadow-lg">
-            Limited
-          </span>
-        )}
+        <div className="absolute left-4 top-4 z-10 flex flex-col gap-1.5">
+          {outOfStock && <OutOfStockBadge />}
+          {product.is_limited_drop && <LimitedBadge />}
+        </div>
       </div>
 
       <div className="flex flex-col gap-4 px-6 py-6">
@@ -102,7 +108,7 @@ function ProductHighlightCard({ product }: { product: Product }) {
             {product.name}
           </h3>
           <p className="text-sm text-slate-500 line-clamp-3">
-            {product.description || "High performance soft plastic bait."}
+            {product.description || fallbackDescription}
           </p>
         </div>
 
@@ -115,14 +121,14 @@ function ProductHighlightCard({ product }: { product: Product }) {
               href={`/products/${product.slug}`}
               className="inline-flex items-center justify-center rounded-full border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:border-slate-400 hover:text-slate-900"
             >
-              View
+              {viewLabel}
             </Link>
             <button
               onClick={handleAddToCart}
-              disabled={adding}
-              className="inline-flex items-center justify-center rounded-full bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-700"
+              disabled={adding || outOfStock}
+              className="inline-flex items-center justify-center rounded-full bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:opacity-60"
             >
-              {adding ? "Adding…" : "Add"}
+              {adding ? addingLabel : addLabel}
             </button>
           </div>
         </div>

@@ -1155,6 +1155,28 @@ export async function getFinanceSummary(params: { range?: string }): Promise<{
   return { status: res.status, data };
 }
 
+/** Phase 3: Analytics/BI data feed — combined KPIs for export. */
+export async function getAnalyticsFeed(params: {
+  date_from: string;
+  date_to: string;
+}): Promise<{ status: number; data: Record<string, unknown> | null }> {
+  const searchParams = new URLSearchParams({
+    date_from: params.date_from,
+    date_to: params.date_to,
+  });
+  const res = await fetch(
+    `${djangoBaseUrl()}/bo/api/analytics/feed/?${searchParams.toString()}`,
+    { method: "GET", credentials: "include", headers: { Accept: "application/json" } }
+  );
+  let data: Record<string, unknown> | null = null;
+  try {
+    data = (await res.json()) as Record<string, unknown>;
+  } catch {
+    data = null;
+  }
+  return { status: res.status, data };
+}
+
 // =====================================================
 // COMPANY SETTINGS (Tax compliance P0)
 // =====================================================

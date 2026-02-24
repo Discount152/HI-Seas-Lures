@@ -3,6 +3,9 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import { CartProvider } from "@/hooks/useCart";
 import { AuthProvider } from "@/hooks/useAuth";
+import { WishlistProvider } from "@/contexts/WishlistContext";
+import { CurrencyProvider } from "@/contexts/CurrencyContext";
+import { LanguageProvider } from "@/contexts/LanguageContext";
 import { CopyProvider } from "@/hooks/useCopy";
 import Navbar from "@/components/Navbar";
 import CartDrawer from "@/components/CartDrawer";
@@ -28,16 +31,22 @@ export default function RootLayout({
         <ErrorBoundary>
           <SwrProvider>
             <AuthProvider>
-              <CopyProvider>
-                <CartProvider>
-                  <Navbar />
-                <main className="min-h-[60vh] flex flex-col flex-1">
-                  {children}
-                </main>
-                <Footer />
-                  <CartDrawer />
-                </CartProvider>
-              </CopyProvider>
+              <CurrencyProvider>
+                <LanguageProvider>
+                  <WishlistProvider>
+                    <CopyProvider>
+                      <CartProvider>
+                        <Navbar />
+                        <main className="min-h-[60vh] flex flex-col flex-1">
+                          {children}
+                        </main>
+                        <Footer />
+                        <CartDrawer />
+                      </CartProvider>
+                    </CopyProvider>
+                  </WishlistProvider>
+                </LanguageProvider>
+              </CurrencyProvider>
             </AuthProvider>
           </SwrProvider>
         </ErrorBoundary>

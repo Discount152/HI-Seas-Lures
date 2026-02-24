@@ -48,6 +48,7 @@ export default function Footer() {
       links: [
         { label: companyAbout, href: "/about" },
         { label: companyStories, href: "/stories" },
+        { label: "Blog", href: "/blog" },
         { label: companyContact, href: "/contact" },
       ],
     },

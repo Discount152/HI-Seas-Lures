@@ -8,9 +8,18 @@ from django.views.decorators.csrf import csrf_exempt
 
 from django.contrib.auth.decorators import login_required
 
-from .models import Product, Order, OrderItem, Profile
+from .models import Product, Order, OrderItem, Profile, PromoCode
 from . import cart
 from . import shipping
+
+
+def _product_available_quantity(product: Product) -> int:
+    """Return available quantity for product at location 'main'. 0 if no StockLevel."""
+    level = next(
+        (s for s in product.stock_levels.all() if s.location_id == "main"),
+        None,
+    )
+    return level.available_quantity if level else 0
 
 
 def _assign_invoice_to_order(order: Order) -> None:
@@ -249,9 +258,27 @@ def cart_detail(request: HttpRequest) -> HttpResponse:
     )
 
 
+def _get_optional_variant_id(request, product_id: int):
+    """Parse optional variant_id from POST; validate it belongs to product. Return (variant_id or None, error_response or None)."""
+    from .models import ProductVariant
+
+    raw = request.POST.get("variant_id", "").strip()
+    if not raw:
+        return None, None
+    try:
+        vid = int(raw)
+    except (ValueError, TypeError):
+        return None, JsonResponse({"error": "Invalid variant."}, status=400) if request.headers.get("X-Requested-With") == "XMLHttpRequest" else (None, None)
+    if not ProductVariant.objects.filter(product_id=product_id, id=vid).exists():
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return None, JsonResponse({"error": "Variant not found for this product."}, status=400)
+        return None, None
+    return vid, None
+
+
 @require_POST
 def cart_add(request: HttpRequest, product_id: int) -> HttpResponse:
-    """Add product to cart."""
+    """Add product (optionally a specific variant) to cart."""
     product = get_object_or_404(Product, id=product_id)
 
     # Block archived, unpublished, and out-of-stock products
@@ -259,27 +286,33 @@ def cart_add(request: HttpRequest, product_id: int) -> HttpResponse:
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
             return JsonResponse({"error": "This product is no longer available."}, status=400)
         return redirect("store:product_list")
-    if not product.is_active:
+    available = _product_available_quantity(product)
+    if available <= 0:
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
             return JsonResponse({"error": "This product is out of stock."}, status=400)
         return redirect("store:product_detail", slug=product.slug)
-    
+
+    variant_id, err = _get_optional_variant_id(request, product_id)
+    if err is not None:
+        return err
+
     try:
         qty = int(request.POST.get("qty", "1"))
     except (ValueError, TypeError):
         qty = 1
-    cart.add(request, product_id, qty=qty)
-    
+    qty = min(qty, available)
+    cart.add(request, product_id, qty=qty, variant_id=variant_id)
+
     # Return JSON if AJAX request
-    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return cart_data_json(request)
-    
+
     return redirect("store:cart_detail")
 
 
 @require_POST
 def cart_update(request: HttpRequest, product_id: int) -> HttpResponse:
-    """Update product quantity in cart."""
+    """Update product (or product+variant) quantity in cart."""
     product = get_object_or_404(Product, id=product_id)
 
     # Block archived, unpublished, and out-of-stock products
@@ -287,33 +320,46 @@ def cart_update(request: HttpRequest, product_id: int) -> HttpResponse:
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
             return JsonResponse({"error": "This product is no longer available."}, status=400)
         return redirect("store:cart_detail")
-    if not product.is_active:
+    available = _product_available_quantity(product)
+    if available <= 0:
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
             return JsonResponse({"error": "This product is out of stock."}, status=400)
         return redirect("store:cart_detail")
-    
+
+    variant_id, err = _get_optional_variant_id(request, product_id)
+    if err is not None:
+        return err
+
     try:
         qty = int(request.POST.get("qty", "1"))
     except (ValueError, TypeError):
         qty = 1
-    cart.set_qty(request, product_id, qty=qty)
-    
+    qty = min(max(0, qty), available)
+    cart.set_qty(request, product_id, qty=qty, variant_id=variant_id)
+
     # Return JSON if AJAX request
-    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return cart_data_json(request)
-    
+
     return redirect("store:cart_detail")
 
 
 @require_POST
 def cart_remove(request: HttpRequest, product_id: int) -> HttpResponse:
-    """Remove product from cart."""
-    cart.remove(request, product_id)
-    
+    """Remove product (or product+variant) from cart."""
+    variant_id = None
+    raw = request.POST.get("variant_id", "").strip()
+    if raw:
+        try:
+            variant_id = int(raw)
+        except (ValueError, TypeError):
+            pass
+    cart.remove(request, product_id, variant_id=variant_id)
+
     # Return JSON if AJAX request
-    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return cart_data_json(request)
-    
+
     return redirect("store:cart_detail")
 
 
@@ -342,18 +388,33 @@ def cart_data_json(request: HttpRequest) -> JsonResponse:
     
     items = []
     for line in lines:
-        items.append({
+        image_url = line.product.primary_image_url
+        variant_display_name = None
+        variant_image_url = None
+        if line.variant:
+            if line.variant.image_url:
+                variant_image_url = line.variant.image_url
+                image_url = line.variant.image_url
+            variant_display_name = line.variant.color_name
+        unit_cents = getattr(line, "effective_unit_price_cents", line.product.price_cents)
+        line_total = getattr(line, "effective_line_total_cents", line.line_total_cents)
+        item = {
             "id": line.product.id,
             "name": line.product.name,
             "slug": line.product.slug,
-            "price_cents": line.product.price_cents,
-            "price_formatted": shipping.format_cents_as_euro(line.product.price_cents),
+            "price_cents": unit_cents,
+            "price_formatted": shipping.format_cents_as_euro(unit_cents),
             "quantity": line.quantity,
-            "line_total_cents": line.line_total_cents,
-            "line_total_formatted": shipping.format_cents_as_euro(line.line_total_cents),
-            "image_url": line.product.primary_image_url,
+            "line_total_cents": line_total,
+            "line_total_formatted": shipping.format_cents_as_euro(line_total),
+            "image_url": image_url,
             "weight_grams": line.product.weight_grams,
-        })
+        }
+        if line.variant:
+            item["variant_id"] = line.variant.id
+            item["variant_display_name"] = variant_display_name
+            item["variant_image_url"] = variant_image_url or ""
+        items.append(item)
     
     return JsonResponse({
         "items": items,
@@ -363,7 +424,7 @@ def cart_data_json(request: HttpRequest) -> JsonResponse:
         "total_weight_grams": total_weight,
         "free_shipping_remaining_cents": free_shipping_remaining,
         "free_shipping_remaining_formatted": (
-            shipping.format_cents_as_euro(free_shipping_remaining) 
+            shipping.format_cents_as_euro(free_shipping_remaining)
             if free_shipping_remaining else None
         ),
         "free_shipping_threshold_cents": shipping.FREE_SHIPPING_THRESHOLD_CENTS,
@@ -371,45 +432,93 @@ def cart_data_json(request: HttpRequest) -> JsonResponse:
 
 
 @require_POST
-def estimate_shipping(request: HttpRequest) -> JsonResponse:
-    """Calculate shipping cost based on postcode."""
+def apply_coupon(request: HttpRequest) -> JsonResponse:
+    """Validate promo code and store discount in session. Returns discountCents for current cart."""
     try:
-        data = json.loads(request.body)
-        postcode = data.get("postcode", "")
+        data = json.loads(request.body) if request.body else {}
+    except json.JSONDecodeError:
+        data = {}
+    code = (data.get("code") or request.POST.get("code", "")).strip().upper()
+    if not code:
+        return JsonResponse({"error": "Code is required"}, status=400)
+
+    lines, subtotal_cents = cart.get_lines_and_total(request)
+    if not lines or subtotal_cents <= 0:
+        return JsonResponse({"error": "Cart is empty"}, status=400)
+
+    promo = PromoCode.objects.filter(code__iexact=code, is_active=True).first()
+    if not promo:
+        return JsonResponse({"error": "Invalid or expired code"}, status=400)
+    now = timezone.now()
+    if promo.valid_from and now < promo.valid_from:
+        return JsonResponse({"error": "This code is not yet valid"}, status=400)
+    if promo.valid_until and now > promo.valid_until:
+        return JsonResponse({"error": "This code has expired"}, status=400)
+
+    discount_cents = promo.discount_for_subtotal(subtotal_cents)
+    request.session["pending_coupon_code"] = promo.code
+    request.session["pending_coupon_discount_cents"] = discount_cents
+    request.session.modified = True
+
+    return JsonResponse({
+        "success": True,
+        "code": promo.code,
+        "discountCents": discount_cents,
+    })
+
+
+@require_POST
+def remove_coupon(request: HttpRequest) -> JsonResponse:
+    """Clear applied coupon from session."""
+    for key in ("pending_coupon_code", "pending_coupon_discount_cents"):
+        request.session.pop(key, None)
+    request.session.modified = True
+    return JsonResponse({"success": True})
+
+
+@require_POST
+def estimate_shipping(request: HttpRequest) -> JsonResponse:
+    """Return shipping options for given address (postcode + country)."""
+    try:
+        data = json.loads(request.body) if request.body else {}
+        postcode = (data.get("postcode") or "").strip()
+        country = (data.get("country") or "").strip().upper()[:2]
     except json.JSONDecodeError:
         postcode = request.POST.get("postcode", "")
-    
+        country = (request.POST.get("country") or "").strip().upper()[:2]
+
     lines, subtotal_cents = cart.get_lines_and_total(request)
-    
-    # Calculate total weight
-    total_weight = sum(
-        line.product.weight_grams * line.quantity 
-        for line in lines
-    )
-    
+    total_weight = sum(line.product.weight_grams * line.quantity for line in lines)
+
     try:
-        shipping_cents, description = shipping.calculate_shipping_cost(
-            total_weight, subtotal_cents, postcode
-        )
-        
-        total_cents = subtotal_cents + shipping_cents
-        
-        return JsonResponse({
-            "success": True,
-            "postcode": shipping.normalize_postcode(postcode),
-            "shipping_cents": shipping_cents,
-            "shipping_formatted": shipping.format_cents_as_euro(shipping_cents),
-            "shipping_description": description,
-            "subtotal_cents": subtotal_cents,
-            "subtotal_formatted": shipping.format_cents_as_euro(subtotal_cents),
-            "total_cents": total_cents,
-            "total_formatted": shipping.format_cents_as_euro(total_cents),
-        })
+        options = shipping.get_shipping_options(total_weight, subtotal_cents, country, postcode)
     except ValueError as e:
-        return JsonResponse({
-            "success": False,
-            "error": str(e),
-        }, status=400)
+        return JsonResponse({"success": False, "error": str(e)}, status=400)
+
+    # First option for backward compat (single shipping_cents / shipping_formatted)
+    first = options[0]
+    shipping_cents = first["price_cents"]
+    total_cents = subtotal_cents + shipping_cents
+    return JsonResponse({
+        "success": True,
+        "postcode": shipping.normalize_postcode(postcode) if country == "NL" else postcode,
+        "shipping_cents": shipping_cents,
+        "shipping_formatted": shipping.format_cents_as_euro(shipping_cents),
+        "shipping_description": first.get("label", ""),
+        "subtotal_cents": subtotal_cents,
+        "subtotal_formatted": shipping.format_cents_as_euro(subtotal_cents),
+        "total_cents": total_cents,
+        "total_formatted": shipping.format_cents_as_euro(total_cents),
+        "options": [
+            {
+                "carrier": o["carrier"],
+                "label": o["label"],
+                "price_cents": o["price_cents"],
+                "eta_days": o.get("eta_days"),
+            }
+            for o in options
+        ],
+    })
 
 
 # ============================================================================
@@ -430,9 +539,11 @@ def checkout(request: HttpRequest) -> HttpResponse:
     if any(line.product.is_archived or not line.product.is_published for line in lines):
         messages.error(request, "Some items in your cart are no longer available.")
         return redirect("store:cart_detail")
-    if any(not line.product.is_active for line in lines):
-        messages.error(request, "Some items in your cart are no longer available.")
-        return redirect("store:cart_detail")
+    for line in lines:
+        available = _product_available_quantity(line.product)
+        if available <= 0 or line.quantity > available:
+            messages.error(request, "Some items in your cart are no longer available or quantity exceeds stock.")
+            return redirect("store:cart_detail")
     
     # Calculate total weight for shipping
     total_weight = sum(
@@ -484,23 +595,33 @@ def init_payment_intent(request: HttpRequest) -> JsonResponse:
     # Use subtotal as initial amount (shipping added later)
     if subtotal_cents <= 0:
         return JsonResponse({"error": "Invalid cart total"}, status=400)
+
+    # VAT for display (same formula as create_order; use effective line total when B2B tiered)
+    tax_cents = 0
+    for line in lines:
+        vat_rate = getattr(line.product, "vat_rate", 21)
+        line_total = getattr(line, "effective_line_total_cents", line.line_total_cents)
+        tax_cents += round(line_total * vat_rate / 100)
     
-    # Calculate member discount
+    # Discount: coupon (from session) takes precedence over member discount
     MEMBER_DISCOUNT_PERCENT = 10
-    discount_cents = 0
+    discount_cents = request.session.get("pending_coupon_discount_cents")
+    if discount_cents is None:
+        discount_cents = 0
+    discount_cents = min(discount_cents, subtotal_cents)
     is_member = False
-    
+
     try:
         customer_id = None
         customer_session_secret = None
-        
+
         # For logged-in users, create/get Stripe Customer for saved payment methods
         if request.user.is_authenticated:
             profile_obj, _ = Profile.objects.get_or_create(user=request.user)
             is_member = profile_obj.is_member
-            
-            # Apply member discount
-            if is_member:
+
+            # Member discount only when no coupon applied
+            if discount_cents == 0 and is_member:
                 discount_cents = subtotal_cents * MEMBER_DISCOUNT_PERCENT // 100
             
             # Get or create Stripe Customer
@@ -546,10 +667,13 @@ def init_payment_intent(request: HttpRequest) -> JsonResponse:
             "paymentIntentId": intent.id,
             "discountCents": discount_cents,
             "isMember": is_member,
+            "taxCents": tax_cents,
         }
+        if request.session.get("pending_coupon_code"):
+            response_data["appliedCouponCode"] = request.session["pending_coupon_code"]
         if customer_session_secret:
             response_data["customerSessionClientSecret"] = customer_session_secret
-        
+
         return JsonResponse(response_data)
     except stripe.error.StripeError as e:
         return JsonResponse({"error": f"Stripe error: {str(e)}"}, status=500)
@@ -574,22 +698,30 @@ def update_payment_intent(request: HttpRequest) -> JsonResponse:
     except json.JSONDecodeError:
         return JsonResponse({"error": "Invalid request"}, status=400)
     
-    postcode = data.get("postcode", "")
+    postcode = (data.get("postcode") or "").strip()
+    country = (data.get("country") or "").strip().upper()[:2]
+    client_shipping_cents = data.get("shipping_cents")
     lines, subtotal_cents = cart.get_lines_and_total(request)
-    
     if not lines:
         return JsonResponse({"error": "Cart is empty"}, status=400)
-    
-    # Calculate shipping
     total_weight = sum(line.product.weight_grams * line.quantity for line in lines)
     try:
-        shipping_cents, _ = shipping.calculate_shipping_cost(total_weight, subtotal_cents, postcode)
+        options = shipping.get_shipping_options(total_weight, subtotal_cents, country, postcode)
     except ValueError:
+        options = []
+    if options:
+        if client_shipping_cents is not None and any(o["price_cents"] == client_shipping_cents for o in options):
+            shipping_cents = client_shipping_cents
+        else:
+            shipping_cents = options[0]["price_cents"]
+    else:
         shipping_cents = 0
-    
-    # Get discount from session (calculated in init_payment_intent)
-    discount_cents = request.session.get("pending_discount_cents", 0)
-    
+    # Discount: coupon (if applied) else what init used
+    discount_cents = request.session.get("pending_coupon_discount_cents")
+    if discount_cents is None:
+        discount_cents = request.session.get("pending_discount_cents", 0)
+    discount_cents = min(discount_cents, subtotal_cents)
+
     total_cents = subtotal_cents - discount_cents + shipping_cents
     
     try:
@@ -600,6 +732,19 @@ def update_payment_intent(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"success": True, "total_cents": total_cents})
     except stripe.error.StripeError as e:
         return JsonResponse({"error": f"Stripe error: {str(e)}"}, status=500)
+
+
+@require_POST
+def validate_address(request: HttpRequest) -> JsonResponse:
+    """Optional address validation; returns suggested address if provider recommends a correction. Non-blocking."""
+    try:
+        data = json.loads(request.body) if request.body else {}
+    except json.JSONDecodeError:
+        return JsonResponse({"suggested": None})
+    # Stub: no external provider integrated; return no suggestion so checkout flow unchanged.
+    # To integrate ShipEngine or similar: call their API with address fields, map response to suggested shape.
+    _ = data.get("shipping_street") or data.get("shipping_city") or data.get("postcode") or data.get("country")
+    return JsonResponse({"suggested": None})
 
 
 @require_POST
@@ -652,25 +797,32 @@ def create_order(request: HttpRequest) -> JsonResponse:
     if missing:
         return JsonResponse({"error": f"Missing required fields: {', '.join(missing)}"}, status=400)
     
-    # Calculate shipping — PostNL rates for Netherlands (NL); flat international rate otherwise
+    # Shipping: use session (from update_payment_intent) if it matches options for this address
     total_weight = sum(line.product.weight_grams * line.quantity for line in lines)
-    if shipping_country == "NL":
-        try:
-            shipping_cents, _ = shipping.calculate_shipping_cost(total_weight, subtotal_cents, postcode)
-        except ValueError:
-            shipping_cents = 0
+    try:
+        options = shipping.get_shipping_options(total_weight, subtotal_cents, shipping_country, postcode)
+    except ValueError:
+        options = []
+    session_shipping = request.session.get("pending_shipping_cents")
+    if options:
+        if session_shipping is not None and any(o["price_cents"] == session_shipping for o in options):
+            shipping_cents = session_shipping
+        else:
+            shipping_cents = options[0]["price_cents"]
     else:
-        INTERNATIONAL_FLAT_RATE_CENTS = 1500
-        shipping_cents = INTERNATIONAL_FLAT_RATE_CENTS
+        shipping_cents = session_shipping if session_shipping is not None else 0
     
-    # Calculate member discount (10% off subtotal)
+    # Discount: coupon (from session) else member discount
     MEMBER_DISCOUNT_PERCENT = 10
-    discount_cents = 0
-    if request.user.is_authenticated:
-        profile_obj = Profile.objects.filter(user=request.user).first()
-        if profile_obj and profile_obj.is_member:
-            discount_cents = subtotal_cents * MEMBER_DISCOUNT_PERCENT // 100
-    
+    discount_cents = request.session.get("pending_coupon_discount_cents")
+    if discount_cents is None:
+        discount_cents = 0
+        if request.user.is_authenticated:
+            profile_obj = Profile.objects.filter(user=request.user).first()
+            if profile_obj and profile_obj.is_member:
+                discount_cents = subtotal_cents * MEMBER_DISCOUNT_PERCENT // 100
+    discount_cents = min(discount_cents, subtotal_cents)
+
     total_cents = subtotal_cents - discount_cents + shipping_cents
     if total_cents <= 0:
         return JsonResponse({"error": "Invalid order total"}, status=400)
@@ -681,12 +833,21 @@ def create_order(request: HttpRequest) -> JsonResponse:
         if existing:
             return JsonResponse({"orderId": existing.id})
 
-        # VAT per line (Dutch BTW)
+        # Re-validate stock before creating order (may have changed since checkout)
+        for line in lines:
+            available = _product_available_quantity(line.product)
+            if available <= 0 or line.quantity > available:
+                return JsonResponse({
+                    "error": "Some items are out of stock or quantity exceeds availability. Please update your cart."
+                }, status=400)
+
+        # VAT per line (Dutch BTW); use effective line total when B2B tiered pricing applies
         total_vat_cents = 0
         item_vat_list = []
         for line in lines:
             vat_rate = getattr(line.product, "vat_rate", 21)
-            line_vat = round(line.line_total_cents * vat_rate / 100)
+            line_total = getattr(line, "effective_line_total_cents", line.line_total_cents)
+            line_vat = round(line_total * vat_rate / 100)
             total_vat_cents += line_vat
             item_vat_list.append((line, vat_rate, line_vat))
 
@@ -711,23 +872,25 @@ def create_order(request: HttpRequest) -> JsonResponse:
 
         # Create OrderItems (snapshot with VAT)
         for (line, vat_rate, vat_cents) in item_vat_list:
+            unit_cents = getattr(line, "effective_unit_price_cents", line.product.price_cents)
+            line_total = getattr(line, "effective_line_total_cents", line.line_total_cents)
             OrderItem.objects.create(
                 order=order,
                 product=line.product,
                 product_name=line.product.name,
-                unit_price_cents=line.product.price_cents,
+                unit_price_cents=unit_cents,
                 weight_grams=line.product.weight_grams,
                 vat_rate_percent=vat_rate,
                 vat_cents=vat_cents,
                 quantity=line.quantity,
-                line_total_cents=line.line_total_cents,
+                line_total_cents=line_total,
             )
         
         # Update PaymentIntent with order_id metadata
         stripe.PaymentIntent.modify(pi_id, metadata={"order_id": str(order.id)}, api_key=stripe_secret)
         
-        # Clear session payment data
-        for key in ["pending_payment_intent_id", "pending_subtotal_cents", "pending_total_cents", "pending_shipping_cents"]:
+        # Clear session payment and coupon data
+        for key in ["pending_payment_intent_id", "pending_subtotal_cents", "pending_total_cents", "pending_shipping_cents", "pending_discount_cents", "pending_coupon_code", "pending_coupon_discount_cents"]:
             request.session.pop(key, None)
         
         return JsonResponse({"orderId": order.id})

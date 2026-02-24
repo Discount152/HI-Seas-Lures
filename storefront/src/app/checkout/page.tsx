@@ -24,6 +24,8 @@ export default function CheckoutPage() {
   const [clientSecret, setClientSecret] = useState("");
   const [customerSessionSecret, setCustomerSessionSecret] = useState<string | undefined>();
   const [discountCents, setDiscountCents] = useState(0);
+  const [taxCents, setTaxCents] = useState(0);
+  const [appliedCouponCode, setAppliedCouponCode] = useState<string | null>(null);
   const [isMember, setIsMember] = useState(false);
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [initError, setInitError] = useState("");
@@ -51,6 +53,8 @@ export default function CheckoutPage() {
         setClientSecret(paymentData.clientSecret);
         setCustomerSessionSecret(paymentData.customerSessionClientSecret);
         setDiscountCents(paymentData.discountCents);
+        setTaxCents(paymentData.taxCents ?? 0);
+        setAppliedCouponCode(paymentData.appliedCouponCode ?? null);
         setIsMember(paymentData.isMember);
         setProfile(profileData);
       })
@@ -139,6 +143,7 @@ export default function CheckoutPage() {
                   setSummaryShipping({ shippingCents, shippingFormatted })
                 }
                 discountCents={discountCents}
+                taxCents={taxCents}
                 isMember={isMember}
               />
             </Elements>
@@ -179,9 +184,9 @@ export default function CheckoutPage() {
                   <span className="text-slate-600">Subtotal</span>
                   <span className="text-slate-900">{cart.subtotal_formatted}</span>
                 </div>
-                {isMember && discountCents > 0 && (
+                {(discountCents > 0) && (
                   <div className="flex justify-between text-sm text-green-600">
-                    <span>Member discount (10%)</span>
+                    <span>{appliedCouponCode ? `Promo (${appliedCouponCode})` : "Member discount (10%)"}</span>
                     <span>-€{(discountCents / 100).toFixed(2)}</span>
                   </div>
                 )}
@@ -191,6 +196,12 @@ export default function CheckoutPage() {
                     {summaryShipping.shippingFormatted || "—"}
                   </span>
                 </div>
+                {taxCents > 0 && (
+                  <div className="flex justify-between text-sm text-slate-600">
+                    <span>Tax (VAT)</span>
+                    <span className="text-slate-900">€{(taxCents / 100).toFixed(2)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between border-t border-slate-200/70 pt-2 text-lg font-semibold text-slate-900">
                   <span>Total</span>
                   <span>

@@ -103,7 +103,7 @@ export default function CartDrawer() {
             <div className="flex-1 overflow-y-auto p-4 space-y-0">
               {items.map((item) => (
                 <CartItem
-                  key={item.id}
+                  key={item.variant_id != null ? `${item.id}-${item.variant_id}` : String(item.id)}
                   item={item}
                   onUpdate={updateItem}
                   onRemove={removeItem}

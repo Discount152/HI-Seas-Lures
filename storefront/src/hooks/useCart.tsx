@@ -24,9 +24,9 @@ type CartContextType = {
   openDrawer: () => void;
   closeDrawer: () => void;
   refresh: () => Promise<void>;
-  addToCart: (productId: number, qty?: number) => Promise<void>;
-  updateItem: (productId: number, qty: number) => Promise<void>;
-  removeItem: (productId: number) => Promise<void>;
+  addToCart: (productId: number, qty?: number, variantId?: number) => Promise<void>;
+  updateItem: (productId: number, qty: number, variantId?: number) => Promise<void>;
+  removeItem: (productId: number, variantId?: number) => Promise<void>;
 };
 
 const CartContext = createContext<CartContextType | null>(null);
@@ -59,26 +59,26 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
   const addToCart = useCallback(
-    async (productId: number, qty = 1) => {
-      const data = await apiAddToCart(productId, qty);
+    async (productId: number, qty = 1, variantId?: number) => {
+      const data = await apiAddToCart(productId, qty, variantId);
       setCart(data);
       setDrawerOpen(true);
     },
     []
   );
 
-  const updateItem = useCallback(async (productId: number, qty: number) => {
+  const updateItem = useCallback(async (productId: number, qty: number, variantId?: number) => {
     if (qty <= 0) {
-      const data = await apiRemoveCartItem(productId);
+      const data = await apiRemoveCartItem(productId, variantId);
       setCart(data);
     } else {
-      const data = await apiUpdateCartItem(productId, qty);
+      const data = await apiUpdateCartItem(productId, qty, variantId);
       setCart(data);
     }
   }, []);
 
-  const removeItem = useCallback(async (productId: number) => {
-    const data = await apiRemoveCartItem(productId);
+  const removeItem = useCallback(async (productId: number, variantId?: number) => {
+    const data = await apiRemoveCartItem(productId, variantId);
     setCart(data);
   }, []);
 

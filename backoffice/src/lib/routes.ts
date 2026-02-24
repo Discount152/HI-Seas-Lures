@@ -1,4 +1,4 @@
-import { BarChart3, Banknote, Car, Clock, FileStack, FileText, Landmark, LayoutDashboard, Megaphone, Package, Percent, Receipt, Settings, ShoppingBag, Users, UserCircle, Warehouse } from "lucide-react";
+import { BarChart3, Banknote, Car, Clock, FileStack, FileText, Landmark, LayoutDashboard, Megaphone, Package, Percent, Receipt, Settings, ShoppingBag, Store, Users, UserCircle, Warehouse } from "lucide-react";
 
 /** Permission required to see this nav item (bo.view_* or bo.manage_*). Omit = visible to all staff. */
 export const NAV = [
@@ -12,6 +12,7 @@ export const NAV = [
   { href: "/finance", label: "Finance", icon: Banknote, permission: "bo.view_orders" },
   { href: "/tax", label: "Tax", icon: FileText, permission: "bo.view_orders" },
   { href: "/purchases", label: "Purchases", icon: Receipt, permission: "bo.view_purchases" },
+  { href: "/marketplaces", label: "Marketplaces", icon: Store, permission: "bo.view_products" },
   { href: "/payroll", label: "Payroll", icon: UserCircle, permission: "bo.view_payroll" },
   { href: "/documents", label: "Documents", icon: FileStack, permission: "bo.view_orders" },
   { href: "/deductions", label: "Deductions", icon: Clock, permission: "bo.view_deductions" },
