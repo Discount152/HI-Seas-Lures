@@ -21,7 +21,7 @@ import {
 import Image from "next/image";
 import { listTags, CATEGORY_LABELS, type ProductTagItem, type ProductTagCategory } from "@/lib/tags";
 import { usePermissions } from "@/hooks/usePermissions";
-import { djangoMediaUrl } from "@/lib/django";
+import { mediaUrl } from "@/lib/urls";
 import { useCurrency } from "@/contexts/CurrencyContext";
 
 const TAG_CATEGORIES: ProductTagCategory[] = ["water_type", "species", "depth_current", "color"];
@@ -657,7 +657,7 @@ export function ProductCrudPanel({
                         .map((img, idx, arr) => (
                           <li key={img.id} className="flex items-center gap-2 border border-gray-200 rounded-lg p-2">
                             <Image
-                              src={djangoMediaUrl(img.url)}
+                              src={mediaUrl(img.url)}
                               alt={img.alt_text || product.name}
                               width={56}
                               height={56}

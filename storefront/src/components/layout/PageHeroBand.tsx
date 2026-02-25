@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import { Container } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import type { ReactNode } from "react";
@@ -10,6 +11,8 @@ export type PageHeroBandProps = {
   /** Optional small label above the title (e.g. "Bait Builder") */
   eyebrow?: string;
   imageSrc?: string;
+  /** Fallback when imageSrc fails (e.g. during migration when media is unavailable) */
+  imageFallbackSrc?: string;
   /** Optional class for the background image (e.g. object-[center_40%] to center horizon) */
   imageClassName?: string;
   children?: ReactNode;
@@ -25,18 +28,22 @@ export default function PageHeroBand({
   subtitle,
   eyebrow,
   imageSrc = "/images/builder-hero.jpg",
+  imageFallbackSrc = "/images/shop-hero.png",
   imageClassName,
   children,
 }: PageHeroBandProps) {
+  const [src, setSrc] = useState(imageSrc);
+  useEffect(() => {
+    setSrc(imageSrc);
+  }, [imageSrc]);
   return (
     <section className="relative isolate overflow-hidden text-white">
       <img
-        src={imageSrc}
+        src={src}
         alt=""
         className={cn("absolute inset-0 h-full w-full object-cover object-[center_50%]", imageClassName)}
-        onError={(e) => {
-          console.error("Page hero image failed to load:", imageSrc);
-          (e.target as HTMLImageElement).style.display = "none";
+        onError={() => {
+          if (src !== imageFallbackSrc) setSrc(imageFallbackSrc);
         }}
       />
       <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/35 to-black/80" />

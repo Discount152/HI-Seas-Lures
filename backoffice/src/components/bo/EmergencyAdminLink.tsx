@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { getMe } from "@/lib/me";
-import { djangoBaseUrl } from "@/lib/django";
+import { adminUrl } from "@/lib/urls";
 import { SHOW_EMERGENCY_ADMIN } from "@/lib/flags";
 import { Button } from "@/components/ui/Button";
 
@@ -18,10 +18,11 @@ export default function EmergencyAdminLink() {
 
   if (!show) return null;
 
-  const adminUrl = `${djangoBaseUrl()}/admin/`;
+  const admin = adminUrl();
+  if (!admin) return null;
 
   return (
-    <a href={adminUrl}>
+    <a href={admin}>
       <Button variant="ghost" className="w-full sm:w-auto">Emergency Admin</Button>
     </a>
   );

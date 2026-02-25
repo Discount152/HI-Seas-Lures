@@ -1,11 +1,13 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { CheckCircle, Clock, XCircle } from "lucide-react";
 import PageStateWithHero from "@/components/layout/PageStateWithHero";
 import { buttonClasses, Container } from "@/components/ui";
+import { clearCartAfterPaid } from "@/lib/api";
+import { useCart } from "@/hooks/useCart";
 
 export default function CheckoutSuccessPage() {
   return (
@@ -26,6 +28,9 @@ export default function CheckoutSuccessPage() {
 function CheckoutSuccessContent() {
   const searchParams = useSearchParams();
   const redirectStatus = searchParams.get("redirect_status") || "";
+  const paymentIntent = searchParams.get("payment_intent") || "";
+  const { refresh } = useCart();
+  const clearedRef = useRef(false);
 
   const [status, setStatus] = useState<"paid" | "pending" | "failed">("pending");
 
@@ -38,6 +43,15 @@ function CheckoutSuccessContent() {
       setStatus("pending");
     }
   }, [redirectStatus]);
+
+  useEffect(() => {
+    if (status === "paid" && paymentIntent && !clearedRef.current) {
+      clearedRef.current = true;
+      clearCartAfterPaid(paymentIntent)
+        .then(() => refresh())
+        .catch(() => {});
+    }
+  }, [status, paymentIntent, refresh]);
 
   // Error state: use standard error layout (hero + centered content + footer)
   if (status === "failed") {

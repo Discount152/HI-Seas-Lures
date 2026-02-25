@@ -1,0 +1,22 @@
+# Copy to .dev.vars for local development (wrangler dev)
+# .dev.vars is gitignored
+# See ENV.md for full documentation
+
+DATABASE_URL=postgresql://user:password@host/database?sslmode=require
+AUTH_SECRET=7362273a15da4cafe6ec7f6297dafe6d23331fbba26a2053300a93a4ad90be58
+CORS_ORIGINS=http://localhost:3000,http://localhost:3001
+
+# Allow add-to-cart when out of stock (REQUIRED for testing - products may have no StockLevel)
+ALLOW_ADD_OUT_OF_STOCK=true
+
+# Stripe (checkout + webhook)
+STRIPE_SECRET_KEY=sk_test_51SveCWIX2OYBZw3F0p1HPWQ1AHjuKguPW36KupaBnWOlKBE3xsaE9HkBZSiuKrZvrgoNX7d2QePBtfckDFTC2otw00apGZpTSQ
+STRIPE_WEBHOOK_SECRET=whsec_b16af7a3671ef54967e2f5c619a346a6a0ba27c00c39e7f1511b5967edc4f14c
+
+# Cron (optional, for manual triggers: GET /internal/cron/low-stock, etc.)
+# CRON_SECRET=8e051651fe7b9a088fd5d28fcbc0ed21a10eea10754482100390f15dfe70d473
+
+# Low stock alerts (cron job, optional)
+# LOW_STOCK_ALERT_EMAIL=admin@example.com,ops@example.com
+# RESEND_API_KEY=re_...
+# LOW_STOCK_FROM_EMAIL=Alerts <alerts@yourdomain.com>

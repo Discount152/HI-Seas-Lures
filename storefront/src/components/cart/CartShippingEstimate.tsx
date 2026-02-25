@@ -22,7 +22,7 @@ export function CartShippingEstimate() {
       return;
     }
     try {
-      const data = await estimateShipping(postcode);
+      const data = await estimateShipping(postcode.trim(), "NL");
       if (data.success) {
         setShippingResult({
           cents: data.shipping_cents!,

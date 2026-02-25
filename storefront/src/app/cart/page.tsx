@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useCart } from "@/hooks/useCart";
 import { applyCoupon, removeCoupon } from "@/lib/api";
-import { djangoMediaUrl } from "@/lib/django";
+import { mediaUrl } from "@/lib/urls";
 import { buttonClasses, Container } from "@/components/ui";
 import { Minus, Plus, Trash2, ShoppingBag } from "lucide-react";
 
@@ -90,7 +90,7 @@ export default function CartPage() {
               <div className="h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-slate-200/70 bg-slate-50 flex items-center justify-center">
                 {item.image_url ? (
                   <img
-                    src={djangoMediaUrl(item.image_url)}
+                    src={mediaUrl(item.image_url)}
                     alt={item.name}
                     className="h-full w-full object-cover"
                   />

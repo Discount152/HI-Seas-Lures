@@ -6,7 +6,8 @@ import PageHeader from "@/components/bo/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { DataTable, TBody, THead, TD, TH, TR } from "@/components/ui/Table";
 import { getDocumentsList, type DocumentArchiveItem } from "@/lib/metrics";
-import { djangoMediaUrl } from "@/lib/django";
+import { mediaUrl } from "@/lib/urls";
+import { useWorkersApi, apiGetBlob } from "@/lib/api";
 
 const KIND_LABELS: Record<string, string> = {
   outgoing_invoice: "Outgoing invoice",
@@ -22,6 +23,7 @@ const LINKED_TYPE_LABELS: Record<string, string> = {
 };
 
 export default function DocumentsPage() {
+  const workersApi = useWorkersApi();
   const [filters, setFilters] = useState({
     kind: "",
     linked_type: "",
@@ -139,14 +141,33 @@ export default function DocumentsPage() {
                     </TD>
                     <TD>
                       {d.file ? (
-                        <a
-                          href={djangoMediaUrl(d.file)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-indigo-600 hover:text-indigo-800"
-                        >
-                          {d.file_name ?? "Download"}
-                        </a>
+                        workersApi ? (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const res = await apiGetBlob(d.file!);
+                              if (!res.ok) return;
+                              const blob = await res.blob();
+                              const a = document.createElement("a");
+                              a.href = URL.createObjectURL(blob);
+                              a.download = d.file_name ?? "document";
+                              a.click();
+                              URL.revokeObjectURL(a.href);
+                            }}
+                            className="text-indigo-600 hover:text-indigo-800 bg-transparent border-none cursor-pointer p-0 font-inherit text-left"
+                          >
+                            {d.file_name ?? "Download"}
+                          </button>
+                        ) : (
+                          <a
+                            href={mediaUrl(d.file)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-indigo-600 hover:text-indigo-800"
+                          >
+                            {d.file_name ?? "Download"}
+                          </a>
+                        )
                       ) : (
                         <span className="text-gray-400">—</span>
                       )}

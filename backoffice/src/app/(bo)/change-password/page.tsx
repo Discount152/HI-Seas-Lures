@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { djangoBaseUrl, getCsrfToken } from "@/lib/django";
+import { apiPost } from "@/lib/api";
 
 export default function ChangePasswordPage() {
   const [currentPassword, setCurrentPassword] = useState("");
@@ -25,25 +25,16 @@ export default function ChangePasswordPage() {
     }
     setSubmitting(true);
     try {
-      const res = await fetch(`${djangoBaseUrl()}/bo/api/staff/change-password/`, {
-        method: "POST",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRFToken": getCsrfToken() ?? "",
-        },
-        body: JSON.stringify({
-          current_password: currentPassword,
-          new_password: newPassword,
-        }),
+      const { status, data } = await apiPost<unknown | { detail?: string }>("/bo/api/staff/change-password/", {
+        current_password: currentPassword,
+        new_password: newPassword,
       });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok) {
+      if (status >= 200 && status < 300) {
         // Full navigation so the app refetches /me/ and gets must_change_password: false
         window.location.href = "/dashboard";
         return;
       }
-      setError(data?.detail ?? `Error ${res.status}`);
+      setError((data as { detail?: string })?.detail ?? `Error ${status}`);
     } finally {
       setSubmitting(false);
     }

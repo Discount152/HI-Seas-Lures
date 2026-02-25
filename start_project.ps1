@@ -1,15 +1,15 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Start the HI Seas Lures dev environment: PostgreSQL, Django, Backoffice, Storefront, Cursor, and Opera.
+  Start the HI Seas Lures dev environment: PostgreSQL, Workers API, Backoffice, Storefront, Cursor, and Opera.
 .DESCRIPTION
-  1. Ensures PostgreSQL: starts Docker Desktop if needed (when using Docker on port 5433), then starts Postgres via Docker Compose or Windows service.
-  2. Runs Django migrations.
-  3. Starts Django dev server        (http://localhost:8000)  in a new window.
+  1. Ensures PostgreSQL: starts Docker Desktop if needed, then starts Postgres via Docker Compose or Windows service.
+  2. Runs Drizzle db:push (API schema).
+  3. Starts Workers API (wrangler dev)  (http://localhost:8787)  in a new window.
   4. Starts Next.js backoffice       (http://localhost:3000)  in a new window.
   5. Starts React storefront         (http://localhost:3001)  in a new window.
   6. Opens Cursor IDE at the repo root.
-  7. Opens Opera with tabs for all three services.
+  7. Opens Opera with tabs for all services.
 .PARAMETER SkipMigrate
   Skip running database migrations.
 .PARAMETER NoBrowser
@@ -43,13 +43,13 @@ $StateFile      = Join-Path $RepoRoot ".start_project_state.json"
 # PostgreSQL service names to try (in order)
 $PgServiceNames = @("postgresql-x64-18", "postgresql-x64-16", "postgresql-x64-15", "postgresql-x64-14")
 $PgPort         = 1520  # Default, will be overridden by DATABASE_URL if found
-$DjangoPort     = 8000
+$ApiPort        = 8787
 $BackofficeDir  = "backoffice"
 $BackofficePort = 3000
 $StorefrontDir  = "storefront"
 $StorefrontPort = 3001
 
-$DjangoUrl      = "http://localhost:$DjangoPort"
+$ApiUrl         = "http://localhost:$ApiPort"
 $BackofficeUrl  = "http://localhost:$BackofficePort"
 $StorefrontUrl  = "http://localhost:$StorefrontPort"
 
@@ -132,23 +132,25 @@ function Start-DockerDesktopIfNeeded {
 
 # --- Pre-flight checks ---
 Set-Location $RepoRoot
-if (-not (Test-Path (Join-Path $RepoRoot "pyproject.toml"))) {
-    Write-Log "pyproject.toml not found. Run this script from the repo root." ERROR
+if (-not (Test-Path (Join-Path $RepoRoot "pnpm-workspace.yaml"))) {
+    Write-Log "pnpm-workspace.yaml not found. Run this script from the repo root." ERROR
     exit 1
 }
 
-if (-not (Test-Path (Join-Path $RepoRoot ".env"))) {
-    Write-Log ".env file not found. Copy .env.example to .env and fill in your values." ERROR
+# DATABASE_URL for PostgreSQL check: from .env or packages/api/.dev.vars
+$apiDevVars = Join-Path $RepoRoot "packages\api\.dev.vars"
+if (-not (Test-Path (Join-Path $RepoRoot ".env")) -and -not (Test-Path $apiDevVars)) {
+    Write-Log "Neither .env nor packages/api/.dev.vars found. Copy packages/api/.dev.vars.example to .dev.vars for API." ERROR
     exit 1
 }
 
-# Check Poetry
+# Check pnpm
 try {
-    $poetryVersion = & poetry --version 2>&1
+    $pnpmVersion = & pnpm --version 2>&1
     if ($LASTEXITCODE -ne 0) { throw "not found" }
-    Write-Log "Poetry: $poetryVersion"
+    Write-Log "pnpm: $pnpmVersion"
 } catch {
-    Write-Log "Poetry is not installed or not on PATH. Install: pip install poetry" ERROR
+    Write-Log "pnpm is not installed or not on PATH. Install: npm install -g pnpm" ERROR
     exit 1
 }
 
@@ -161,37 +163,41 @@ Write-Host ""
 # --- Step 1: PostgreSQL ---
 Write-Log "[1/7] Checking PostgreSQL..." STEP
 
-# Try to extract port from DATABASE_URL in .env
-$envFile = Join-Path $RepoRoot ".env"
+# Try to extract port from DATABASE_URL in .env or packages/api/.dev.vars
 $dbPortFromEnv = $null
-if (Test-Path $envFile) {
-    $envContent = Get-Content $envFile -Raw
-    if ($envContent -match 'DATABASE_URL=.*?://.*?:(\d+)/') {
-        $dbPortFromEnv = [int]$matches[1]
-        $PgPort = $dbPortFromEnv
-        Write-Log "Detected PostgreSQL port $PgPort from DATABASE_URL" STEP
+foreach ($f in @((Join-Path $RepoRoot ".env"), $apiDevVars)) {
+    if (Test-Path $f) {
+        $envContent = Get-Content $f -Raw
+
+        if ($envContent -match 'DATABASE_URL=.*?://.*?:(\d+)/') {
+            $dbPortFromEnv = [int]$matches[1]
+            $PgPort = $dbPortFromEnv
+            Write-Log "Detected PostgreSQL port $PgPort from DATABASE_URL" STEP
+            break
+        }
     }
 }
 
-# Check for Docker Compose PostgreSQL first (if DATABASE_URL uses port 5433)
-$dockerComposeFile = Join-Path $RepoRoot "docker-compose.django.yml"
+# Check for Docker Compose PostgreSQL (if DATABASE_URL uses port 5432 - local dev)
+$dockerComposeFile = Join-Path $RepoRoot "docker-compose.yml"
 $usingDocker = $false
-if ((Test-Path $dockerComposeFile) -and ($dbPortFromEnv -eq 5433)) {
+if ((Test-Path $dockerComposeFile) -and ($dbPortFromEnv -eq 5432 -or $null -eq $dbPortFromEnv)) {
     if (-not (Start-DockerDesktopIfNeeded)) {
         Write-Log "Skipping Docker Compose; will try Windows PostgreSQL service or exit." STEP
     } else {
         try {
             $dockerPs = docker ps --format "{{.Names}}" 2>&1
-            if ($dockerPs -like "*django_db*") {
+            if ($dockerPs -like "*hiseas*db*" -or $dockerPs -like "*_db_*") {
                 $usingDocker = $true
-                Write-Log "PostgreSQL running in Docker Compose (django_db)" STEP
+                Write-Log "PostgreSQL running in Docker Compose (db)" STEP
             } elseif ($LASTEXITCODE -eq 0) {
                 # Docker is available but container not running, try to start it
                 Write-Log "Starting PostgreSQL via Docker Compose..." STEP
                 Push-Location $RepoRoot
-                docker-compose -f docker-compose.django.yml up -d django_db 2>&1 | Out-Null
+                docker-compose up -d db 2>&1 | Out-Null
                 Pop-Location
                 Start-Sleep -Seconds 5
+                $PgPort = if ($dbPortFromEnv) { $dbPortFromEnv } else { 5432 }
                 if (Wait-ForTcpPort -Port $PgPort -TimeoutSeconds 20) {
                     $usingDocker = $true
                     Write-Log "PostgreSQL started via Docker Compose on port $PgPort" SUCCESS
@@ -229,7 +235,7 @@ if (-not $usingDocker) {
         } else {
             Write-Log "PostgreSQL service not found. Options:" ERROR
             Write-Log "  1. Install PostgreSQL Windows service" ERROR
-            Write-Log "  2. Use Docker Compose: docker-compose -f docker-compose.django.yml up -d django_db" ERROR
+            Write-Log "  2. Use Docker Compose: docker-compose up -d db" ERROR
             Write-Log "  3. Update DATABASE_URL in .env to use SQLite: sqlite:///db.sqlite3" ERROR
             exit 1
         }
@@ -247,7 +253,7 @@ if (-not $usingDocker) {
         Write-Log "Your DATABASE_URL specifies port $PgPort, but the Windows service may be on a different port." ERROR
         Write-Log "Options:" ERROR
         Write-Log "  1. Update DATABASE_URL in .env to match the Windows service port (usually 5432)" ERROR
-        Write-Log "  2. Use Docker Compose: docker-compose -f docker-compose.django.yml up -d django_db" ERROR
+        Write-Log "  2. Use Docker Compose: docker-compose up -d db" ERROR
         Write-Log "  3. Check PostgreSQL configuration for the actual port" ERROR
         exit 1
     }
@@ -261,90 +267,55 @@ if (-not $usingDocker) {
     Write-Log "PostgreSQL is running on port $PgPort (Docker)" SUCCESS
 }
 
-# --- Step 2: Migrations ---
+# --- Step 2: Migrations (Drizzle db:push) ---
 if (-not $SkipMigrate) {
-    Write-Log "[2/7] Running migrations..." STEP
+    Write-Log "[2/7] Running Drizzle db:push..." STEP
     
-    # Ensure Poetry environment is ready (this may create venv on first run)
-    Write-Log "  Ensuring Poetry environment is ready..." STEP
-    $envInfo = & poetry env info 2>&1
-    if ($LASTEXITCODE -ne 0 -or $envInfo -like "*No virtualenv*" -or $envInfo -like "*No environment*") {
-        Write-Log "  Poetry virtual environment not found. Installing dependencies (this may take 2-3 minutes)..." STEP
-        Write-Log "  Please wait, this only happens on first run..." STEP
-        $installOutput = & poetry install --no-interaction 2>&1
-        if ($LASTEXITCODE -ne 0) {
-            Write-Log "  Poetry install failed. Output:" ERROR
-            $installOutput | Select-Object -Last 20 | ForEach-Object { Write-Log "    $_" ERROR }
+    if (-not (Test-Path $apiDevVars)) {
+        Write-Log "  packages/api/.dev.vars not found. Copy from .dev.vars.example and set DATABASE_URL." ERROR
+        Write-Log "  You can skip migrations with: .\start_project.ps1 -SkipMigrate" ERROR
+        exit 1
+    }
+    
+    $apiPath = Join-Path $RepoRoot "packages\api"
+    Push-Location $apiPath
+    try {
+        if (-not (Test-Path "node_modules")) {
+            Write-Log "  Installing API dependencies..." STEP
+            & pnpm install 2>&1 | Out-Null
+        }
+        $migrateOutput = & pnpm db:push 2>&1
+        $migrateExitCode = $LASTEXITCODE
+        Pop-Location
+        if ($migrateExitCode -eq 0) {
+            Write-Log "  db:push OK." SUCCESS
+        } else {
+            Write-Log "  db:push failed (exit code: $migrateExitCode)" ERROR
+            $migrateOutput | Select-Object -Last 15 | ForEach-Object { Write-Log "    $_" ERROR }
+            Write-Log "  Check DATABASE_URL in packages/api/.dev.vars and PostgreSQL on port $PgPort" ERROR
             Write-Log "  You can skip migrations with: .\start_project.ps1 -SkipMigrate" ERROR
             exit 1
         }
-        Write-Log "  Poetry environment ready." SUCCESS
-    } else {
-        Write-Log "  Poetry environment found." SUCCESS
-    }
-    
-    # Test database connection first
-    Write-Log "  Testing database connection..." STEP
-    $dbCheck = & poetry run python manage.py check --database default 2>&1
-    if ($LASTEXITCODE -ne 0) {
-        Write-Log "  Database connection test failed:" ERROR
-        $dbCheck | Select-Object -Last 10 | ForEach-Object { Write-Log "    $_" ERROR }
-        Write-Log "  Check your DATABASE_URL in .env and that PostgreSQL is running on port $PgPort" ERROR
+    } catch {
+        Pop-Location
+        Write-Log "  db:push threw exception: $_" ERROR
         exit 1
     }
-    Write-Log "  Database connection OK." SUCCESS
-    
-    # Run migrations
-    Write-Log "  Running migrations..." STEP
-    $migrateOk = $false
-    foreach ($attempt in 1..3) {
-        try {
-            $migrateOutput = & poetry run python manage.py migrate 2>&1
-            $migrateExitCode = $LASTEXITCODE
-            if ($migrateExitCode -eq 0) {
-                $migrateOk = $true
-                # Show last few lines of output
-                $outputLines = $migrateOutput | Select-Object -Last 5
-                if ($outputLines) {
-                    $outputLines | ForEach-Object { Write-Log "    $_" }
-                }
-                break
-            } else {
-                Write-Log "  Migration attempt $attempt failed (exit code: $migrateExitCode)" ERROR
-                $migrateOutput | Select-Object -Last 15 | ForEach-Object { Write-Log "    $_" ERROR }
-            }
-        } catch {
-            Write-Log "  Migration attempt $attempt threw exception: $_" ERROR
-        }
-        if ($attempt -lt 3) {
-            Write-Log "  Retrying in 3s..." STEP
-            Start-Sleep -Seconds 3
-        }
-    }
-    if (-not $migrateOk) {
-        Write-Log "Migrations failed after 3 attempts." ERROR
-        Write-Log "Check:" ERROR
-        Write-Log "  - DATABASE_URL in .env is correct" ERROR
-        Write-Log "  - PostgreSQL is running on port $PgPort" ERROR
-        Write-Log "  - Database 'hiseas' exists and user 'postgres' has access" ERROR
-        Write-Log "You can skip migrations with: .\start_project.ps1 -SkipMigrate" ERROR
-        exit 1
-    }
-    Write-Log "Migrations OK." SUCCESS
 } else {
     Write-Log "[2/7] Skipping migrations (-SkipMigrate)." STEP
 }
 
-# --- Step 3: Django dev server ---
-Write-Log "[3/7] Starting Django dev server on $DjangoUrl ..." STEP
-$djangoCmd = "Set-Location '$RepoRoot'; poetry run python manage.py runserver localhost:$DjangoPort"
-$djangoProc = Start-Process powershell -ArgumentList "-NoExit", "-Command", $djangoCmd -PassThru
-Start-Sleep -Seconds 4
+# --- Step 3: Workers API ---
+Write-Log "[3/7] Starting Workers API on $ApiUrl ..." STEP
+$apiPath = Join-Path $RepoRoot "packages\api"
+$apiCmd = "Set-Location '$apiPath'; if (-not (Test-Path node_modules)) { pnpm install }; pnpm dev"
+$apiProc = Start-Process powershell -ArgumentList "-NoExit", "-Command", $apiCmd -PassThru
+Start-Sleep -Seconds 5
 
-if (-not (Wait-ForTcpPort -Port $DjangoPort -TimeoutSeconds 20)) {
-    Write-Log "Django did not start on port $DjangoPort. Check the Django window for errors." ERROR
+if (-not (Wait-ForTcpPort -Port $ApiPort -TimeoutSeconds 25)) {
+    Write-Log "Workers API did not start on port $ApiPort. Check the API window for errors." ERROR
 } else {
-    Write-Log "Django is running at $DjangoUrl" SUCCESS
+    Write-Log "Workers API is running at $ApiUrl" SUCCESS
 }
 
 # --- Step 4: Backoffice ---
@@ -423,7 +394,7 @@ if (-not $NoBrowser) {
     )
     $operaExe = $operaPaths | Where-Object { Test-Path $_ } | Select-Object -First 1
 
-    $urls = @($DjangoUrl)
+    $urls = @($ApiUrl)
     if (-not $NoBackoffice)  { $urls += $BackofficeUrl }
     if (-not $NoStorefront)  { $urls += $StorefrontUrl }
 
@@ -443,10 +414,10 @@ if (-not $NoBrowser) {
 
 # --- Save state for stop_project.ps1 ---
 $stateObj = @{
-    ServerPid     = if ($djangoProc) { $djangoProc.Id } else { $null }
+    ServerPid     = if ($apiProc) { $apiProc.Id } else { $null }
     BackofficePid = $backofficePid
     StorefrontPid = $storefrontPid
-    DjangoPort    = $DjangoPort
+    ApiPort       = $ApiPort
     BackofficePort = $BackofficePort
     StorefrontPort = $StorefrontPort
 }
@@ -458,7 +429,7 @@ Write-Log "========================================" STEP
 Write-Log "  All services started!" STEP
 Write-Log "========================================" STEP
 Write-Host ""
-Write-Log "  Django backend:    $DjangoUrl" SUCCESS
+Write-Log "  Workers API:       $ApiUrl" SUCCESS
 if (-not $NoBackoffice)  { Write-Log "  Backoffice:        $BackofficeUrl" SUCCESS }
 if (-not $NoStorefront)  { Write-Log "  React storefront:  $StorefrontUrl" SUCCESS }
 Write-Host ""

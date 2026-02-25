@@ -9,7 +9,7 @@ import { useCart } from "@/hooks/useCart";
 import { useAuth } from "@/hooks/useAuth";
 import { initPaymentIntent, fetchProfile } from "@/lib/api";
 import type { ProfileData } from "@/lib/api";
-import { djangoMediaUrl } from "@/lib/django";
+import { mediaUrl } from "@/lib/urls";
 import CheckoutForm from "@/components/CheckoutForm";
 import PageHeroBand from "@/components/layout/PageHeroBand";
 import PageStateWithHero from "@/components/layout/PageStateWithHero";
@@ -28,6 +28,7 @@ export default function CheckoutPage() {
   const [appliedCouponCode, setAppliedCouponCode] = useState<string | null>(null);
   const [isMember, setIsMember] = useState(false);
   const [profile, setProfile] = useState<ProfileData | null>(null);
+  const [paymentIntentId, setPaymentIntentId] = useState("");
   const [initError, setInitError] = useState("");
   const [initializing, setInitializing] = useState(true);
   const [summaryShipping, setSummaryShipping] = useState<{ shippingCents: number; shippingFormatted: string }>({ shippingCents: 0, shippingFormatted: "" });
@@ -51,6 +52,7 @@ export default function CheckoutPage() {
     ])
       .then(([paymentData, profileData]) => {
         setClientSecret(paymentData.clientSecret);
+        setPaymentIntentId(paymentData.paymentIntentId);
         setCustomerSessionSecret(paymentData.customerSessionClientSecret);
         setDiscountCents(paymentData.discountCents);
         setTaxCents(paymentData.taxCents ?? 0);
@@ -139,6 +141,7 @@ export default function CheckoutPage() {
               <CheckoutForm
                 cart={cart}
                 profile={profile}
+                paymentIntentId={paymentIntentId}
                 onSummaryChange={(shippingCents, shippingFormatted) =>
                   setSummaryShipping({ shippingCents, shippingFormatted })
                 }
@@ -159,7 +162,7 @@ export default function CheckoutPage() {
                       <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-lg border border-slate-200/70 bg-slate-50">
                         {item.image_url ? (
                           <img
-                            src={djangoMediaUrl(item.image_url)}
+                            src={mediaUrl(item.image_url)}
                             alt={item.name}
                             className="h-full w-full object-cover"
                           />

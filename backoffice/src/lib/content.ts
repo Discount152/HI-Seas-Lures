@@ -1,4 +1,4 @@
-import { djangoBaseUrl, getCsrfToken } from "@/lib/django";
+import { apiGet, apiPatch } from "@/lib/api";
 
 export type StorefrontCopyMap = Record<string, string>;
 
@@ -7,18 +7,8 @@ export async function getStorefrontCopy(params?: { area?: string }): Promise<{
   data: StorefrontCopyMap | null;
 }> {
   const search = params?.area ? `?area=${encodeURIComponent(params.area)}` : "";
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/storefront-copy/${search}`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-  let data: StorefrontCopyMap | null = null;
-  try {
-    data = (await res.json()) as StorefrontCopyMap;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiGet<StorefrontCopyMap>(`/bo/api/storefront-copy${search}`);
+  return { status, data };
 }
 
 export async function patchStorefrontCopy(payload: {
@@ -26,22 +16,6 @@ export async function patchStorefrontCopy(payload: {
   value?: string;
   updates?: Record<string, string>;
 }): Promise<{ status: number; data: StorefrontCopyMap | null }> {
-  const csrfToken = getCsrfToken();
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/storefront-copy/`, {
-    method: "PATCH",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      "X-CSRFToken": csrfToken ?? "",
-    },
-    body: JSON.stringify(payload),
-  });
-  let data: StorefrontCopyMap | null = null;
-  try {
-    data = (await res.json()) as StorefrontCopyMap;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiPatch<StorefrontCopyMap>("/bo/api/storefront-copy/", payload);
+  return { status, data };
 }

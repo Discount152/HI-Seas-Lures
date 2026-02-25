@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { Trash2, Minus, Plus, ShoppingBag } from "lucide-react";
-import { djangoMediaUrl } from "@/lib/django";
+import { mediaUrl } from "@/lib/urls";
 import type { CartItem as CartItemType } from "@/lib/api";
 
 type CartItemProps = {
@@ -18,7 +18,7 @@ export function CartItem({ item, onUpdate, onRemove }: CartItemProps) {
       <div className="w-20 h-20 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center shrink-0 overflow-hidden relative">
         {item.image_url ? (
           <Image
-            src={djangoMediaUrl(item.image_url)}
+            src={mediaUrl(item.image_url)}
             alt={item.name}
             fill
             className="object-cover"

@@ -19,6 +19,7 @@ import { getAddressFormat } from "@/data/addressFormats";
 type Props = {
   cart: CartData;
   profile: ProfileData | null;
+  paymentIntentId: string;
   onSummaryChange?: (shippingCents: number, shippingFormatted: string) => void;
   /** From init payment intent; used for mobile order summary */
   discountCents?: number;
@@ -29,7 +30,7 @@ type Props = {
 const INPUT_CLASS =
   "w-full rounded-md border border-slate-200/70 bg-white px-4 py-3 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-300 focus:border-slate-300";
 
-export default function CheckoutForm({ cart, profile, onSummaryChange, discountCents: propDiscountCents = 0, taxCents: propTaxCents = 0, isMember: propIsMember = false }: Props) {
+export default function CheckoutForm({ cart, profile, paymentIntentId, onSummaryChange, discountCents: propDiscountCents = 0, taxCents: propTaxCents = 0, isMember: propIsMember = false }: Props) {
   const stripe = useStripe();
   const elements = useElements();
 
@@ -74,9 +75,10 @@ export default function CheckoutForm({ cart, profile, onSummaryChange, discountC
 
   // When user changes selected shipping option and payment is ready, update intent
   useEffect(() => {
-    if (!paymentReady || shippingOptions.length === 0 || !country) return;
+    if (!paymentReady || shippingOptions.length === 0 || !country || !paymentIntentId) return;
     const opt = shippingOptions[Math.min(selectedOptionIndex, shippingOptions.length - 1)];
     updatePaymentIntent({
+      paymentIntentId,
       postcode: postcode.trim(),
       country,
       shipping_cents: opt.price_cents,
@@ -102,9 +104,10 @@ export default function CheckoutForm({ cart, profile, onSummaryChange, discountC
             setSelectedOptionIndex(0);
             setShippingCents(opts[0].price_cents);
             setShippingFormatted(data.shipping_formatted ?? `€${(opts[0].price_cents / 100).toFixed(2)}`);
-            if (paymentReady) {
+            if (paymentReady && paymentIntentId) {
               try {
                 await updatePaymentIntent({
+                  paymentIntentId,
                   postcode: postcode.trim(),
                   country,
                   shipping_cents: opts[0].price_cents,
@@ -138,8 +141,9 @@ export default function CheckoutForm({ cart, profile, onSummaryChange, discountC
           setShippingCents(data.shipping_cents);
           setShippingFormatted(data.shipping_formatted ?? "");
         }
-        if (paymentReady && (opts.length > 0 || data.shipping_cents !== undefined)) {
+        if (paymentReady && paymentIntentId && (opts.length > 0 || data.shipping_cents !== undefined)) {
           await updatePaymentIntent({
+            paymentIntentId,
             postcode: postcode.trim(),
             country,
             shipping_cents: opts.length > 0 ? opts[Math.min(selectedOptionIndex, opts.length - 1)].price_cents : data.shipping_cents,
@@ -161,6 +165,7 @@ export default function CheckoutForm({ cart, profile, onSummaryChange, discountC
 
     try {
       const orderData = await createOrder({
+        paymentIntentId,
         email,
         phone,
         shipping_name: fullName,

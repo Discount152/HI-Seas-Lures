@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
+import { SessionProvider } from "next-auth/react";
 import "./globals.css";
 import { CartProvider } from "@/hooks/useCart";
 import { AuthProvider } from "@/hooks/useAuth";
@@ -29,8 +30,9 @@ export default function RootLayout({
     <html lang="en">
       <body className={`${inter.variable} font-sans bg-white text-slate-900 min-h-screen flex flex-col`}>
         <ErrorBoundary>
-          <SwrProvider>
-            <AuthProvider>
+          <SessionProvider>
+            <SwrProvider>
+              <AuthProvider>
               <CurrencyProvider>
                 <LanguageProvider>
                   <WishlistProvider>
@@ -49,6 +51,7 @@ export default function RootLayout({
               </CurrencyProvider>
             </AuthProvider>
           </SwrProvider>
+        </SessionProvider>
         </ErrorBoundary>
       </body>
     </html>

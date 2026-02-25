@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "hi-seas-storefront",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2024-12-30",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "find_additional_modules": true,
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "rules": [
+    { "type": "CompiledWasm", "globs": ["**/*.wasm"], "fallthrough": true }
+  ],
+  "vars": {
+    "NEXT_PUBLIC_API_URL": "https://api.hi-seaslures.com",
+    "NEXT_PUBLIC_STRIPE_PUBLIC_KEY": "pk_test_51SveCWIX2OYBZw3FQE89sWN5ibmnJuoL1vKVYJoCWhinw5E2dGbFcAaY5CzdZsUrk7puiHqDW7n3csSb8nK3kNhi00kXqUrugp",
+    "AUTH_TRUST_HOST": "true"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "hi-seas-storefront"
+    }
+  ]
+}

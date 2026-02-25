@@ -2,7 +2,7 @@
 
 import { Menu, Search, MessageSquare, Bell, LogOut, User, Wrench, BookOpen } from "lucide-react";
 import { Dropdown, DropdownItem } from "@/components/ui/Dropdown";
-import { djangoBaseUrl, djangoLoginUrl, docsBaseUrl } from "@/lib/django";
+import { loginUrl, logoutUrl, adminUrl, docsBaseUrl } from "@/lib/urls";
 import { SHOW_EMERGENCY_ADMIN } from "@/lib/flags";
 import { useMe } from "@/components/bo/me-context";
 
@@ -15,9 +15,9 @@ export default function Topbar({
 }) {
   const me = useMe();
 
-  const logoutUrl = `${djangoBaseUrl()}/accounts/logout/`;
-  const loginUrl = djangoLoginUrl();
-  const adminUrl = `${djangoBaseUrl()}/admin/`;
+  const logout = logoutUrl();
+  const login = loginUrl();
+  const admin = adminUrl();
 
   const displayName = (me.name?.trim() || me.email?.trim() || "Staff").toString();
   const initials = displayName
@@ -104,19 +104,19 @@ export default function Topbar({
           >
             {({ close }) => (
               <>
-                <DropdownItem href={loginUrl} onClick={close}>
+                <DropdownItem href={login} onClick={close}>
                   <User className="h-4 w-4 text-gray-400" />
-                  Django login
+                  Sign in
                 </DropdownItem>
 
-                {showEmergencyAdmin && (
-                  <DropdownItem href={adminUrl} onClick={close}>
+                {showEmergencyAdmin && admin && (
+                  <DropdownItem href={admin} onClick={close}>
                     <Wrench className="h-4 w-4 text-gray-400" />
                     Emergency Admin
                   </DropdownItem>
                 )}
 
-                <DropdownItem href={logoutUrl} onClick={close} danger>
+                <DropdownItem href={logout} onClick={close} danger>
                   <LogOut className="h-4 w-4 text-red-500" />
                   Logout
                 </DropdownItem>

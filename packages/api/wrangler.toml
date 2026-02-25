@@ -1,0 +1,24 @@
+name = "hi-seas-lures-api"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Minify for production
+minify = true
+
+# Environment variables (set via wrangler secret or .dev.vars for local)
+# DATABASE_URL - Neon connection string
+# CORS_ORIGINS - comma-separated allowed origins (e.g. http://localhost:3000,http://localhost:3001)
+
+[vars]
+CORS_ORIGINS = "https://hi-seas-storefront.bronsonmurray0.workers.dev,https://hi-seas-backoffice.bronsonmurray0.workers.dev,https://hi-seaslures.com,https://www.hi-seaslures.com,https://bo.hi-seaslures.com"
+
+# R2 bucket for product images and document uploads
+# Create with: wrangler r2 bucket create hi-seas-lures
+[[r2_buckets]]
+binding = "R2_BUCKET"
+bucket_name = "hi-seas-lures"
+
+# Cron triggers for scheduled jobs
+[triggers]
+crons = ["0 9 * * *"]  # Daily at 9am UTC for low-stock alerts

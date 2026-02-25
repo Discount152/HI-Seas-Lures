@@ -1,8 +1,7 @@
 /**
  * Product tags API client (shop filter tags).
- * Writes require CSRF (X-CSRFToken from cookie).
  */
-import { djangoBaseUrl, getCsrfToken } from "@/lib/django";
+import { apiGet, apiPost, apiPatch, apiDelete } from "@/lib/api";
 
 export type ProductTagCategory =
   | "water_type"
@@ -36,108 +35,56 @@ export type TagUpdatePayload = {
   category?: ProductTagCategory;
 };
 
-function csrfHeaders(): Record<string, string> {
-  const token = getCsrfToken();
-  return {
-    Accept: "application/json",
-    ...(token ? { "X-CSRFToken": token } : {}),
-  };
-}
-
 export async function listTags(params?: {
   category?: ProductTagCategory;
 }): Promise<{ status: number; data: TagsListResponse | null }> {
   const searchParams = new URLSearchParams();
   if (params?.category) searchParams.set("category", params.category);
-
-  const url =
-    searchParams.toString() === ""
-      ? `${djangoBaseUrl()}/bo/api/tags/`
-      : `${djangoBaseUrl()}/bo/api/tags/?${searchParams.toString()}`;
-  const res = await fetch(url, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: TagsListResponse | null = null;
-  try {
-    data = (await res.json()) as TagsListResponse;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const qs = searchParams.toString();
+  const path = qs ? `/bo/api/tags/?${qs}` : "/bo/api/tags/";
+  const { status, data } = await apiGet<TagsListResponse>(path);
+  return { status, data };
 }
 
 export async function createTag(
   payload: TagCreatePayload
 ): Promise<{ status: number; data: ProductTagItem | null; errorBody?: { detail?: string; code?: string } }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/tags/`, {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...csrfHeaders(),
-    },
-    body: JSON.stringify(payload),
-  });
-
-  let data: ProductTagItem | null = null;
-  let errorBody: { detail?: string; code?: string } | undefined;
-  try {
-    const json = await res.json();
-    if (res.ok) data = json as ProductTagItem;
-    else errorBody = json as { detail?: string; code?: string };
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data, errorBody };
+  const { status, data } = await apiPost<ProductTagItem | { detail?: string; code?: string }>(
+    "/bo/api/tags/",
+    payload
+  );
+  const ok = status >= 200 && status < 300;
+  return {
+    status,
+    data: ok ? (data as ProductTagItem) : null,
+    errorBody: !ok ? (data as { detail?: string; code?: string }) : undefined,
+  };
 }
 
 export async function patchTag(
   tagId: number,
   payload: TagUpdatePayload
 ): Promise<{ status: number; data: ProductTagItem | null; errorBody?: { detail?: string; code?: string } }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/tags/${tagId}/`, {
-    method: "PATCH",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...csrfHeaders(),
-    },
-    body: JSON.stringify(payload),
-  });
-
-  let data: ProductTagItem | null = null;
-  let errorBody: { detail?: string; code?: string } | undefined;
-  try {
-    const json = await res.json();
-    if (res.ok) data = json as ProductTagItem;
-    else errorBody = json as { detail?: string; code?: string };
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data, errorBody };
+  const { status, data } = await apiPatch<ProductTagItem | { detail?: string; code?: string }>(
+    `/bo/api/tags/${tagId}/`,
+    payload
+  );
+  const ok = status >= 200 && status < 300;
+  return {
+    status,
+    data: ok ? (data as ProductTagItem) : null,
+    errorBody: !ok ? (data as { detail?: string; code?: string }) : undefined,
+  };
 }
 
 export async function deleteTag(
   tagId: number
 ): Promise<{ status: number; errorBody?: { detail?: string; code?: string } }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/tags/${tagId}/`, {
-    method: "DELETE",
-    credentials: "include",
-    headers: csrfHeaders(),
-  });
-
-  let errorBody: { detail?: string; code?: string } | undefined;
-  if (!res.ok) {
-    try {
-      errorBody = (await res.json()) as { detail?: string; code?: string };
-    } catch {
-      errorBody = undefined;
-    }
-  }
-  return { status: res.status, errorBody };
+  const { status, data } = await apiDelete(`/bo/api/tags/${tagId}/`);
+  return {
+    status,
+    errorBody: status >= 400 ? (data as { detail?: string; code?: string }) : undefined,
+  };
 }
 
 export const CATEGORY_LABELS: Record<ProductTagCategory, string> = {

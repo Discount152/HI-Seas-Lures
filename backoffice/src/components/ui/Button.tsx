@@ -44,17 +44,18 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = "secondary", size = "md", asChild, ...props }, ref) => {
     const combinedClassName = cn(buttonClassName, variants[variant], sizes[size], className);
     if (asChild && React.Children.count(props.children) === 1 && React.isValidElement(props.children)) {
-      const child = props.children as React.ReactElement<{ className?: string; ref?: React.Ref<unknown> }>;
+      const child = props.children as React.ReactElement<{ className?: string; ref?: React.Ref<HTMLButtonElement> }>;
       const { children: _omit, ...restProps } = props;
+      const childRef = child.props?.ref;
       return React.cloneElement(child, {
         ...restProps,
         className: cn(child.props?.className, combinedClassName),
-        ref: (node: unknown) => {
+        ref: (node: HTMLButtonElement | null) => {
           if (typeof ref === "function") ref(node);
-          else if (ref) (ref as React.MutableRefObject<unknown>).current = node;
-          if (child.ref) {
-            if (typeof child.ref === "function") (child.ref as (node: unknown) => void)(node);
-            else (child.ref as React.MutableRefObject<unknown>).current = node;
+          else if (ref) (ref as React.MutableRefObject<HTMLButtonElement | null>).current = node;
+          if (childRef) {
+            if (typeof childRef === "function") childRef(node);
+            else (childRef as React.MutableRefObject<HTMLButtonElement | null>).current = node;
           }
         },
       });

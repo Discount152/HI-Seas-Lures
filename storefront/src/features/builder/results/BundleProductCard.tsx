@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import type { Product, ProductVariant } from "@/lib/api";
 import { isOutOfStock } from "@/lib/api";
-import { djangoMediaUrl } from "@/lib/django";
+import { mediaUrl } from "@/lib/urls";
 import ColorSwatchSelector from "@/components/ColorSwatchSelector";
 import QuantitySelector from "@/components/QuantitySelector";
 import { OutOfStockBadge, LimitedBadge } from "@/components/ProductBadges";
@@ -58,7 +58,7 @@ export default function BundleProductCard({
         <div className="rounded-xl h-36 bg-slate-100 border border-slate-200/70 overflow-hidden flex items-center justify-center mb-3">
           {displayImage ? (
             <img
-              src={djangoMediaUrl(displayImage)}
+              src={mediaUrl(displayImage)}
               alt={product.name}
               className="w-full h-full object-cover"
             />

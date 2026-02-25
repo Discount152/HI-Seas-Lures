@@ -1,10 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import type { Product } from "@/lib/api";
-import { djangoMediaUrl } from "@/lib/django";
+import { ProductImage } from "@/components/ProductImage";
 
 export const ROTATOR_AUTOPLAY_MS = 4000;
 
@@ -125,13 +124,12 @@ export default function ProductImageRotator({
                 href={linkTo ?? `/products/${p.slug}`}
                 className="block w-full h-full focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-inset overflow-hidden"
               >
-                <Image
-                  src={djangoMediaUrl(p.image_url)}
+                <ProductImage
+                  src={p.image_url}
                   alt={p.name}
                   fill
                   className="object-cover"
                   sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                  draggable={false}
                 />
               </Link>
             </div>

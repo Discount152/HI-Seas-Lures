@@ -6,7 +6,7 @@ import PageHeader from "@/components/bo/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { getDiscountsSummary, type DiscountsSummaryResponse } from "@/lib/metrics";
-import { storefrontBaseUrl } from "@/lib/django";
+import { storefrontBaseUrl } from "@/lib/urls";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { polyline } from "@/lib/chart-utils";
 import { useBoFetch } from "@/lib/useBoFetch";

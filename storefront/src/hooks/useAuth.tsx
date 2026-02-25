@@ -5,17 +5,12 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useRef,
-  useState,
   type ReactNode,
 } from "react";
+import { useSession, signIn as authSignIn, signOut as authSignOut } from "next-auth/react";
 import type { AuthUser } from "@/lib/api";
-import {
-  fetchMe,
-  loginUser as apiLogin,
-  logoutUser as apiLogout,
-  signupUser as apiSignup,
-} from "@/lib/api";
+import { setAuthTokenGetter } from "@/lib/api";
+import { signupUser as apiSignup } from "@/lib/api";
 
 type AuthContextType = {
   user: AuthUser | null;
@@ -29,46 +24,74 @@ type AuthContextType = {
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
+function sessionToUser(
+  session: { user?: { id?: string; email?: string | null }; apiToken?: string } | null
+): AuthUser | null {
+  if (!session?.user?.email) return null;
+  const s = session as {
+    user?: { id?: string; email?: string };
+    is_member?: boolean;
+    is_staff?: boolean;
+    is_superuser?: boolean;
+    customer_group?: { id: number; name: string; slug: string } | null;
+  };
+  return {
+    id: parseInt(session.user!.id ?? "0", 10),
+    email: session.user!.email!,
+    is_member: s.is_member ?? false,
+    is_staff: s.is_staff ?? false,
+    is_superuser: s.is_superuser ?? false,
+    customer_group: s.customer_group ?? null,
+  };
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  const refresh = useCallback(async () => {
-    try {
-      const data = await fetchMe();
-      setUser(data.is_authenticated ? data.user : null);
-    } catch {
-      setUser(null);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  // Use ref to ensure stable reference for useEffect
-  const refreshRef = useRef(refresh);
-  refreshRef.current = refresh;
+  const { data: session, status } = useSession();
+  const loading = status === "loading";
 
   useEffect(() => {
-    refreshRef.current();
-  }, []); // Empty deps - only run on mount
+    const token = (session as { apiToken?: string })?.apiToken ?? null;
+    setAuthTokenGetter(() => Promise.resolve(token));
+    return () => setAuthTokenGetter(null);
+  }, [session]);
 
-  const login = useCallback(
-    async (email: string, password: string) => {
-      const data = await apiLogin(email, password);
-      setUser(data.user);
-    },
-    []
-  );
+  const user = sessionToUser(session);
+  const refresh = useCallback(async () => {
+    // Session is managed by Auth.js; no explicit refresh needed
+  }, []);
+
+  const login = useCallback(async (email: string, password: string) => {
+    const result = await authSignIn("credentials", {
+      email,
+      password,
+      redirect: false,
+    });
+    if (result?.error) throw new Error(result.error);
+    if (!result?.ok) throw new Error("Login failed");
+  }, []);
 
   const logout = useCallback(async () => {
-    await apiLogout();
-    setUser(null);
+    await authSignOut({ redirect: false });
   }, []);
 
   const signup = useCallback(
     async (email: string, password: string, passwordConfirm: string) => {
-      const data = await apiSignup(email, password, passwordConfirm);
-      setUser(data.user);
+      try {
+        await apiSignup(email, password, passwordConfirm);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (
+          msg.includes("fetch") ||
+          msg.includes("Network") ||
+          msg.includes("Failed to fetch")
+        ) {
+          throw new Error(
+            "Could not reach the API. Is it running? Start it with: cd packages/api && pnpm dev"
+          );
+        }
+        throw err;
+      }
+      await authSignIn("credentials", { email, password, redirect: false });
     },
     []
   );

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import PageHeader from "@/components/bo/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
-import { djangoBaseUrl } from "@/lib/django";
+import { apiGet } from "@/lib/api";
 
 type RegionItem = { id: string; name: string; currency_code: string; is_default?: boolean };
 
@@ -15,13 +15,8 @@ export default function LocalizationSettingsPage() {
 
   const fetchRegions = useCallback(async () => {
     setLoading(true);
-    const res = await fetch(`${djangoBaseUrl()}/bo/api/regions/`, {
-      method: "GET",
-      credentials: "include",
-      headers: { Accept: "application/json" },
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { results?: RegionItem[] };
+    const { status, data } = await apiGet<{ results?: RegionItem[] }>("/bo/api/regions/");
+    if (status === 200 && data) {
       setRegions(data.results ?? []);
     }
     setLoading(false);

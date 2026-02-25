@@ -7,7 +7,7 @@ import { DataTable, THead, TH, TBody, TR, TD } from "@/components/ui/Table";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
-import { djangoBaseUrl, getCsrfToken } from "@/lib/django";
+import { apiGet, apiPost, apiPatch } from "@/lib/api";
 import { useMe } from "@/components/bo/me-context";
 
 type StaffUser = {
@@ -40,9 +40,8 @@ export default function StaffManagementPage() {
   const fetchStaff = useCallback(async () => {
     setLoading(true);
     try {
-      const url = `${djangoBaseUrl()}/bo/api/staff/`;
-      const res = await fetch(url, { credentials: "include", headers: { Accept: "application/json" } });
-      if (res.ok) setData(await res.json());
+      const { status, data: d } = await apiGet<StaffResponse>("/bo/api/staff/");
+      if (status === 200 && d) setData(d);
     } finally {
       setLoading(false);
     }
@@ -226,27 +225,18 @@ function InviteModal({
     setError("");
     setSubmitting(true);
     try {
-      const res = await fetch(`${djangoBaseUrl()}/bo/api/staff/invite/`, {
-        method: "POST",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRFToken": getCsrfToken() ?? "",
-        },
-        body: JSON.stringify({
-          email,
-          first_name: firstName,
-          last_name: lastName,
-          group,
-          password,
-          force_password_change: forcePasswordChange,
-        }),
+      const { status, data: resData } = await apiPost<unknown | { detail?: string }>("/bo/api/staff/invite/", {
+        email,
+        first_name: firstName,
+        last_name: lastName,
+        group,
+        password,
+        force_password_change: forcePasswordChange,
       });
-      if (res.ok) {
+      if (status >= 200 && status < 300) {
         onSuccess();
       } else {
-        const data = await res.json().catch(() => null);
-        setError(data?.detail ?? `Error ${res.status}`);
+        setError((resData as { detail?: string })?.detail ?? `Error ${status}`);
       }
     } finally {
       setSubmitting(false);
@@ -382,20 +372,11 @@ function EditRoleModal({
         return;
       }
 
-      const res = await fetch(`${djangoBaseUrl()}/bo/api/staff/${user!.id}/`, {
-        method: "PATCH",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRFToken": getCsrfToken() ?? "",
-        },
-        body: JSON.stringify(body),
-      });
-      if (res.ok) {
+      const { status, data: resData } = await apiPatch<unknown | { detail?: string }>(`/bo/api/staff/${user!.id}/`, body);
+      if (status >= 200 && status < 300) {
         onSuccess();
       } else {
-        const data = await res.json().catch(() => null);
-        setError(data?.detail ?? `Error ${res.status}`);
+        setError((resData as { detail?: string })?.detail ?? `Error ${status}`);
       }
     } finally {
       setSubmitting(false);
@@ -461,20 +442,11 @@ function PromoteSuperuserModal({
     setError("");
     setSubmitting(true);
     try {
-      const res = await fetch(`${djangoBaseUrl()}/bo/api/staff/${user.id}/`, {
-        method: "PATCH",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRFToken": getCsrfToken() ?? "",
-        },
-        body: JSON.stringify({ is_superuser: true }),
-      });
-      if (res.ok) {
+      const { status, data: resData } = await apiPatch<unknown | { detail?: string }>(`/bo/api/staff/${user.id}/`, { is_superuser: true });
+      if (status >= 200 && status < 300) {
         onSuccess();
       } else {
-        const data = await res.json().catch(() => null);
-        setError(data?.detail ?? `Error ${res.status}`);
+        setError((resData as { detail?: string })?.detail ?? `Error ${status}`);
       }
     } finally {
       setSubmitting(false);
@@ -487,7 +459,7 @@ function PromoteSuperuserModal({
     <Modal isOpen={!!user} onClose={onClose} title="Promote to superuser">
       <div className="space-y-4">
         <p className="text-sm text-gray-600">
-          Promote <strong>{user.email}</strong> to superuser? They will have full access to the backoffice and Django admin. This action cannot be undone from this page.
+          Promote <strong>{user.email}</strong> to superuser? They will have full access to the backoffice. This action cannot be undone from this page.
         </p>
         {error && <p className="text-sm text-red-600">{error}</p>}
         <div className="flex justify-end gap-2">

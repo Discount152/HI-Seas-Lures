@@ -16,7 +16,7 @@ import {
   type FinanceVatSummaryResponse,
   type FinanceLedgerSummaryResponse,
 } from "@/lib/metrics";
-import { djangoBaseUrl } from "@/lib/django";
+import { apiBaseUrl } from "@/lib/api";
 import { polyline } from "@/lib/chart-utils";
 import { useCurrency } from "@/contexts/CurrencyContext";
 
@@ -170,7 +170,7 @@ export default function FinancePage() {
                   <CardTitle className="text-sm">VAT breakdown ({vatSummary.period.start} – {vatSummary.period.end})</CardTitle>
                   <div className="flex gap-2">
                     <Button variant="secondary" size="sm" asChild>
-                      <a href={`${djangoBaseUrl()}/bo/api/orders/export.csv?range=${range}`} download target="_blank" rel="noopener noreferrer">
+                      <a href={`${apiBaseUrl()}/bo/api/orders/export.csv?range=${range}`} download target="_blank" rel="noopener noreferrer">
                         Export for reconciliation
                       </a>
                     </Button>

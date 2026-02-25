@@ -1,9 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Image from "next/image";
 import type { Product } from "@/lib/api";
-import { djangoMediaUrl } from "@/lib/django";
+import { ProductImage } from "@/components/ProductImage";
 
 const AUTOPLAY_MS = 4000;
 
@@ -125,14 +124,12 @@ export default function ProductGalleryRotator({
             className="flex-shrink-0 h-full overflow-hidden relative"
             style={{ width: `${100 / count}%` }}
           >
-            <Image
-              src={djangoMediaUrl(img.url)}
+            <ProductImage
+              src={img.url}
               alt={img.alt}
               fill
               className="object-cover"
               sizes="(max-width: 768px) 50vw, 25vw"
-              loading={i === 0 ? "eager" : "lazy"}
-              draggable={false}
             />
           </div>
         ))}

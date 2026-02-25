@@ -1,8 +1,7 @@
 /**
- * Storefront API client.
- * All requests go to Django at NEXT_PUBLIC_DJANGO_BASE_URL (default http://localhost:8000).
+ * Storefront API client. Uses Workers API (NEXT_PUBLIC_API_URL or /p proxy).
  */
-import { djangoBaseUrl, getCsrfToken } from "./django";
+import { apiBaseUrl } from "./urls";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -16,18 +15,24 @@ export type ProductVariant = {
   is_default: boolean;
 };
 
-export type Product = {
+/** Minimal product shape for ProductCard (wishlist, recommendations, etc.) */
+export type ProductCardProduct = {
   id: number;
   name: string;
   slug: string;
+  image_url: string;
+  price_formatted: string;
+  wholesale_price_formatted?: string;
+  is_limited_drop?: boolean;
+  available_quantity?: number | null;
+};
+
+export type Product = ProductCardProduct & {
   description: string;
   price_cents: number;
-  price_formatted: string;
   weight_grams: number;
   is_active: boolean;
-  is_limited_drop: boolean;
   limited_drop_released_at: string | null;
-  image_url: string;
   created_at: string;
   // detail-only:
   images?: ProductImage[];
@@ -45,10 +50,13 @@ export type Product = {
   available_quantity?: number | null;
 };
 
-/** Out of stock when available_quantity is null (no stock level) or <= 0. */
-export function isOutOfStock(product: Product): boolean {
+/**
+ * Out of stock when available_quantity is explicitly 0 or less.
+ * When null (no StockLevel), we allow add so testing works without inventory setup.
+ */
+export function isOutOfStock(product: { available_quantity?: number | null }): boolean {
   const q = product.available_quantity;
-  return q == null || q <= 0;
+  return q != null && q <= 0;
 }
 
 export type ProductImage = {
@@ -115,6 +123,7 @@ export type AuthUser = {
   is_member: boolean;
   is_staff: boolean;
   is_superuser: boolean;
+  customer_group?: { id: number; name: string; slug: string } | null;
 };
 
 export type ProfileData = {
@@ -203,21 +212,28 @@ export type StoreConfig = {
 // Fetch helpers
 // ---------------------------------------------------------------------------
 
-function headers(extra?: Record<string, string>): Record<string, string> {
+let authTokenGetter: (() => Promise<string | null>) | null = null;
+
+/** Set by AuthProvider. Used to add Authorization header for authenticated API calls. */
+export function setAuthTokenGetter(getter: (() => Promise<string | null>) | null) {
+  authTokenGetter = getter;
+}
+
+async function authHeaders(extra?: Record<string, string>): Promise<Record<string, string>> {
   const h: Record<string, string> = {
     Accept: "application/json",
     "X-Requested-With": "XMLHttpRequest",
     ...extra,
   };
-  const csrf = getCsrfToken();
-  if (csrf) h["X-CSRFToken"] = csrf;
+  const token = authTokenGetter ? await authTokenGetter() : null;
+  if (token) h["Authorization"] = `Bearer ${token}`;
   return h;
 }
 
 async function get<T>(path: string): Promise<T> {
-  const res = await fetch(`${djangoBaseUrl()}${path}`, {
+  const res = await fetch(`${apiBaseUrl()}${path}`, {
     credentials: "include",
-    headers: headers(),
+    headers: await authHeaders(),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
@@ -227,10 +243,10 @@ async function get<T>(path: string): Promise<T> {
 }
 
 async function post<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`${djangoBaseUrl()}${path}`, {
+  const res = await fetch(`${apiBaseUrl()}${path}`, {
     method: "POST",
     credentials: "include",
-    headers: headers({ "Content-Type": "application/json" }),
+    headers: await authHeaders({ "Content-Type": "application/json" }),
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) {
@@ -241,10 +257,10 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
 }
 
 async function postForm<T>(path: string, formData: FormData): Promise<T> {
-  const res = await fetch(`${djangoBaseUrl()}${path}`, {
+  const res = await fetch(`${apiBaseUrl()}${path}`, {
     method: "POST",
     credentials: "include",
-    headers: headers(),
+    headers: await authHeaders(),
     body: formData,
   });
   if (!res.ok) {
@@ -255,15 +271,34 @@ async function postForm<T>(path: string, formData: FormData): Promise<T> {
 }
 
 async function patch<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`${djangoBaseUrl()}${path}`, {
+  const res = await fetch(`${apiBaseUrl()}${path}`, {
     method: "PATCH",
     credentials: "include",
-    headers: headers({ "Content-Type": "application/json" }),
+    headers: await authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(body),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
     throw new Error(err.error || res.statusText);
+  }
+  return res.json();
+}
+
+/** POST to storefront's own API (same-origin). Used for signup to avoid CORS. */
+async function postToApp<T>(path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: res.statusText }));
+    const msg = err.detail || err.error || res.statusText;
+    throw new Error(msg);
   }
   return res.json();
 }
@@ -410,10 +445,9 @@ export function removeCoupon() {
 }
 
 export function addToCart(productId: number, qty: number = 1, variantId?: number) {
-  const form = new FormData();
-  form.append("qty", String(qty));
-  if (variantId != null) form.append("variant_id", String(variantId));
-  return postForm<CartData>(`/cart/add/${productId}/`, form);
+  const body: { qty: number; variant_id?: number } = { qty };
+  if (variantId != null) body.variant_id = variantId;
+  return post<CartData>(`/cart/add/${productId}/`, body);
 }
 
 export function updateCartItem(productId: number, qty: number, variantId?: number) {
@@ -427,6 +461,11 @@ export function removeCartItem(productId: number, variantId?: number) {
   const fd = new FormData();
   if (variantId != null) fd.append("variant_id", String(variantId));
   return postForm<CartData>(`/cart/remove/${productId}/`, fd);
+}
+
+/** Clear cart after payment succeeded. Call from checkout success page. */
+export function clearCartAfterPaid(paymentIntentId: string) {
+  return post<{ success: boolean; message?: string }>("/cart/clear-after-paid/", { paymentIntentId });
 }
 
 export type ShippingOption = {
@@ -465,6 +504,7 @@ export const initPaymentIntent = () =>
   }>("/checkout/init-payment/", {});
 
 export const updatePaymentIntent = (data: {
+  paymentIntentId: string;
   postcode: string;
   country: string;
   shipping_cents?: number;
@@ -489,6 +529,7 @@ export const validateAddress = (data: {
   post<{ suggested: AddressSuggestion | null }>("/checkout/validate-address/", data);
 
 export const createOrder = (data: {
+  paymentIntentId: string;
   email: string;
   phone: string;
   shipping_name: string;
@@ -539,8 +580,9 @@ export const loginUser = (email: string, password: string) =>
 export const logoutUser = () =>
   post<{ success: boolean }>("/api/auth/logout/", {});
 
+/** Signup via storefront API route (same-origin) to avoid CORS. */
 export const signupUser = (email: string, password: string, password_confirm: string) =>
-  post<{ success: boolean; user: AuthUser }>("/api/auth/signup/", {
+  postToApp<{ success: boolean; user: AuthUser }>("/api/signup", {
     email,
     password,
     password_confirm,

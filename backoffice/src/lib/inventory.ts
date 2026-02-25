@@ -1,4 +1,4 @@
-import { djangoBaseUrl, getCsrfToken } from "@/lib/django";
+import { apiBaseUrl, apiGet, apiGetWithParams, apiPost, apiGetBlob } from "@/lib/api";
 
 // =====================================================
 // TYPES
@@ -219,25 +219,16 @@ export async function inventoryLookup(params: {
   product_id?: number;
   location_id?: string;
 }): Promise<{ status: number; data: InventoryLookupResponse | null }> {
-  const searchParams = new URLSearchParams();
-  if (params.sku) searchParams.set("sku", params.sku);
-  if (params.product_id) searchParams.set("product_id", params.product_id.toString());
-  if (params.location_id) searchParams.set("location_id", params.location_id);
-
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/inventory/lookup/?${searchParams.toString()}`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: InventoryLookupResponse | null = null;
-  try {
-    data = (await res.json()) as InventoryLookupResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  const { status, data } = await apiGetWithParams<InventoryLookupResponse | { detail?: string }>(
+    "/bo/api/inventory/lookup",
+    {
+      sku: params.sku,
+      product_id: params.product_id,
+      location_id: params.location_id,
+    }
+  );
+  if (status !== 200 || !data || "detail" in data) return { status, data: null };
+  return { status, data: data as InventoryLookupResponse };
 }
 
 export async function getInventoryLevels(params: {
@@ -249,29 +240,20 @@ export async function getInventoryLevels(params: {
   page?: number;
   ordering?: string;
 }): Promise<{ status: number; data: StockLevelsListResponse | null }> {
-  const searchParams = new URLSearchParams();
-  if (params.q) searchParams.set("q", params.q);
-  if (params.location_id) searchParams.set("location_id", params.location_id);
-  if (params.is_active !== undefined) searchParams.set("is_active", params.is_active.toString());
-  if (params.low_stock) searchParams.set("low_stock", "1");
-  if (params.negative) searchParams.set("negative", "1");
-  if (params.page) searchParams.set("page", params.page.toString());
-  if (params.ordering) searchParams.set("ordering", params.ordering);
-
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/inventory/levels/?${searchParams.toString()}`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: StockLevelsListResponse | null = null;
-  try {
-    data = (await res.json()) as StockLevelsListResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  const { status, data } = await apiGetWithParams<StockLevelsListResponse | { error?: string }>(
+    "/bo/api/inventory/levels",
+    {
+      q: params.q,
+      location_id: params.location_id,
+      is_active: params.is_active?.toString(),
+      low_stock: params.low_stock ? "1" : undefined,
+      negative: params.negative ? "1" : undefined,
+      page: params.page,
+      ordering: params.ordering,
+    }
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as StockLevelsListResponse };
 }
 
 export async function getInventoryMovements(params: {
@@ -287,99 +269,56 @@ export async function getInventoryMovements(params: {
   page?: number;
   ordering?: string;
 }): Promise<{ status: number; data: StockMovementsListResponse | null }> {
-  const searchParams = new URLSearchParams();
-  if (params.product_id) searchParams.set("product_id", params.product_id.toString());
-  if (params.sku) searchParams.set("sku", params.sku);
-  if (params.movement_type) searchParams.set("movement_type", params.movement_type);
-  if (params.location_id) searchParams.set("location_id", params.location_id);
-  if (params.reference_type) searchParams.set("reference_type", params.reference_type);
-  if (params.reference_id) searchParams.set("reference_id", params.reference_id);
-  if (params.date_from) searchParams.set("date_from", params.date_from);
-  if (params.date_to) searchParams.set("date_to", params.date_to);
-  if (params.user_id) searchParams.set("user_id", params.user_id.toString());
-  if (params.page) searchParams.set("page", params.page.toString());
-  if (params.ordering) searchParams.set("ordering", params.ordering);
-
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/inventory/movements/?${searchParams.toString()}`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: StockMovementsListResponse | null = null;
-  try {
-    data = (await res.json()) as StockMovementsListResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  const { status, data } = await apiGetWithParams<StockMovementsListResponse | { error?: string }>(
+    "/bo/api/inventory/movements",
+    {
+      product_id: params.product_id,
+      sku: params.sku,
+      movement_type: params.movement_type,
+      location_id: params.location_id,
+      reference_type: params.reference_type,
+      reference_id: params.reference_id,
+      date_from: params.date_from,
+      date_to: params.date_to,
+      user_id: params.user_id,
+      page: params.page,
+      ordering: params.ordering,
+    }
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as StockMovementsListResponse };
 }
 
 export async function getInventoryMovementDetail(
   movementId: string
 ): Promise<{ status: number; data: StockMovementDetailResponse | null }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/inventory/movements/${movementId}/`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: StockMovementDetailResponse | null = null;
-  try {
-    data = (await res.json()) as StockMovementDetailResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  const { status, data } = await apiGet<StockMovementDetailResponse | { detail?: string }>(
+    `/bo/api/inventory/movements/${movementId}`
+  );
+  if (status !== 200 || !data || "detail" in data) return { status, data: null };
+  return { status, data: data as StockMovementDetailResponse };
 }
 
 export async function createStockMovement(
   request: CreateStockMovementRequest
 ): Promise<{ status: number; data: CreateStockMovementResponse | null }> {
-  const csrfToken = getCsrfToken();
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/inventory/movements/`, {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      ...(csrfToken && { "X-CSRFToken": csrfToken }),
-    },
-    body: JSON.stringify(request),
-  });
-
-  let data: CreateStockMovementResponse | null = null;
-  try {
-    data = (await res.json()) as CreateStockMovementResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  const { status, data } = await apiPost<CreateStockMovementResponse | { detail?: string }>(
+    "/bo/api/inventory/movements",
+    request
+  );
+  if ((status !== 200 && status !== 201) || !data || "detail" in data) return { status, data: null };
+  return { status, data: data as CreateStockMovementResponse };
 }
 
 export async function getInventorySummary(params: {
   location_id?: string;
 }): Promise<{ status: number; data: InventorySummaryResponse | null }> {
-  const searchParams = new URLSearchParams();
-  if (params.location_id) searchParams.set("location_id", params.location_id);
-
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/inventory/summary/?${searchParams.toString()}`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: InventorySummaryResponse | null = null;
-  try {
-    data = (await res.json()) as InventorySummaryResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  const { status, data } = await apiGetWithParams<InventorySummaryResponse | { error?: string }>(
+    "/bo/api/inventory/summary",
+    { location_id: params.location_id }
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as InventorySummaryResponse };
 }
 
 /**
@@ -395,7 +334,7 @@ export function getInventoryLabelsPdfUrl(params: {
   if (params.product_ids?.length) searchParams.set("product_ids", params.product_ids.join(","));
   if (params.low_stock) searchParams.set("low_stock", "1");
   if (params.location_id) searchParams.set("location_id", params.location_id);
-  return `${djangoBaseUrl()}/bo/api/inventory/labels.pdf?${searchParams.toString()}`;
+  return `${apiBaseUrl()}/bo/api/inventory/labels.pdf?${searchParams.toString()}`;
 }
 
 /**
@@ -435,31 +374,6 @@ export async function downloadInventoryLabelsPdf(params: {
 // CSV EXPORTS
 // =====================================================
 
-async function downloadCsvBlob(url: string, fallbackFilename: string): Promise<{ ok: boolean; error?: string }> {
-  const res = await fetch(url, { credentials: "include" });
-  if (!res.ok) {
-    const text = await res.text();
-    let error = "Failed to export CSV";
-    try {
-      const j = JSON.parse(text) as { detail?: string };
-      if (j.detail) error = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
-    } catch {
-      if (text) error = text.slice(0, 100);
-    }
-    return { ok: false, error };
-  }
-  const blob = await res.blob();
-  const disposition = res.headers.get("Content-Disposition");
-  const match = disposition?.match(/filename="?([^";]+)"?/);
-  const filename = match ? match[1] : fallbackFilename;
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(a.href);
-  return { ok: true };
-}
-
 export async function downloadLevelsExportCsv(params: {
   q?: string;
   location_id?: string;
@@ -473,7 +387,25 @@ export async function downloadLevelsExportCsv(params: {
   if (params.low_stock) sp.set("low_stock", "1");
   if (params.negative) sp.set("negative", "1");
   if (params.is_active) sp.set("is_active", params.is_active);
-  return downloadCsvBlob(`${djangoBaseUrl()}/bo/api/inventory/levels/export.csv?${sp.toString()}`, "stock_levels_export.csv");
+  const res = await apiGetBlob(`/bo/api/inventory/levels/export.csv?${sp.toString()}`);
+  if (!res.ok) {
+    const text = await res.text();
+    let error = "Failed to export CSV";
+    try {
+      const j = JSON.parse(text) as { detail?: string };
+      if (j.detail) error = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
+    } catch {
+      if (text) error = text.slice(0, 100);
+    }
+    return { ok: false, error };
+  }
+  const blob = await res.blob();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "stock_levels_export.csv";
+  a.click();
+  URL.revokeObjectURL(a.href);
+  return { ok: true };
 }
 
 export async function downloadMovementsExportCsv(params: {
@@ -489,5 +421,23 @@ export async function downloadMovementsExportCsv(params: {
   if (params.location_id) sp.set("location_id", params.location_id);
   if (params.date_from) sp.set("date_from", params.date_from);
   if (params.date_to) sp.set("date_to", params.date_to);
-  return downloadCsvBlob(`${djangoBaseUrl()}/bo/api/inventory/movements/export.csv?${sp.toString()}`, "stock_movements_export.csv");
+  const res = await apiGetBlob(`/bo/api/inventory/movements/export.csv?${sp.toString()}`);
+  if (!res.ok) {
+    const text = await res.text();
+    let error = "Failed to export CSV";
+    try {
+      const j = JSON.parse(text) as { detail?: string };
+      if (j.detail) error = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
+    } catch {
+      if (text) error = text.slice(0, 100);
+    }
+    return { ok: false, error };
+  }
+  const blob = await res.blob();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "stock_movements_export.csv";
+  a.click();
+  URL.revokeObjectURL(a.href);
+  return { ok: true };
 }

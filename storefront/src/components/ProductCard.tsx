@@ -1,14 +1,13 @@
 import Link from "next/link";
-import Image from "next/image";
 import { memo } from "react";
-import type { Product } from "@/lib/api";
+import type { ProductCardProduct } from "@/lib/api";
 import { isOutOfStock } from "@/lib/api";
-import { djangoMediaUrl } from "@/lib/django";
 import { useWishlistContext } from "@/contexts/WishlistContext";
 import { ImageIcon, Heart } from "lucide-react";
+import { ProductImage } from "@/components/ProductImage";
 import { OutOfStockBadge, LimitedBadge } from "@/components/ProductBadges";
 
-function ProductCard({ product }: { product: Product }) {
+function ProductCard({ product }: { product: ProductCardProduct }) {
   const wishlist = useWishlistContext();
   const inWishlist = wishlist?.isInWishlist(product.id) ?? false;
   const outOfStock = isOutOfStock(product);
@@ -40,8 +39,8 @@ function ProductCard({ product }: { product: Product }) {
       </div>
       <div className="rounded-xl h-36 bg-slate-100 border border-slate-200/70 overflow-hidden flex items-center justify-center relative">
         {product.image_url ? (
-          <Image
-            src={djangoMediaUrl(product.image_url)}
+          <ProductImage
+            src={product.image_url}
             alt={product.name}
             fill
             className="object-cover"

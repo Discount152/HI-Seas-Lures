@@ -26,7 +26,7 @@ export default function Footer() {
   const supportFaq = useCopy("footer.support_faq", "FAQ");
   const copyrightTemplate = useCopy(
     "footer.copyright",
-    "© {year} HI Seas Lures. Built with Django & Next.js."
+    "© {year} HI Seas Lures. Built with Next.js."
   );
   const copyright = copyrightTemplate.replace("{year}", String(year));
   const privacy = useCopy("footer.privacy", "Privacy");

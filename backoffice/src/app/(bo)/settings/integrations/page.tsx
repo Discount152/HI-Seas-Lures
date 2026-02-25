@@ -2,8 +2,10 @@
 
 import PageHeader from "@/components/bo/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+import { apiBaseUrl } from "@/lib/api";
 
 export default function IntegrationsPage() {
+  const syncUrl = `${apiBaseUrl()}/internal/cron/sync-pim-erp`;
   return (
     <div className="space-y-6">
       <PageHeader title="Integrations (PIM/ERP)" subtitle="Sync products, inventory, and orders to external systems." />
@@ -17,7 +19,8 @@ export default function IntegrationsPage() {
             jobs from a scheduler or manually.
           </p>
           <p className="text-xs text-gray-500">
-            <code className="bg-gray-100 px-1 rounded">python manage.py sync_pim_erp --products --inventory --orders</code>
+            Manual trigger: <code className="bg-gray-100 px-1 rounded">GET {syncUrl}</code> (requires{" "}
+            <code className="bg-gray-100 px-1 rounded">X-Cron-Secret</code> or <code className="bg-gray-100 px-1 rounded">Authorization: Bearer</code>).
           </p>
         </CardContent>
       </Card>

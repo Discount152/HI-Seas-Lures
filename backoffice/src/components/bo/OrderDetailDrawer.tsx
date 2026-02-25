@@ -5,7 +5,9 @@ import { X, ExternalLink } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { useCurrency } from "@/contexts/CurrencyContext";
-import { djangoBaseUrl, djangoMediaUrl, storefrontBaseUrl } from "@/lib/django";
+import { apiBaseUrl } from "@/lib/api";
+import { mediaUrl, storefrontBaseUrl } from "@/lib/urls";
+import { useWorkersApi, apiGetBlob } from "@/lib/api";
 import {
   getOrderDetail,
   getOrderDocuments,
@@ -46,6 +48,7 @@ export function OrderDetailDrawer({
   onOrderUpdated?: () => void;
 }) {
   const { formatCents } = useCurrency();
+  const workersApi = useWorkersApi();
   const [order, setOrder] = useState<OrderDetailResponse | null>(null);
   const [documents, setDocuments] = useState<OrderDocumentItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -275,15 +278,39 @@ export function OrderDetailDrawer({
                     </div>
                   )}
                   <div className="flex items-center gap-2">
-                    <a
-                      href={`${djangoBaseUrl()}/bo/api/orders/${order.id}/ubl.xml`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-sm text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      Export UBL (e-invoice XML)
-                    </a>
+                    {workersApi ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await apiGetBlob(
+                            `/bo/api/orders/${order.id}/ubl.xml`,
+                            undefined,
+                            "application/xml"
+                          );
+                          if (!res.ok) return;
+                          const blob = await res.blob();
+                          const a = document.createElement("a");
+                          a.href = URL.createObjectURL(blob);
+                          a.download = `invoice-${order.id}.xml`;
+                          a.click();
+                          URL.revokeObjectURL(a.href);
+                        }}
+                        className="text-sm text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 bg-transparent border-none cursor-pointer p-0 font-inherit"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        Export UBL (e-invoice XML)
+                      </button>
+                    ) : (
+                      <a
+                        href={`${apiBaseUrl()}/bo/api/orders/${order.id}/ubl.xml`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sm text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        Export UBL (e-invoice XML)
+                      </a>
+                    )}
                   </div>
                   {documents.length > 0 && (
                     <div>
@@ -291,14 +318,39 @@ export function OrderDetailDrawer({
                       <ul className="space-y-1">
                         {documents.map((doc) => (
                           <li key={doc.id}>
-                            <a
-                              href={doc.file ? djangoMediaUrl(doc.file) : "#"}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-sm text-indigo-600 hover:text-indigo-800"
-                            >
-                              {doc.file_name || "Invoice"} — {new Date(doc.uploaded_at).toLocaleDateString()}
-                            </a>
+                            {doc.file ? (
+                              workersApi ? (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const res = await apiGetBlob(doc.file!);
+                                    if (!res.ok) return;
+                                    const blob = await res.blob();
+                                    const a = document.createElement("a");
+                                    a.href = URL.createObjectURL(blob);
+                                    a.download = doc.file_name || "document";
+                                    a.click();
+                                    URL.revokeObjectURL(a.href);
+                                  }}
+                                  className="text-sm text-indigo-600 hover:text-indigo-800 bg-transparent border-none cursor-pointer p-0 font-inherit text-left"
+                                >
+                                  {doc.file_name || "Invoice"} — {new Date(doc.uploaded_at).toLocaleDateString()}
+                                </button>
+                              ) : (
+                                <a
+                                  href={mediaUrl(doc.file)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-sm text-indigo-600 hover:text-indigo-800"
+                                >
+                                  {doc.file_name || "Invoice"} — {new Date(doc.uploaded_at).toLocaleDateString()}
+                                </a>
+                              )
+                            ) : (
+                              <span className="text-sm text-gray-500">
+                                {doc.file_name || "Invoice"} — {new Date(doc.uploaded_at).toLocaleDateString()}
+                              </span>
+                            )}
                           </li>
                         ))}
                       </ul>

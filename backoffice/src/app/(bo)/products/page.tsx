@@ -11,10 +11,10 @@ import StatusPill from "@/components/ui/StatusPill";
 import { DataTable, TBody, THead, TD, TH, TR } from "@/components/ui/Table";
 import { ProductCrudPanel } from "@/components/bo/ProductCrudPanel";
 import { listProducts, patchProduct, downloadProductsExportCsv, productsBulkAction, type ProductListItem, type BulkAction } from "@/lib/products";
-import { storefrontBaseUrl } from "@/lib/django";
+import { storefrontBaseUrl } from "@/lib/urls";
 import { getProductsSummary, type ProductsSummaryResponse } from "@/lib/metrics";
 import { listTags, type ProductTagItem } from "@/lib/tags";
-import { djangoMediaUrl } from "@/lib/django";
+import { mediaUrl } from "@/lib/urls";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { useDebounce } from "@/hooks/useDebounce";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -601,7 +601,7 @@ export default function ProductsPage() {
                       <TD>
                         {product.primary_image_url ? (
                           <Image
-                            src={djangoMediaUrl(product.primary_image_url)}
+                            src={mediaUrl(product.primary_image_url)}
                             alt={product.name}
                             width={40}
                             height={40}

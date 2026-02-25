@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { DataTable, TBody, THead, TD, TH, TR } from "@/components/ui/Table";
 import { CustomerDetailDrawer } from "@/components/bo/CustomerDetailDrawer";
 import { getCustomersList, getCustomersSummary, type CustomerListItem, type CustomersSummaryResponse } from "@/lib/metrics";
-import { storefrontBaseUrl } from "@/lib/django";
+import { storefrontBaseUrl } from "@/lib/urls";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useDebounce } from "@/hooks/useDebounce";

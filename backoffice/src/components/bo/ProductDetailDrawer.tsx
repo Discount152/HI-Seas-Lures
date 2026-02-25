@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import StatusPill from "@/components/ui/StatusPill";
 import Image from "next/image";
 import { getProductDetail, updateProduct, type ProductDetailResponse } from "@/lib/metrics";
-import { djangoMediaUrl } from "@/lib/django";
+import { mediaUrl } from "@/lib/urls";
 import { useCurrency } from "@/contexts/CurrencyContext";
 
 export function ProductDetailDrawer({
@@ -257,7 +257,7 @@ export function ProductDetailDrawer({
                         {list.map((img) => (
                           <div key={img.id} className="relative aspect-square rounded-lg overflow-hidden border border-gray-200">
                             <Image
-                              src={djangoMediaUrl(img.url)}
+                              src={mediaUrl(img.url)}
                               alt={img.alt_text || product.name}
                               fill
                               className="object-cover"

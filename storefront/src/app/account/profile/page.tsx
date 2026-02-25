@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { fetchProfile, updateProfile, fetchOrders } from "@/lib/api";
 import type { ProfileData, OrderSummary } from "@/lib/api";
-import { backofficeBaseUrl } from "@/lib/django";
+import { backofficeBaseUrl } from "@/lib/urls";
 import { COUNTRIES } from "@/data/countries";
 import { getAddressFormat } from "@/data/addressFormats";
 import PageHeroBand from "@/components/layout/PageHeroBand";
@@ -116,7 +116,7 @@ export default function ProfilePage() {
         <div className="max-w-4xl mx-auto">
           <p className="text-slate-600 text-sm mb-8">Signed in as {user?.email}</p>
 
-          {user?.is_superuser && (
+          {(user?.is_staff || user?.is_superuser) && (
             <div className="mb-8 rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-4 shadow-[var(--shadow-soft)]">
               <a
                 href={backofficeDashboardUrl}

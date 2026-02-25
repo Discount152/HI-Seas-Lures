@@ -6,7 +6,7 @@ import PageHeader from "@/components/bo/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { getStorefrontCopy, patchStorefrontCopy } from "@/lib/content";
-import { storefrontBaseUrl } from "@/lib/django";
+import { storefrontBaseUrl } from "@/lib/urls";
 
 type FieldDef = { key: string; label: string; multiline?: boolean };
 type SectionDef = { id: string; title: string; viewPath?: string; fields: FieldDef[] };

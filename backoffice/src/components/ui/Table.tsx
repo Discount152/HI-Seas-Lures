@@ -35,7 +35,7 @@ export function TH({
   density = "comfortable",
 }: {
   className?: string;
-  children: React.ReactNode;
+  children?: React.ReactNode;
   align?: "left" | "right" | "center";
   density?: TableDensity;
 }) {
@@ -85,16 +85,19 @@ export function TD({
   children,
   align = "left",
   subtle,
+  title,
 }: {
   density?: TableDensity;
   className?: string;
   children: React.ReactNode;
   align?: "left" | "right" | "center";
   subtle?: boolean;
+  title?: string;
 }) {
   const d = densityMap[density];
   return (
     <td
+      title={title}
       className={cn(
         d.td,
         "whitespace-nowrap",

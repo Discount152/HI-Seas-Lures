@@ -3,8 +3,10 @@
 import PageHeader from "@/components/bo/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { apiBaseUrl } from "@/lib/api";
 
 export default function MarketplacesPage() {
+  const syncUrl = `${apiBaseUrl()}/internal/cron/sync-marketplaces`;
   return (
     <div className="space-y-6">
       <PageHeader title="Marketplaces" subtitle="Catalog and order sync to Amazon, eBay, Etsy" />
@@ -29,8 +31,8 @@ export default function MarketplacesPage() {
             </Button>
           </div>
           <p className="text-xs text-gray-500">
-            Sync jobs: run <code className="bg-gray-100 px-1 rounded">python manage.py sync_marketplaces</code> to
-            trigger catalog/order sync when configured.
+            Manual trigger: <code className="bg-gray-100 px-1 rounded">GET {syncUrl}</code> (requires{" "}
+            <code className="bg-gray-100 px-1 rounded">X-Cron-Secret</code> or <code className="bg-gray-100 px-1 rounded">Authorization: Bearer</code>).
           </p>
         </CardContent>
       </Card>

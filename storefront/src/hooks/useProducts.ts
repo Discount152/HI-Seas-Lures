@@ -15,7 +15,8 @@ async function productsFetcher(url: string): Promise<Product[]> {
     filters[key] = value;
   });
   
-  return fetchProducts(filters);
+  const res = await fetchProducts(filters);
+  return res.results;
 }
 
 /**

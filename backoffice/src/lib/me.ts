@@ -1,4 +1,4 @@
-import { djangoBaseUrl } from "@/lib/django";
+import { apiGet } from "@/lib/api";
 
 export type MeResponse = {
   is_authenticated: boolean;
@@ -16,19 +16,9 @@ export type MeResponse = {
 };
 
 export async function getMe(): Promise<{ status: number; data: MeResponse | null }> {
-  const url = `${djangoBaseUrl()}/bo/api/me/`;
-  const res = await fetch(url, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: MeResponse | null = null;
-  try {
-    data = (await res.json()) as MeResponse;
-  } catch {
-    data = null;
+  const { status, data } = await apiGet<MeResponse | { error?: string }>("/bo/api/me");
+  if (status !== 200 || !data || "error" in data) {
+    return { status: status as number, data: null };
   }
-
-  return { status: res.status, data };
+  return { status, data: data as MeResponse };
 }

@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { getMe, type MeResponse } from "@/lib/me";
-import { djangoLoginUrl } from "@/lib/django";
+import { loginUrl as buildLoginUrl } from "@/lib/urls";
+import { useWorkersApi } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { MeProvider } from "@/components/bo/me-context";
@@ -20,9 +22,16 @@ type GateState =
 export default function MeGate({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<GateState>({ kind: "loading" });
   const pathname = usePathname();
-  const loginUrl = useMemo(() => djangoLoginUrl(pathname ?? undefined), [pathname]);
+  const useWorkers = useWorkersApi();
+  const { status: sessionStatus } = useSession();
+  const loginUrl = useMemo(
+    () => buildLoginUrl(pathname ?? undefined),
+    [pathname, useWorkers]
+  );
+  const waitForSession = useWorkers && sessionStatus === "loading";
 
   useEffect(() => {
+    if (waitForSession) return;
     let alive = true;
     (async () => {
       try {
@@ -41,7 +50,7 @@ export default function MeGate({ children }: { children: React.ReactNode }) {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [waitForSession]);
 
   if (state.kind === "ok") {
     return <MeProvider me={state.me}>{children}</MeProvider>;
@@ -53,7 +62,9 @@ export default function MeGate({ children }: { children: React.ReactNode }) {
         <Card>
           <CardHeader>
             <CardTitle>Staff access required</CardTitle>
-            <CardDescription>This backoffice uses your Django session. Log in as staff, then refresh.</CardDescription>
+            <CardDescription>
+              Sign in with your staff account to continue.
+          </CardDescription>
           </CardHeader>
 
           <CardContent>
@@ -66,10 +77,14 @@ export default function MeGate({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="mt-5 flex flex-col sm:flex-row gap-3">
-              <a href={loginUrl}>
-                <Button variant="primary" className="w-full sm:w-auto">Open Django login</Button>
-              </a>
-              <Button variant="secondary" onClick={() => window.location.reload()}>Refresh</Button>
+                <Link href={loginUrl}>
+                  <Button variant="primary" className="w-full sm:w-auto">
+                    Sign in
+                  </Button>
+                </Link>
+              <Button variant="secondary" onClick={() => window.location.reload()}>
+                Refresh
+              </Button>
             </div>
 
             <div className="mt-5 text-xs text-gray-500">

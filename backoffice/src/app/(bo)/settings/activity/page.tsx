@@ -6,7 +6,7 @@ import { Card, CardContent } from "@/components/ui/Card";
 import { DataTable, THead, TH, TBody, TR, TD } from "@/components/ui/Table";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { djangoBaseUrl } from "@/lib/django";
+import { apiGet } from "@/lib/api";
 import { useMe } from "@/components/bo/me-context";
 
 type AuditEntry = {
@@ -52,10 +52,9 @@ export default function ActivityLogPage() {
   const fetchLog = useCallback(async (p: number) => {
     setLoading(true);
     try {
-      const url = `${djangoBaseUrl()}/bo/api/audit-log/?page=${p}`;
-      const res = await fetch(url, { credentials: "include", headers: { Accept: "application/json" } });
-      if (res.ok) {
-        setData(await res.json());
+      const { status, data } = await apiGet<AuditResponse>(`/bo/api/audit-log/?page=${p}`);
+      if (status === 200 && data) {
+        setData(data);
       }
     } finally {
       setLoading(false);

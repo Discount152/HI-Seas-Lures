@@ -2,11 +2,11 @@
 
 import { useEffect, useState, use } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { useCart } from "@/hooks/useCart";
 import { fetchProduct, fetchProductReviews, createReview, createSubscription } from "@/lib/api";
-import { djangoMediaUrl } from "@/lib/django";
-import type { Product, ProductImage, Category, ProductReview } from "@/lib/api";
+import { mediaUrl } from "@/lib/urls";
+import { ProductImage } from "@/components/ProductImage";
+import type { Product, ProductImage as ProductImageType, Category, ProductReview } from "@/lib/api";
 import { isOutOfStock } from "@/lib/api";
 import ProductCard from "@/components/ProductCard";
 import { OutOfStockBadge, LimitedBadge } from "@/components/ProductBadges";
@@ -21,7 +21,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { ImageIcon, Minus, Plus, Heart, Star } from "lucide-react";
 
 type ProductDetail = Product & {
-  images: ProductImage[];
+  images: ProductImageType[];
   category: Category | null;
   related: Product[];
 };
@@ -42,6 +42,7 @@ export default function ProductDetailPage({
   const [mainImage, setMainImage] = useState<string>("");
   const [selectedVariantId, setSelectedVariantId] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
   const [reviews, setReviews] = useState<ProductReview[]>([]);
   const [reviewsPage, setReviewsPage] = useState(1);
   const [reviewsLoading, setReviewsLoading] = useState(false);
@@ -88,14 +89,16 @@ export default function ProductDetailPage({
   const outOfStock = product ? isOutOfStock(product) : false;
 
   async function handleAddToCart() {
-    if (!product || outOfStock) return;
+    if (!product) return;
+    setAddError(null);
     setAdding(true);
     try {
       await addToCart(product.id, qty, product.variants?.length ? selectedVariantId ?? undefined : undefined);
     } catch (err) {
-      console.error(err);
+      setAddError(err instanceof Error ? err.message : "Could not add to cart");
+    } finally {
+      setAdding(false);
     }
-    setAdding(false);
   }
 
   useEffect(() => {
@@ -156,9 +159,9 @@ export default function ProductDetailPage({
 
   // Banner: prefer product primary image, then first gallery image, else fallback
   const bannerImageSrc = product.image_url
-    ? djangoMediaUrl(product.image_url)
+    ? mediaUrl(product.image_url)
     : product.images?.[0]?.url
-      ? djangoMediaUrl(product.images[0].url)
+      ? mediaUrl(product.images[0].url)
       : "/images/shop-hero.png";
 
   return (
@@ -167,6 +170,7 @@ export default function ProductDetailPage({
         title={product.name}
         subtitle={product.category?.name}
         imageSrc={bannerImageSrc}
+        imageFallbackSrc="/images/shop-hero.png"
         imageClassName="object-[center_45%]"
       />
 
@@ -191,13 +195,12 @@ export default function ProductDetailPage({
                 </div>
                 <div className="aspect-square rounded-[var(--radius-card)] border border-slate-200/70 bg-white overflow-hidden relative shadow-[var(--shadow-soft)]">
                   {mainImage ? (
-                    <Image
-                      src={djangoMediaUrl(mainImage)}
+                    <ProductImage
+                      src={mainImage}
                       alt={product.name}
                       fill
                       className="object-cover transition-transform duration-200 hover:scale-105"
                       sizes="(max-width: 768px) 100vw, 50vw"
-                      priority
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center">
@@ -212,13 +215,13 @@ export default function ProductDetailPage({
                         key={idx}
                         onClick={() => setMainImage(img.url)}
                         className={`relative h-16 w-16 overflow-hidden rounded-lg border transition ${
-                          djangoMediaUrl(img.url) === djangoMediaUrl(mainImage)
+                          mediaUrl(img.url) === mediaUrl(mainImage)
                             ? "border-slate-400 ring-2 ring-slate-300"
                             : "border-slate-200/70 hover:border-slate-300"
                         }`}
                       >
-                        <Image
-                          src={djangoMediaUrl(img.url)}
+                        <ProductImage
+                          src={img.url}
                           alt={img.alt}
                           fill
                           className="object-cover"
@@ -299,8 +302,7 @@ export default function ProductDetailPage({
                   <div className="flex items-center rounded-[var(--radius-card)] border border-slate-200/70 bg-white overflow-hidden">
                     <button
                       onClick={() => setQty(Math.max(1, qty - 1))}
-                      disabled={outOfStock}
-                      className="p-2 hover:bg-slate-100 disabled:opacity-50 text-slate-700"
+                      className="p-2 hover:bg-slate-100 text-slate-700"
                     >
                       <Minus size={16} />
                     </button>
@@ -309,24 +311,27 @@ export default function ProductDetailPage({
                       value={qty}
                       onChange={(e) => setQty(Math.max(1, parseInt(e.target.value) || 1))}
                       min={1}
-                      disabled={outOfStock}
-                      className="w-16 text-center border-x border-slate-200/70 py-2 text-slate-900 disabled:opacity-50"
+                      className="w-16 text-center border-x border-slate-200/70 py-2 text-slate-900"
                     />
                     <button
                       onClick={() => setQty(qty + 1)}
-                      disabled={outOfStock}
-                      className="p-2 hover:bg-slate-100 disabled:opacity-50 text-slate-700"
+                      className="p-2 hover:bg-slate-100 text-slate-700"
                     >
                       <Plus size={16} />
                     </button>
                   </div>
                   <button
                     onClick={handleAddToCart}
-                    disabled={outOfStock || adding}
+                    disabled={adding}
                     className={buttonClasses({ variant: "primary", size: "md" })}
                   >
                     {adding ? "Adding..." : "Add to Cart"}
                   </button>
+                  {addError && (
+                    <p className="text-sm text-red-600" role="alert">
+                      {addError}
+                    </p>
+                  )}
                   {product.is_subscription && isAuthenticated && (
                     <button
                       type="button"

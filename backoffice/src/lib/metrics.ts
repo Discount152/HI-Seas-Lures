@@ -1,4 +1,4 @@
-import { djangoBaseUrl, getCsrfToken } from "@/lib/django";
+import { apiBaseUrl, apiGet, apiGetWithParams, apiGetBlob, apiPatch, apiPost, apiPostFormData, apiDelete } from "@/lib/api";
 
 export type NetSalesResponse = {
   net_sales_cents: number;
@@ -24,40 +24,20 @@ export type NetSalesWeekCompareResponse = {
 };
 
 export async function getNetSales(): Promise<{ status: number; data: NetSalesResponse | null }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/metrics/net-sales/`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: NetSalesResponse | null = null;
-  try {
-    data = (await res.json()) as NetSalesResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  const { status, data } = await apiGet<NetSalesResponse | { error?: string }>("/bo/api/metrics/net-sales");
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as NetSalesResponse };
 }
 
 export async function getNetSalesWeekCompare(): Promise<{
   status: number;
   data: NetSalesWeekCompareResponse | null;
 }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/metrics/net-sales-week-compare/`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: NetSalesWeekCompareResponse | null = null;
-  try {
-    data = (await res.json()) as NetSalesWeekCompareResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  const { status, data } = await apiGet<NetSalesWeekCompareResponse | { error?: string }>(
+    "/bo/api/metrics/net-sales-week-compare"
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as NetSalesWeekCompareResponse };
 }
 
 export type FulfilledOrdersWeekCompareResponse = {
@@ -70,20 +50,11 @@ export async function getFulfilledOrdersWeekCompare(): Promise<{
   status: number;
   data: FulfilledOrdersWeekCompareResponse | null;
 }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/metrics/orders-fulfilled-week-compare/`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: FulfilledOrdersWeekCompareResponse | null = null;
-  try {
-    data = (await res.json()) as FulfilledOrdersWeekCompareResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  const { status, data } = await apiGet<FulfilledOrdersWeekCompareResponse | { error?: string }>(
+    "/bo/api/metrics/orders-fulfilled-week-compare"
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as FulfilledOrdersWeekCompareResponse };
 }
 
 export type RevenueAnalyticsPoint = {
@@ -102,23 +73,12 @@ export async function getRevenueAnalytics(range: string): Promise<{
   status: number;
   data: RevenueAnalyticsResponse | null;
 }> {
-  const res = await fetch(
-    `${djangoBaseUrl()}/bo/api/metrics/revenue-analytics/?range=${encodeURIComponent(range)}`,
-    {
-      method: "GET",
-      credentials: "include",
-      headers: { Accept: "application/json" },
-    }
+  const { status, data } = await apiGetWithParams<RevenueAnalyticsResponse | { error?: string }>(
+    "/bo/api/metrics/revenue-analytics",
+    { range }
   );
-
-  let data: RevenueAnalyticsResponse | null = null;
-  try {
-    data = (await res.json()) as RevenueAnalyticsResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as RevenueAnalyticsResponse };
 }
 
 export type VisitorsWeekCompareResponse = {
@@ -130,20 +90,11 @@ export async function getVisitorsWeekCompare(): Promise<{
   status: number;
   data: VisitorsWeekCompareResponse | null;
 }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/metrics/visitors-week-compare/`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: VisitorsWeekCompareResponse | null = null;
-  try {
-    data = (await res.json()) as VisitorsWeekCompareResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  const { status, data } = await apiGet<VisitorsWeekCompareResponse | { error?: string }>(
+    "/bo/api/metrics/visitors-week-compare"
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as VisitorsWeekCompareResponse };
 }
 
 export type VisitorsRangeCompareResponse = {
@@ -155,24 +106,12 @@ export async function getVisitorsRangeCompare(params: {
   range: string;
   compare?: boolean;
 }): Promise<{ status: number; data: VisitorsRangeCompareResponse | null }> {
-  const searchParams = new URLSearchParams();
-  searchParams.set("range", params.range);
-  if (params.compare) searchParams.set("compare", "1");
-  const res = await fetch(
-    `${djangoBaseUrl()}/bo/api/metrics/visitors-range-compare/?${searchParams.toString()}`,
-    {
-      method: "GET",
-      credentials: "include",
-      headers: { Accept: "application/json" },
-    }
+  const { status, data } = await apiGetWithParams<VisitorsRangeCompareResponse | { error?: string }>(
+    "/bo/api/metrics/visitors-range-compare",
+    { range: params.range, compare: params.compare ? "1" : undefined }
   );
-  let data: VisitorsRangeCompareResponse | null = null;
-  try {
-    data = (await res.json()) as VisitorsRangeCompareResponse;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as VisitorsRangeCompareResponse };
 }
 
 // =====================================================
@@ -224,32 +163,23 @@ export async function getOrdersList(params: {
   ordering?: string;
   page?: number;
 }): Promise<{ status: number; data: OrdersListResponse | null }> {
-  const searchParams = new URLSearchParams();
-  if (params.date_from) searchParams.set("date_from", params.date_from);
-  if (params.date_to) searchParams.set("date_to", params.date_to);
-  if (params.status) searchParams.set("status", params.status);
-  if (params.q) searchParams.set("q", params.q);
-  if (params.min_total) searchParams.set("min_total", params.min_total);
-  if (params.max_total) searchParams.set("max_total", params.max_total);
-  if (params.country) searchParams.set("country", params.country);
-  if (params.user_type) searchParams.set("user_type", params.user_type);
-  if (params.ordering) searchParams.set("ordering", params.ordering);
-  if (params.page) searchParams.set("page", String(params.page));
-
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/orders/?${searchParams.toString()}`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: OrdersListResponse | null = null;
-  try {
-    data = (await res.json()) as OrdersListResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  const { status, data } = await apiGetWithParams<OrdersListResponse | { error?: string }>(
+    "/bo/api/orders",
+    {
+      date_from: params.date_from,
+      date_to: params.date_to,
+      status: params.status,
+      q: params.q,
+      min_total: params.min_total,
+      max_total: params.max_total,
+      country: params.country,
+      user_type: params.user_type,
+      ordering: params.ordering,
+      page: params.page,
+    }
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as OrdersListResponse };
 }
 
 export type OrderDetailResponse = {
@@ -292,20 +222,11 @@ export type OrderDetailResponse = {
 };
 
 export async function getOrderDetail(orderId: number): Promise<{ status: number; data: OrderDetailResponse | null }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/orders/${orderId}/`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: OrderDetailResponse | null = null;
-  try {
-    data = (await res.json()) as OrderDetailResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  const { status, data } = await apiGet<OrderDetailResponse | { error?: string }>(
+    `/bo/api/orders/${orderId}`
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as OrderDetailResponse };
 }
 
 export type OrderDocumentItem = {
@@ -335,18 +256,8 @@ export async function getDocumentsList(params?: {
   if (params?.date_from) searchParams.set("date_from", params.date_from);
   if (params?.date_to) searchParams.set("date_to", params.date_to);
   const qs = searchParams.toString();
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/documents/${qs ? `?${qs}` : ""}`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-  let data: DocumentsListResponse | null = null;
-  try {
-    data = (await res.json()) as DocumentsListResponse;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiGet<DocumentsListResponse>(`/bo/api/documents${qs ? `?${qs}` : ""}`);
+  return { status, data };
 }
 
 // ---- P3: Deductions (time & mileage) ----
@@ -368,15 +279,9 @@ export async function getTimeEntries(params?: { date_from?: string; date_to?: st
   const sp = new URLSearchParams();
   if (params?.date_from) sp.set("date_from", params.date_from);
   if (params?.date_to) sp.set("date_to", params.date_to);
-  const url = `${djangoBaseUrl()}/bo/api/deductions/time/${sp.toString() ? `?${sp.toString()}` : ""}`.replace("/time/?", "/time?");
-  const res = await fetch(url, { method: "GET", credentials: "include", headers: { Accept: "application/json" } });
-  let data: TimeEntriesResponse | null = null;
-  try {
-    data = (await res.json()) as TimeEntriesResponse;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const qs = sp.toString();
+  const { status, data } = await apiGet<TimeEntriesResponse>(`/bo/api/deductions/time${qs ? `?${qs}` : ""}`);
+  return { status, data };
 }
 
 export async function createTimeEntry(body: {
@@ -385,54 +290,28 @@ export async function createTimeEntry(body: {
   description?: string;
   category?: string;
 }): Promise<{ status: number; data: TimeEntryItem | null }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/deductions/time/create/`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json", "X-CSRFToken": getCsrfToken() ?? "" },
-    body: JSON.stringify(body),
-  });
-  let data: TimeEntryItem | null = null;
-  try {
-    data = (await res.json()) as TimeEntryItem;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiPost<TimeEntryItem>("/bo/api/deductions/time/create", body);
+  return { status, data };
 }
 
 export async function updateTimeEntry(
   entryId: number,
   body: { date?: string; hours?: number | string; description?: string; category?: string }
 ): Promise<{ status: number; data: TimeEntryItem | null }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/deductions/time/${entryId}/`, {
-    method: "PATCH",
-    credentials: "include",
-    headers: { "Content-Type": "application/json", "X-CSRFToken": getCsrfToken() ?? "" },
-    body: JSON.stringify(body),
-  });
-  let data: TimeEntryItem | null = null;
-  try {
-    data = (await res.json()) as TimeEntryItem;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiPatch<TimeEntryItem>(`/bo/api/deductions/time/${entryId}`, body);
+  return { status, data };
 }
 
 export async function deleteTimeEntry(entryId: number): Promise<{ status: number }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/deductions/time/${entryId}/`, {
-    method: "DELETE",
-    credentials: "include",
-    headers: { "X-CSRFToken": getCsrfToken() ?? "" },
-  });
-  return { status: res.status };
+  const { status } = await apiDelete(`/bo/api/deductions/time/${entryId}`);
+  return { status };
 }
 
 export function getTimeEntriesExportUrl(params?: { date_from?: string; date_to?: string }): string {
   const sp = new URLSearchParams();
   if (params?.date_from) sp.set("date_from", params.date_from);
   if (params?.date_to) sp.set("date_to", params.date_to);
-  return `${djangoBaseUrl()}/bo/api/deductions/time/export.csv${sp.toString() ? `?${sp.toString()}` : ""}`;
+  return `${apiBaseUrl()}/bo/api/deductions/time/export.csv${sp.toString() ? `?${sp.toString()}` : ""}`;
 }
 
 export type MileageEntryItem = {
@@ -453,15 +332,9 @@ export async function getMileageEntries(params?: { date_from?: string; date_to?:
   const sp = new URLSearchParams();
   if (params?.date_from) sp.set("date_from", params.date_from);
   if (params?.date_to) sp.set("date_to", params.date_to);
-  const url = `${djangoBaseUrl()}/bo/api/deductions/mileage/${sp.toString() ? `?${sp.toString()}` : ""}`.replace("/mileage/?", "/mileage?");
-  const res = await fetch(url, { method: "GET", credentials: "include", headers: { Accept: "application/json" } });
-  let data: MileageEntriesResponse | null = null;
-  try {
-    data = (await res.json()) as MileageEntriesResponse;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const qs = sp.toString();
+  const { status, data } = await apiGet<MileageEntriesResponse>(`/bo/api/deductions/mileage${qs ? `?${qs}` : ""}`);
+  return { status, data };
 }
 
 export async function createMileageEntry(body: {
@@ -470,35 +343,20 @@ export async function createMileageEntry(body: {
   description?: string;
   purpose?: string;
 }): Promise<{ status: number; data: MileageEntryItem | null }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/deductions/mileage/create/`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json", "X-CSRFToken": getCsrfToken() ?? "" },
-    body: JSON.stringify(body),
-  });
-  let data: MileageEntryItem | null = null;
-  try {
-    data = (await res.json()) as MileageEntryItem;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiPost<MileageEntryItem>("/bo/api/deductions/mileage/create", body);
+  return { status, data };
 }
 
 export async function deleteMileageEntry(entryId: number): Promise<{ status: number }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/deductions/mileage/${entryId}/`, {
-    method: "DELETE",
-    credentials: "include",
-    headers: { "X-CSRFToken": getCsrfToken() ?? "" },
-  });
-  return { status: res.status };
+  const { status } = await apiDelete(`/bo/api/deductions/mileage/${entryId}`);
+  return { status };
 }
 
 export function getMileageEntriesExportUrl(params?: { date_from?: string; date_to?: string }): string {
   const sp = new URLSearchParams();
   if (params?.date_from) sp.set("date_from", params.date_from);
   if (params?.date_to) sp.set("date_to", params.date_to);
-  return `${djangoBaseUrl()}/bo/api/deductions/mileage/export.csv${sp.toString() ? `?${sp.toString()}` : ""}`;
+  return `${apiBaseUrl()}/bo/api/deductions/mileage/export.csv${sp.toString() ? `?${sp.toString()}` : ""}`;
 }
 
 // ---- P3: Bank transactions ----
@@ -528,15 +386,9 @@ export async function getBankTransactions(params?: {
   if (params?.date_to) sp.set("date_to", params.date_to);
   if (params?.has_order) sp.set("has_order", params.has_order);
   if (params?.has_purchase) sp.set("has_purchase", params.has_purchase);
-  const url = `${djangoBaseUrl()}/bo/api/bank/transactions/${sp.toString() ? `?${sp.toString()}` : ""}`.replace("/transactions/?", "/transactions?");
-  const res = await fetch(url, { method: "GET", credentials: "include", headers: { Accept: "application/json" } });
-  let data: BankTransactionsResponse | null = null;
-  try {
-    data = (await res.json()) as BankTransactionsResponse;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const qs = sp.toString();
+  const { status, data } = await apiGet<BankTransactionsResponse>(`/bo/api/bank/transactions${qs ? `?${qs}` : ""}`);
+  return { status, data };
 }
 
 export async function importBankTransactionsCsv(file: File): Promise<{
@@ -545,38 +397,22 @@ export async function importBankTransactionsCsv(file: File): Promise<{
 }> {
   const formData = new FormData();
   formData.append("file", file);
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/bank/transactions/import/`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "X-CSRFToken": getCsrfToken() ?? "" },
-    body: formData,
-  });
-  let data: { created: number; errors: string[] } | null = null;
-  try {
-    data = (await res.json()) as { created: number; errors: string[] };
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiPostFormData<{ created: number; errors: string[] }>(
+    "/bo/api/bank/transactions/import",
+    formData
+  );
+  return { status, data };
 }
 
 export async function patchBankTransaction(
   transactionId: number,
   body: { order_id?: number | null; purchase_id?: number | null }
 ): Promise<{ status: number; data: BankTransactionItem | null }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/bank/transactions/${transactionId}/`, {
-    method: "PATCH",
-    credentials: "include",
-    headers: { "Content-Type": "application/json", "X-CSRFToken": getCsrfToken() ?? "" },
-    body: JSON.stringify(body),
-  });
-  let data: BankTransactionItem | null = null;
-  try {
-    data = (await res.json()) as BankTransactionItem;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiPatch<BankTransactionItem>(
+    `/bo/api/bank/transactions/${transactionId}`,
+    body
+  );
+  return { status, data };
 }
 
 export type OrderDocumentsResponse = { results: OrderDocumentItem[] };
@@ -585,18 +421,11 @@ export async function getOrderDocuments(orderId: number): Promise<{
   status: number;
   data: OrderDocumentsResponse | null;
 }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/orders/${orderId}/documents/`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-  let data: OrderDocumentsResponse | null = null;
-  try {
-    data = (await res.json()) as OrderDocumentsResponse;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiGet<OrderDocumentsResponse | { error?: string }>(
+    `/bo/api/orders/${orderId}/documents`
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as OrderDocumentsResponse };
 }
 
 export async function uploadOrderDocument(
@@ -604,23 +433,15 @@ export async function uploadOrderDocument(
   file: File,
   kind?: string
 ): Promise<{ status: number; data: OrderDocumentItem | null }> {
-  const csrfToken = getCsrfToken();
   const formData = new FormData();
   formData.append("file", file);
   if (kind) formData.append("kind", kind);
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/orders/${orderId}/documents/upload/`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "X-CSRFToken": csrfToken ?? "" },
-    body: formData,
-  });
-  let data: OrderDocumentItem | null = null;
-  try {
-    data = (await res.json()) as OrderDocumentItem;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiPostFormData<OrderDocumentItem | { detail?: string }>(
+    `/bo/api/orders/${orderId}/documents/upload`,
+    formData
+  );
+  if (status !== 201 || !data || "detail" in data) return { status, data: null };
+  return { status, data: data as OrderDocumentItem };
 }
 
 export type OrdersSummaryResponse = {
@@ -657,25 +478,16 @@ export async function getOrdersSummary(params: {
   compare?: boolean;
   status?: string;
 }): Promise<{ status: number; data: OrdersSummaryResponse | null }> {
-  const searchParams = new URLSearchParams();
-  if (params.range) searchParams.set("range", params.range);
-  if (params.compare) searchParams.set("compare", "1");
-  if (params.status) searchParams.set("status", params.status);
-
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/pages/orders/summary/?${searchParams.toString()}`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: OrdersSummaryResponse | null = null;
-  try {
-    data = (await res.json()) as OrdersSummaryResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  const { status, data } = await apiGetWithParams<OrdersSummaryResponse | { error?: string }>(
+    "/bo/api/pages/orders/summary",
+    {
+      range: params.range,
+      compare: params.compare ? "1" : undefined,
+      status: params.status,
+    }
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as OrdersSummaryResponse };
 }
 
 // =====================================================
@@ -696,31 +508,22 @@ export async function getProductsList(params: {
   date_to?: string;
   range?: string;
 }): Promise<{ status: number; data: ProductsListResponse | null }> {
-  const searchParams = new URLSearchParams();
-  if (params.q) searchParams.set("q", params.q);
-  if (params.is_active) searchParams.set("is_active", params.is_active);
-  if (params.archived) searchParams.set("archived", params.archived);
-  if (params.ordering) searchParams.set("ordering", params.ordering);
-  if (params.page) searchParams.set("page", String(params.page));
-  if (params.page_size) searchParams.set("page_size", String(params.page_size));
-  if (params.date_from) searchParams.set("date_from", params.date_from);
-  if (params.date_to) searchParams.set("date_to", params.date_to);
-  if (params.range) searchParams.set("range", params.range);
-
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/products/?${searchParams.toString()}`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: ProductsListResponse | null = null;
-  try {
-    data = (await res.json()) as ProductsListResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  const { status, data } = await apiGetWithParams<ProductsListResponse | { error?: string }>(
+    "/bo/api/products",
+    {
+      q: params.q,
+      is_active: params.is_active,
+      archived: params.archived,
+      ordering: params.ordering,
+      page: params.page,
+      page_size: params.page_size,
+      date_from: params.date_from,
+      date_to: params.date_to,
+      range: params.range,
+    }
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as ProductsListResponse };
 }
 
 export type ProductDetailResponse = {
@@ -754,20 +557,11 @@ export type ProductDetailResponse = {
 };
 
 export async function getProductDetail(productId: number): Promise<{ status: number; data: ProductDetailResponse | null }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/products/${productId}/`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: ProductDetailResponse | null = null;
-  try {
-    data = (await res.json()) as ProductDetailResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  const { status, data } = await apiGet<ProductDetailResponse | { error?: string }>(
+    `/bo/api/products/${productId}`
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as ProductDetailResponse };
 }
 
 export async function updateProduct(
@@ -783,26 +577,12 @@ export async function updateProduct(
     sku?: string | null;
   }
 ): Promise<{ status: number; data: ProductDetailResponse | null }> {
-  const csrfToken = getCsrfToken();
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/products/${productId}/`, {
-    method: "PATCH",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      ...(csrfToken && { "X-CSRFToken": csrfToken }),
-    },
-    body: JSON.stringify(updates),
-  });
-
-  let data: ProductDetailResponse | null = null;
-  try {
-    data = (await res.json()) as ProductDetailResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  const { status, data } = await apiPatch<ProductDetailResponse | { error?: string }>(
+    `/bo/api/products/${productId}`,
+    updates
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as ProductDetailResponse };
 }
 
 export type ProductsSummaryResponse = {
@@ -834,23 +614,12 @@ export type ProductsSummaryResponse = {
 };
 
 export async function getProductsSummary(params: { range?: string }): Promise<{ status: number; data: ProductsSummaryResponse | null }> {
-  const searchParams = new URLSearchParams();
-  if (params.range) searchParams.set("range", params.range);
-
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/pages/products/summary/?${searchParams.toString()}`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: ProductsSummaryResponse | null = null;
-  try {
-    data = (await res.json()) as ProductsSummaryResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  const { status, data } = await apiGetWithParams<ProductsSummaryResponse | { error?: string }>(
+    "/bo/api/pages/products/summary",
+    { range: params.range }
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as ProductsSummaryResponse };
 }
 
 // =====================================================
@@ -888,28 +657,19 @@ export async function getCustomersList(params: {
   date_from?: string;
   date_to?: string;
 }): Promise<{ status: number; data: CustomersListResponse | null }> {
-  const searchParams = new URLSearchParams();
-  if (params.q) searchParams.set("q", params.q);
-  if (params.user_type) searchParams.set("user_type", params.user_type);
-  if (params.is_member) searchParams.set("is_member", params.is_member);
-  if (params.page) searchParams.set("page", String(params.page));
-  if (params.date_from) searchParams.set("date_from", params.date_from);
-  if (params.date_to) searchParams.set("date_to", params.date_to);
-
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/customers/?${searchParams.toString()}`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: CustomersListResponse | null = null;
-  try {
-    data = (await res.json()) as CustomersListResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  const { status, data } = await apiGetWithParams<CustomersListResponse | { error?: string }>(
+    "/bo/api/customers",
+    {
+      q: params.q,
+      user_type: params.user_type,
+      is_member: params.is_member,
+      page: params.page,
+      date_from: params.date_from,
+      date_to: params.date_to,
+    }
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as CustomersListResponse };
 }
 
 export type CustomerDetailResponse = {
@@ -941,20 +701,11 @@ export type CustomerDetailResponse = {
 };
 
 export async function getCustomerDetail(emailKey: string): Promise<{ status: number; data: CustomerDetailResponse | null }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/customers/${encodeURIComponent(emailKey)}/`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: CustomerDetailResponse | null = null;
-  try {
-    data = (await res.json()) as CustomerDetailResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  const { status, data } = await apiGet<CustomerDetailResponse | { error?: string }>(
+    `/bo/api/customers/${emailKey}`
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as CustomerDetailResponse };
 }
 
 export type CustomersSummaryResponse = {
@@ -976,25 +727,16 @@ export async function getCustomersSummary(params: {
   date_to?: string;
   compare?: boolean;
 }): Promise<{ status: number; data: CustomersSummaryResponse | null }> {
-  const searchParams = new URLSearchParams();
-  if (params.date_from) searchParams.set("date_from", params.date_from);
-  if (params.date_to) searchParams.set("date_to", params.date_to);
-  if (params.compare) searchParams.set("compare", "1");
-
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/pages/customers/summary/?${searchParams.toString()}`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: CustomersSummaryResponse | null = null;
-  try {
-    data = (await res.json()) as CustomersSummaryResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  const { status, data } = await apiGetWithParams<CustomersSummaryResponse | { error?: string }>(
+    "/bo/api/pages/customers/summary",
+    {
+      date_from: params.date_from,
+      date_to: params.date_to,
+      compare: params.compare ? "1" : undefined,
+    }
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as CustomersSummaryResponse };
 }
 
 export type BulkStatusUpdateResponse = {
@@ -1010,29 +752,13 @@ export async function bulkUpdateOrderStatus(
   orderIds: number[],
   status: "paid" | "pending" | "failed"
 ): Promise<{ status: number; data: BulkStatusUpdateResponse | null }> {
-  const csrfToken = getCsrfToken();
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/orders/bulk-status/`, {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      ...(csrfToken && { "X-CSRFToken": csrfToken }),
-    },
-    body: JSON.stringify({
-      order_ids: orderIds,
-      status: status,
-    }),
-  });
-
-  let data: BulkStatusUpdateResponse | null = null;
-  try {
-    data = (await res.json()) as BulkStatusUpdateResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  const { status: s, data } = await apiPost<BulkStatusUpdateResponse | { error?: string }>(
+    "/bo/api/orders/bulk-status",
+    { order_ids: orderIds, status }
+  );
+  if (s !== 200 && s !== 207) return { status: s, data: null };
+  if (!data || "error" in data) return { status: s, data: null };
+  return { status: s, data: data as BulkStatusUpdateResponse };
 }
 
 export async function exportOrdersCSV(params: {
@@ -1046,28 +772,24 @@ export async function exportOrdersCSV(params: {
   user_type?: string;
   ordering?: string;
 }): Promise<void> {
-  const searchParams = new URLSearchParams();
-  if (params.date_from) searchParams.set("date_from", params.date_from);
-  if (params.date_to) searchParams.set("date_to", params.date_to);
-  if (params.status) searchParams.set("status", params.status);
-  if (params.q) searchParams.set("q", params.q);
-  if (params.min_total) searchParams.set("min_total", params.min_total);
-  if (params.max_total) searchParams.set("max_total", params.max_total);
-  if (params.country) searchParams.set("country", params.country);
-  if (params.user_type) searchParams.set("user_type", params.user_type);
-  if (params.ordering) searchParams.set("ordering", params.ordering);
+  const blobParams = {
+    date_from: params.date_from,
+    date_to: params.date_to,
+    status: params.status,
+    q: params.q,
+    min_total: params.min_total,
+    max_total: params.max_total,
+    country: params.country,
+    user_type: params.user_type,
+    ordering: params.ordering,
+  };
 
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/orders/export.csv?${searchParams.toString()}`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "text/csv" },
-  });
+  const res = await apiGetBlob("/bo/api/orders/export.csv", blobParams);
 
   if (!res.ok) {
     throw new Error(`Export failed: ${res.status} ${res.statusText}`);
   }
 
-  // Download the CSV file
   const blob = await res.blob();
   const url = window.URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -1102,23 +824,12 @@ export type DiscountsSummaryResponse = {
 };
 
 export async function getDiscountsSummary(params: { range?: string }): Promise<{ status: number; data: DiscountsSummaryResponse | null }> {
-  const searchParams = new URLSearchParams();
-  if (params.range) searchParams.set("range", params.range);
-
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/pages/discounts/summary/?${searchParams.toString()}`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: DiscountsSummaryResponse | null = null;
-  try {
-    data = (await res.json()) as DiscountsSummaryResponse;
-  } catch {
-    data = null;
-  }
-
-  return { status: res.status, data };
+  const { status, data } = await apiGetWithParams<DiscountsSummaryResponse | { error?: string }>(
+    "/bo/api/pages/discounts/summary",
+    { range: params.range }
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as DiscountsSummaryResponse };
 }
 
 // =====================================================
@@ -1140,19 +851,12 @@ export async function getFinanceSummary(params: { range?: string }): Promise<{
   status: number;
   data: FinanceSummaryResponse | null;
 }> {
-  const searchParams = new URLSearchParams();
-  if (params.range) searchParams.set("range", params.range);
-  const res = await fetch(
-    `${djangoBaseUrl()}/bo/api/pages/finance/summary/?${searchParams.toString()}`,
-    { method: "GET", credentials: "include", headers: { Accept: "application/json" } }
+  const { status, data } = await apiGetWithParams<FinanceSummaryResponse | { error?: string }>(
+    "/bo/api/pages/finance/summary",
+    { range: params.range }
   );
-  let data: FinanceSummaryResponse | null = null;
-  try {
-    data = (await res.json()) as FinanceSummaryResponse;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as FinanceSummaryResponse };
 }
 
 /** Phase 3: Analytics/BI data feed — combined KPIs for export. */
@@ -1160,21 +864,12 @@ export async function getAnalyticsFeed(params: {
   date_from: string;
   date_to: string;
 }): Promise<{ status: number; data: Record<string, unknown> | null }> {
-  const searchParams = new URLSearchParams({
-    date_from: params.date_from,
-    date_to: params.date_to,
-  });
-  const res = await fetch(
-    `${djangoBaseUrl()}/bo/api/analytics/feed/?${searchParams.toString()}`,
-    { method: "GET", credentials: "include", headers: { Accept: "application/json" } }
+  const { status, data } = await apiGetWithParams<Record<string, unknown> | { error?: string }>(
+    "/bo/api/analytics/feed",
+    { date_from: params.date_from, date_to: params.date_to }
   );
-  let data: Record<string, unknown> | null = null;
-  try {
-    data = (await res.json()) as Record<string, unknown>;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as Record<string, unknown> };
 }
 
 // =====================================================
@@ -1192,18 +887,11 @@ export async function getCompanySettings(): Promise<{
   status: number;
   data: CompanySettingsResponse | null;
 }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/settings/company/`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-  let data: CompanySettingsResponse | null = null;
-  try {
-    data = (await res.json()) as CompanySettingsResponse;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiGet<CompanySettingsResponse | { error?: string }>(
+    "/bo/api/settings/company"
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as CompanySettingsResponse };
 }
 
 export async function patchCompanySettings(payload: {
@@ -1211,24 +899,12 @@ export async function patchCompanySettings(payload: {
   company_address?: string;
   vat_number?: string;
 }): Promise<{ status: number; data: CompanySettingsResponse | null }> {
-  const csrfToken = getCsrfToken();
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/settings/company/`, {
-    method: "PATCH",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      "X-CSRFToken": csrfToken ?? "",
-    },
-    body: JSON.stringify(payload),
-  });
-  let data: CompanySettingsResponse | null = null;
-  try {
-    data = (await res.json()) as CompanySettingsResponse;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiPatch<CompanySettingsResponse | { error?: string }>(
+    "/bo/api/settings/company/",
+    payload
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as CompanySettingsResponse };
 }
 
 // =====================================================
@@ -1258,37 +934,23 @@ export async function getFinanceLedgerSummary(params: { range?: string }): Promi
   status: number;
   data: FinanceLedgerSummaryResponse | null;
 }> {
-  const searchParams = new URLSearchParams();
-  if (params.range) searchParams.set("range", params.range);
-  const res = await fetch(
-    `${djangoBaseUrl()}/bo/api/pages/finance/ledger-summary/?${searchParams.toString()}`,
-    { method: "GET", credentials: "include", headers: { Accept: "application/json" } }
+  const { status, data } = await apiGetWithParams<FinanceLedgerSummaryResponse | { error?: string }>(
+    "/bo/api/pages/finance/ledger-summary",
+    { range: params.range }
   );
-  let data: FinanceLedgerSummaryResponse | null = null;
-  try {
-    data = (await res.json()) as FinanceLedgerSummaryResponse;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as FinanceLedgerSummaryResponse };
 }
 
 export type ReceivablesItem = { id: number; created_at: string; email: string; shipping_name: string; total_cents: number };
 export type OrdersReceivablesResponse = { results: ReceivablesItem[]; total_due_cents: number; count: number };
 
 export async function getOrdersReceivables(): Promise<{ status: number; data: OrdersReceivablesResponse | null }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/orders/receivables/`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-  let data: OrdersReceivablesResponse | null = null;
-  try {
-    data = (await res.json()) as OrdersReceivablesResponse;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiGet<OrdersReceivablesResponse | { error?: string }>(
+    "/bo/api/orders/receivables"
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as OrdersReceivablesResponse };
 }
 
 export async function getFinanceVatSummary(params: {
@@ -1296,41 +958,23 @@ export async function getFinanceVatSummary(params: {
   start_date?: string;
   end_date?: string;
 }): Promise<{ status: number; data: FinanceVatSummaryResponse | null }> {
-  const searchParams = new URLSearchParams();
-  if (params.range) searchParams.set("range", params.range);
-  if (params.start_date) searchParams.set("start_date", params.start_date);
-  if (params.end_date) searchParams.set("end_date", params.end_date);
-  const res = await fetch(
-    `${djangoBaseUrl()}/bo/api/pages/finance/vat-summary/?${searchParams.toString()}`,
-    { method: "GET", credentials: "include", headers: { Accept: "application/json" } }
+  const { status, data } = await apiGetWithParams<FinanceVatSummaryResponse | { error?: string }>(
+    "/bo/api/pages/finance/vat-summary",
+    { range: params.range, start_date: params.start_date, end_date: params.end_date }
   );
-  let data: FinanceVatSummaryResponse | null = null;
-  try {
-    data = (await res.json()) as FinanceVatSummaryResponse;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as FinanceVatSummaryResponse };
 }
 
 export async function getTaxCalendar(params?: { days_ahead?: number }): Promise<{
   status: number;
   data: { results: TaxDeadlineItem[] } | null;
 }> {
-  const searchParams = new URLSearchParams();
-  if (params?.days_ahead != null) searchParams.set("days_ahead", String(params.days_ahead));
-  const qs = searchParams.toString();
-  const res = await fetch(
-    `${djangoBaseUrl()}/bo/api/pages/tax/calendar/${qs ? `?${qs}` : ""}`,
-    { method: "GET", credentials: "include", headers: { Accept: "application/json" } }
+  const { status, data } = await apiGetWithParams<{ results: TaxDeadlineItem[] }>(
+    "/bo/api/pages/tax/calendar",
+    { days_ahead: params?.days_ahead }
   );
-  let data: { results: TaxDeadlineItem[] } | null = null;
-  try {
-    data = (await res.json()) as { results: TaxDeadlineItem[] };
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  return { status, data };
 }
 
 export type TaxDeadlineItem = {
@@ -1357,35 +1001,13 @@ export type PayrollPaymentItem = {
 };
 
 export async function getPayrollEmployees(): Promise<{ status: number; data: { results: PayrollEmployeeItem[] } | null }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/payroll/employees/`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-  let data: { results: PayrollEmployeeItem[] } | null = null;
-  try {
-    data = (await res.json()) as { results: PayrollEmployeeItem[] };
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiGet<{ results: PayrollEmployeeItem[] }>("/bo/api/payroll/employees");
+  return { status, data };
 }
 
 export async function createPayrollEmployee(payload: { name: string; identifier?: string }): Promise<{ status: number; data: PayrollEmployeeItem | null }> {
-  const csrfToken = getCsrfToken();
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/payroll/employees/create/`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json", Accept: "application/json", "X-CSRFToken": csrfToken ?? "" },
-    body: JSON.stringify(payload),
-  });
-  let data: PayrollEmployeeItem | null = null;
-  try {
-    data = (await res.json()) as PayrollEmployeeItem;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiPost<PayrollEmployeeItem>("/bo/api/payroll/employees/create", payload);
+  return { status, data };
 }
 
 export async function getPayrollPayments(params?: { employee_id?: number; date_from?: string; date_to?: string }): Promise<{
@@ -1397,18 +1019,8 @@ export async function getPayrollPayments(params?: { employee_id?: number; date_f
   if (params?.date_from) searchParams.set("date_from", params.date_from);
   if (params?.date_to) searchParams.set("date_to", params.date_to);
   const qs = searchParams.toString();
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/payroll/payments/${qs ? `?${qs}` : ""}`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-  let data: { results: PayrollPaymentItem[] } | null = null;
-  try {
-    data = (await res.json()) as { results: PayrollPaymentItem[] };
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiGet<{ results: PayrollPaymentItem[] }>(`/bo/api/payroll/payments${qs ? `?${qs}` : ""}`);
+  return { status, data };
 }
 
 export async function createPayrollPayment(payload: {
@@ -1417,20 +1029,8 @@ export async function createPayrollPayment(payload: {
   gross_amount_cents: number;
   note?: string;
 }): Promise<{ status: number; data: PayrollPaymentItem | null }> {
-  const csrfToken = getCsrfToken();
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/payroll/payments/create/`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json", Accept: "application/json", "X-CSRFToken": csrfToken ?? "" },
-    body: JSON.stringify(payload),
-  });
-  let data: PayrollPaymentItem | null = null;
-  try {
-    data = (await res.json()) as PayrollPaymentItem;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiPost<PayrollPaymentItem>("/bo/api/payroll/payments/create", payload);
+  return { status, data };
 }
 
 /** URL to download VAT report CSV (open in new tab or use as link href). */
@@ -1439,7 +1039,7 @@ export function getFinanceVatExportUrl(params: { range?: string; start_date?: st
   if (params.range) searchParams.set("range", params.range);
   if (params.start_date) searchParams.set("start_date", params.start_date);
   if (params.end_date) searchParams.set("end_date", params.end_date);
-  return `${djangoBaseUrl()}/bo/api/pages/finance/vat-export.csv?${searchParams.toString()}`;
+  return `${apiBaseUrl()}/bo/api/pages/finance/vat-export.csv?${searchParams.toString()}`;
 }
 
 // =====================================================
@@ -1488,18 +1088,8 @@ export async function getPurchasesList(params: {
   if (params.category) searchParams.set("category", params.category);
   if (params.ordering) searchParams.set("ordering", params.ordering);
   if (params.page != null) searchParams.set("page", String(params.page));
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/purchases/?${searchParams.toString()}`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-  let data: PurchasesListResponse | null = null;
-  try {
-    data = (await res.json()) as PurchasesListResponse;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiGet<PurchasesListResponse>(`/bo/api/purchases?${searchParams.toString()}`);
+  return { status, data };
 }
 
 export async function createPurchase(payload: {
@@ -1515,63 +1105,21 @@ export async function createPurchase(payload: {
   amount_incl_vat_cents?: number;
   category?: string;
 }): Promise<{ status: number; data: PurchaseListItem | null }> {
-  const csrfToken = getCsrfToken();
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/purchases/`, {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      "X-CSRFToken": csrfToken ?? "",
-    },
-    body: JSON.stringify(payload),
-  });
-  let data: PurchaseListItem | null = null;
-  try {
-    data = (await res.json()) as PurchaseListItem;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiPost<PurchaseListItem>("/bo/api/purchases", payload);
+  return { status, data };
 }
 
 export async function getPurchaseDetail(purchaseId: number): Promise<{ status: number; data: PurchaseListItem | null }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/purchases/${purchaseId}/`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-  let data: PurchaseListItem | null = null;
-  try {
-    data = (await res.json()) as PurchaseListItem;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiGet<PurchaseListItem>(`/bo/api/purchases/${purchaseId}`);
+  return { status, data };
 }
 
 export async function updatePurchase(
   purchaseId: number,
   payload: Partial<PurchaseListItem>
 ): Promise<{ status: number; data: PurchaseListItem | null }> {
-  const csrfToken = getCsrfToken();
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/purchases/${purchaseId}/`, {
-    method: "PATCH",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      "X-CSRFToken": csrfToken ?? "",
-    },
-    body: JSON.stringify(payload),
-  });
-  let data: PurchaseListItem | null = null;
-  try {
-    data = (await res.json()) as PurchaseListItem;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiPatch<PurchaseListItem>(`/bo/api/purchases/${purchaseId}`, payload);
+  return { status, data };
 }
 
 export const PURCHASE_CATEGORIES = [
@@ -1586,18 +1134,8 @@ export async function getPurchaseDocuments(purchaseId: number): Promise<{
   status: number;
   data: { results: OrderDocumentItem[] } | null;
 }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/purchases/${purchaseId}/documents/`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-  let data: { results: OrderDocumentItem[] } | null = null;
-  try {
-    data = (await res.json()) as { results: OrderDocumentItem[] };
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiGet<{ results: OrderDocumentItem[] }>(`/bo/api/purchases/${purchaseId}/documents`);
+  return { status, data };
 }
 
 export async function uploadPurchaseDocument(
@@ -1605,23 +1143,14 @@ export async function uploadPurchaseDocument(
   file: File,
   kind?: string
 ): Promise<{ status: number; data: OrderDocumentItem | null }> {
-  const csrfToken = getCsrfToken();
   const formData = new FormData();
   formData.append("file", file);
   if (kind) formData.append("kind", kind);
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/purchases/${purchaseId}/documents/upload/`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "X-CSRFToken": csrfToken ?? "" },
-    body: formData,
-  });
-  let data: OrderDocumentItem | null = null;
-  try {
-    data = (await res.json()) as OrderDocumentItem;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiPostFormData<OrderDocumentItem | { detail?: string }>(
+    `/bo/api/purchases/${purchaseId}/documents/upload`,
+    formData
+  );
+  return { status, data: (data && !("detail" in data) ? data : null) as OrderDocumentItem | null };
 }
 
 // =====================================================
@@ -1659,36 +1188,22 @@ export async function getDashboardRecentOrders(params?: { limit?: number }): Pro
   status: number;
   data: DashboardRecentOrdersResponse | null;
 }> {
-  const searchParams = new URLSearchParams();
-  if (params?.limit) searchParams.set("limit", String(params.limit));
-  const res = await fetch(
-    `${djangoBaseUrl()}/bo/api/pages/dashboard/recent-orders/?${searchParams.toString()}`,
-    { method: "GET", credentials: "include", headers: { Accept: "application/json" } }
+  const { status, data } = await apiGetWithParams<DashboardRecentOrdersResponse | { error?: string }>(
+    "/bo/api/pages/dashboard/recent-orders",
+    { limit: params?.limit }
   );
-  let data: DashboardRecentOrdersResponse | null = null;
-  try {
-    data = (await res.json()) as DashboardRecentOrdersResponse;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as DashboardRecentOrdersResponse };
 }
 
 export async function getDashboardRecentActivity(params?: { limit?: number }): Promise<{
   status: number;
   data: DashboardRecentActivityResponse | null;
 }> {
-  const searchParams = new URLSearchParams();
-  if (params?.limit) searchParams.set("limit", String(params.limit));
-  const res = await fetch(
-    `${djangoBaseUrl()}/bo/api/pages/dashboard/recent-activity/?${searchParams.toString()}`,
-    { method: "GET", credentials: "include", headers: { Accept: "application/json" } }
+  const { status, data } = await apiGetWithParams<DashboardRecentActivityResponse | { error?: string }>(
+    "/bo/api/pages/dashboard/recent-activity",
+    { limit: params?.limit }
   );
-  let data: DashboardRecentActivityResponse | null = null;
-  try {
-    data = (await res.json()) as DashboardRecentActivityResponse;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as DashboardRecentActivityResponse };
 }

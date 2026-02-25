@@ -149,7 +149,7 @@ export default function PayrollPage() {
         </CardContent>
       </Card>
 
-      <Modal open={modalEmployee} onClose={() => setModalEmployee(false)} title="Add employee">
+      <Modal isOpen={modalEmployee} onClose={() => setModalEmployee(false)} title="Add employee">
         <form onSubmit={handleCreateEmployee} className="space-y-4">
           <div>
             <label className="block text-sm font-medium mb-1">Name *</label>
@@ -166,7 +166,7 @@ export default function PayrollPage() {
         </form>
       </Modal>
 
-      <Modal open={modalPayment} onClose={() => setModalPayment(false)} title="Add payment">
+      <Modal isOpen={modalPayment} onClose={() => setModalPayment(false)} title="Add payment">
         <form onSubmit={handleCreatePayment} className="space-y-4">
           <div>
             <label className="block text-sm font-medium mb-1">Employee *</label>

@@ -215,7 +215,7 @@ export default function PurchasesPage() {
         </CardContent>
       </Card>
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Add purchase">
+      <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title="Add purchase">
         <form onSubmit={handleCreate} className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Supplier name *</label>

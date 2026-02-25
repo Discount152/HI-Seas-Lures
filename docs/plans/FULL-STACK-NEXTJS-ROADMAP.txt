@@ -1,0 +1,304 @@
+FULL-STACK NEXT.JS MIGRATION ROADMAP
+====================================
+
+Branch: Full-Stack-Next.js
+Plan: FULL-STACK-NEXTJS-MIGRATION-PLAN.md
+
+OVERVIEW
+--------
+Phase 1: Foundation (API project, Drizzle, Neon, Auth) - 1-2 weeks
+Phase 2: Store API + Cart + Checkout + Stripe - 2-3 weeks
+Phase 3: Backoffice API (by area) - 3-5 weeks
+Phase 4: Jobs, Files, Frontend Wiring - 1-2 weeks
+Phase 5: Testing, Cutover, Cleanup - 1-2 weeks
+
+Total estimate: ~8-14 weeks (one developer, full-time)
+
+
+PHASE 1: FOUNDATION
+-------------------
+Goal: API project runs on Workers, connects to Neon, Auth.js works, storefront can log in and fetch products from new API.
+
+1.1 Project Setup
+[ ] Create api/ directory (or packages/api) for Hono + Workers project
+[ ] Initialize with npm create cloudflare@latest or wrangler init
+[ ] Configure wrangler.toml for Workers, bindings (R2, env)
+[ ] Add Hono, Drizzle, Neon serverless driver
+[ ] Set up TypeScript, ESLint
+
+1.2 Database
+[ ] Create Neon project (or migrate existing Postgres to Neon)
+[ ] Install Drizzle, @neondatabase/serverless
+[ ] Create Drizzle schema from Django models (store + bo)
+[ ] Document model: use separate tables (order_documents, purchase_documents, payroll_documents)
+[ ] Run drizzle-kit push or migrations to sync schema
+[ ] Verify connection from Workers (local wrangler dev)
+
+1.3 Auth
+[ ] Add Auth.js to storefront and backoffice Next.js apps
+[ ] Configure credentials provider, optional Google
+[ ] Configure JWT or session strategy for API calls
+[ ] Create Hono auth middleware to verify JWT/session
+[ ] Implement GET /api/auth/me and GET /bo/api/me (return user + permissions for BO)
+
+1.4 First Store Endpoints
+[ ] GET /api/config - feature flags, currency (from env or DB)
+[ ] GET /api/products - list products (paginated)
+[ ] GET /api/products/:slug - product detail
+[ ] GET /api/categories - categories
+[ ] GET /api/tags - tags
+
+1.5 Frontend Wiring
+[ ] Add NEXT_PUBLIC_API_URL to storefront and backoffice env
+[ ] Update storefront api.ts to call Workers API instead of Django
+[ ] Test: storefront homepage loads products from new API
+[ ] Test: login flow works (Auth.js to API /me)
+
+1.6 Tests (Phase 1)
+[ ] Contract test: /api/products response shape matches expected
+[ ] Contract test: /api/products/:slug response shape
+[ ] Auth test: /api/auth/me returns 401 when unauthenticated
+
+Phase 1 Deliverable: Storefront can browse products and log in; data comes from Workers API + Neon. No Django dependency for these flows.
+
+
+PHASE 2: STORE API + CART + CHECKOUT + STRIPE
+---------------------------------------------
+Goal: Full store API, cart, checkout, Stripe PaymentIntent, webhook. Customer can complete purchase end-to-end.
+
+2.1 Remaining Store API Endpoints
+[ ] GET /api/home
+[ ] GET /api/storefront-copy
+[ ] GET /api/recommendations
+[ ] GET /api/products/:slug/reviews, POST /api/reviews/create
+[ ] GET /api/categories/:slug
+[ ] GET /api/search, GET /api/search/suggest
+[ ] GET /api/limited-drops
+[ ] POST /api/builder/results
+[ ] GET/POST /api/auth/login, POST /api/auth/logout, POST /api/auth/signup, POST /api/auth/password-reset
+[ ] GET /api/profile, PATCH /api/profile/update
+[ ] GET /api/orders
+[ ] GET /api/returns, POST /api/returns/create, GET /api/returns/:id
+[ ] GET /api/wishlist, POST /api/wishlist/add/:id, POST /api/wishlist/remove/:id
+[ ] POST /api/newsletter/subscribe
+[ ] GET /api/blog, GET /api/blog/:slug
+[ ] GET /api/subscriptions, POST /api/subscriptions/create
+
+2.2 Cart API
+[ ] GET /cart/data - return cart (from session or DB)
+[ ] POST /cart/add/:product_id
+[ ] POST /cart/update/:product_id
+[ ] POST /cart/remove/:product_id
+[ ] POST /cart/apply-coupon
+[ ] POST /cart/remove-coupon
+[ ] POST /cart/estimate-shipping
+
+2.3 Checkout API
+[ ] POST /checkout/init-payment - create Stripe PaymentIntent
+[ ] POST /checkout/update-payment - update amount
+[ ] POST /checkout/validate-address
+[ ] POST /checkout/create-order - after payment success, create Order, OrderItems, update stock
+
+2.4 Stripe Webhook
+[ ] POST /stripe/webhook - verify signature, handle payment_intent.succeeded, payment_intent.payment_failed
+[ ] Idempotency: check if order already created for payment_intent_id
+[ ] Update Order status, send confirmation (if applicable)
+
+2.5 Frontend
+[ ] Storefront: wire cart, checkout to new API
+[ ] Storefront: Stripe Elements using client_secret from init-payment
+[ ] Storefront: success page after checkout
+
+2.6 Tests (Phase 2)
+[ ] Checkout flow E2E or integration test
+[ ] Webhook: mock Stripe event, verify order created
+[ ] Webhook: verify signature rejection for invalid payload
+
+Phase 2 Deliverable: Customer can add to cart, apply coupon, complete checkout with Stripe, and receive order confirmation. Webhook updates order status correctly.
+
+
+PHASE 3: BACKOFFICE API
+-----------------------
+Goal: Full backoffice API parity. Staff can manage orders, products, inventory, customers, finance, etc.
+
+3.1 Auth & Permissions
+[ ] BO middleware: require staff, load permissions
+[ ] Permission checks per route group (view_orders, manage_orders, etc.)
+
+3.2 Orders
+[ ] GET /bo/api/orders, GET /bo/api/orders/:id, PATCH /bo/api/orders/:id
+[ ] GET /bo/api/orders/:id/ubl.xml
+[ ] GET /bo/api/orders/:id/documents, POST /bo/api/orders/:id/documents/upload
+[ ] POST /bo/api/orders/bulk-status
+[ ] GET /bo/api/orders/export.csv
+[ ] GET /bo/api/pages/orders/summary
+[ ] GET /bo/api/orders/receivables
+
+3.3 Products
+[ ] GET /bo/api/products, GET /bo/api/products/:id, PATCH /bo/api/products/:id
+[ ] POST /bo/api/products/:id/archive, POST /bo/api/products/:id/unarchive
+[ ] POST /bo/api/products/:id/images, PATCH /bo/api/products/:id/images/:image_id
+[ ] POST /bo/api/products/bulk
+[ ] GET /bo/api/products/export.csv
+[ ] GET /bo/api/pages/products/summary
+
+3.4 Customers
+[ ] GET /bo/api/customers, GET /bo/api/customers/:email_key
+[ ] GET /bo/api/pages/customers/summary
+
+3.5 Metrics & Dashboard
+[ ] GET /bo/api/metrics/net-sales, net-sales-week-compare, etc.
+[ ] GET /bo/api/metrics/orders-fulfilled-week-compare
+[ ] GET /bo/api/metrics/visitors-week-compare, visitors-range-compare
+[ ] GET /bo/api/metrics/revenue-analytics
+[ ] GET /bo/api/analytics/feed
+[ ] GET /bo/api/pages/dashboard/recent-orders, recent-activity
+
+3.6 Discounts & Finance
+[ ] GET /bo/api/pages/discounts/summary
+[ ] GET /bo/api/pages/finance/summary
+[ ] GET /bo/api/pages/finance/vat-summary, vat-export.csv
+[ ] GET /bo/api/pages/finance/ledger-summary
+
+3.7 Inventory
+[ ] GET /bo/api/inventory/lookup
+[ ] GET /bo/api/inventory/movements, GET /bo/api/inventory/movements/:uuid
+[ ] GET /bo/api/inventory/levels
+[ ] GET /bo/api/inventory/levels/export.csv, movements/export.csv
+[ ] GET /bo/api/inventory/summary
+[ ] GET /bo/api/inventory/labels.pdf
+
+3.8 Purchases & Payroll
+[ ] GET/POST /bo/api/purchases, GET/PATCH /bo/api/purchases/:id
+[ ] GET /bo/api/purchases/:id/documents, POST .../documents/upload
+[ ] GET /bo/api/pages/tax/calendar
+[ ] GET /bo/api/payroll/employees, POST .../employees/create
+[ ] GET /bo/api/payroll/payments, POST .../payments/create
+[ ] GET /bo/api/payroll/payments/:id/documents, POST .../documents/upload
+[ ] GET /bo/api/documents
+
+3.9 Deductions & Bank (P3)
+[ ] GET /bo/api/deductions/time, POST .../create, GET .../:id
+[ ] GET /bo/api/deductions/time/export.csv
+[ ] GET /bo/api/deductions/mileage, POST .../create, GET .../:id
+[ ] GET /bo/api/deductions/mileage/export.csv
+[ ] GET /bo/api/bank/transactions, POST .../import, GET .../:id
+
+3.10 Settings, Staff, Tags
+[ ] GET /bo/api/regions
+[ ] GET/PATCH /bo/api/settings/company
+[ ] GET/PATCH /bo/api/storefront-copy
+[ ] GET /bo/api/staff, POST /bo/api/staff/invite, PATCH /bo/api/staff/:id
+[ ] POST /bo/api/staff/change-password
+[ ] GET/POST /bo/api/tags, GET/PATCH /bo/api/tags/:id
+[ ] GET /bo/api/audit-log
+
+3.11 R2 Document Upload
+[ ] Configure R2 bucket binding
+[ ] Implement document upload to R2, store key in DB
+[ ] Serve document URLs (R2 public or Workers proxy)
+
+3.12 Tests (Phase 3)
+[ ] Permission tests: unauthenticated / wrong permission returns 403
+[ ] Key BO flows: create product, update order, upload document
+
+Phase 3 Deliverable: Backoffice fully functional against Workers API. All BO pages work as before.
+
+
+PHASE 4: JOBS, FILES, FRONTEND WIRING
+--------------------------------------
+Goal: Scheduled jobs run, file storage works, frontends fully wired, feature flags.
+
+4.1 Scheduled Jobs
+[ ] Create cron Worker for send_low_stock_alerts
+[ ] Implement low-stock logic (query StockLevel, email if below reorder_point)
+[ ] Stub sync_pim_erp, sync_marketplaces (log or no-op)
+[ ] Configure wrangler.toml cron triggers
+
+4.2 File Storage
+[ ] Product images: upload from BO to R2, store key
+[ ] Serve product images via R2 public URL or Workers
+[ ] Document uploads: ensure all document types work (order, purchase, payroll)
+
+4.3 Frontend Wiring
+[ ] Backoffice: remove all Django references (django.ts, NEXT_PUBLIC_DJANGO_BASE_URL)
+[ ] Backoffice: point all fetches to Workers API
+[ ] Storefront: same
+[ ] Feature flags: load from API config or env
+
+4.4 Environment Parity
+[ ] Document all env vars for Workers, Neon, R2, Stripe, Auth
+[ ] Create .env.example for api/, storefront/, backoffice/
+
+Phase 4 Deliverable: Jobs run on schedule, files in R2, frontends use only Workers API. No Django calls.
+
+
+PHASE 5: TESTING, CUTOVER, CLEANUP
+----------------------------------
+Goal: Production cutover, Django deprecated, docs updated.
+
+5.1 Testing
+[ ] Run full regression: storefront flows (browse, cart, checkout)
+[ ] Run full regression: backoffice flows (orders, products, inventory, finance)
+[ ] Stripe webhook in production (test mode)
+[ ] Load test (optional): verify Workers handle expected traffic
+
+5.2 Cutover
+[ ] Deploy Workers to production (api.yourdomain.com or similar)
+[ ] Deploy storefront + backoffice to Cloudflare Pages
+[ ] Update DNS / env to point to new API
+[ ] Monitor for errors, rollback plan if needed
+
+5.3 Cleanup
+[ ] Remove Django code (store, bo, config, manage.py, etc.)
+[ ] Remove Python deps (pyproject.toml, poetry, requirements.txt)
+[ ] Update README, runbooks
+[ ] Update ADR 0001 or add new ADR for full-stack Next.js
+
+Phase 5 Deliverable: Production runs on Cloudflare. Django is gone. Migration complete.
+
+
+DEPENDENCY GRAPH
+----------------
+Phase 1 (Foundation)
+    -> Phase 2 (Store + Checkout)
+        -> Phase 3 (Backoffice)
+            -> Phase 4 (Jobs, Files)
+                -> Phase 5 (Cutover)
+
+Phase 2 depends on Phase 1 (auth, DB). Phase 3 depends on Phase 2 (order creation for BO). Phase 4 can partially overlap with Phase 3. Phase 5 is final.
+
+
+MASTER CHECKLIST (SUMMARY)
+--------------------------
+[ ] P1.1 Project setup (api/, wrangler, Hono, Drizzle)
+[ ] P1.2 Database (Neon, Drizzle schema, migrate)
+[ ] P1.3 Auth (Auth.js, JWT, middleware)
+[ ] P1.4 First store endpoints (config, products, categories, tags)
+[ ] P1.5 Frontend wiring (NEXT_PUBLIC_API_URL)
+[ ] P1.6 Phase 1 tests
+[ ] P2.1 Remaining store API
+[ ] P2.2 Cart API
+[ ] P2.3 Checkout API
+[ ] P2.4 Stripe webhook
+[ ] P2.5 Storefront cart/checkout
+[ ] P2.6 Phase 2 tests
+[ ] P3.1 BO auth & permissions
+[ ] P3.2 BO Orders
+[ ] P3.3 BO Products
+[ ] P3.4 BO Customers
+[ ] P3.5 BO Metrics & Dashboard
+[ ] P3.6 BO Discounts & Finance
+[ ] P3.7 BO Inventory
+[ ] P3.8 BO Purchases & Payroll
+[ ] P3.9 BO Deductions & Bank
+[ ] P3.10 BO Settings, Staff, Tags
+[ ] P3.11 R2 document upload
+[ ] P3.12 Phase 3 tests
+[ ] P4.1 Scheduled jobs
+[ ] P4.2 File storage (R2)
+[ ] P4.3 Frontend wiring complete
+[ ] P4.4 Env parity
+[ ] P5.1 Full regression tests
+[ ] P5.2 Cutover
+[ ] P5.3 Cleanup (remove Django)

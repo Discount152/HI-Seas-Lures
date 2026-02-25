@@ -21,7 +21,7 @@ import {
 import { useBoFetch } from "@/lib/useBoFetch";
 import { saveFilterPreset, loadFilterPresets, deleteFilterPreset, type FilterPreset } from "@/lib/filters";
 import { useCurrency } from "@/contexts/CurrencyContext";
-import { storefrontBaseUrl } from "@/lib/django";
+import { storefrontBaseUrl } from "@/lib/urls";
 import { useDebounce } from "@/hooks/useDebounce";
 import { usePermissions } from "@/hooks/usePermissions";
 import { PermissionGuard } from "@/components/bo/PermissionGuard";

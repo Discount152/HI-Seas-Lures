@@ -3,7 +3,7 @@
 .SYNOPSIS
   Stop all dev services started by start_project.ps1.
 .DESCRIPTION
-  Reads .start_project_state.json and stops Django, Backoffice, and Storefront processes.
+  Reads .start_project_state.json and stops Workers API, Backoffice, and Storefront processes.
 #>
 [CmdletBinding()]
 param()
@@ -64,8 +64,8 @@ Write-Log "  Stopping dev environment..." STEP
 Write-Log "========================================" STEP
 Write-Host ""
 
-# Stop Django
-Stop-ProcessById -Name "Django server" -Pid $state.ServerPid
+# Stop Workers API
+Stop-ProcessById -Name "Workers API" -Pid $state.ServerPid
 
 # Stop Backoffice
 Stop-ProcessById -Name "Backoffice (Next.js)" -Pid $state.BackofficePid

@@ -15,7 +15,8 @@ import {
   type OrderDocumentItem,
 } from "@/lib/metrics";
 import { useCurrency } from "@/contexts/CurrencyContext";
-import { djangoMediaUrl } from "@/lib/django";
+import { mediaUrl } from "@/lib/urls";
+import { useWorkersApi, apiGetBlob } from "@/lib/api";
 import { usePermissions } from "@/hooks/usePermissions";
 
 export default function PurchaseDetailPage() {
@@ -23,6 +24,7 @@ export default function PurchaseDetailPage() {
   const id = typeof params.id === "string" ? parseInt(params.id, 10) : NaN;
   const { formatCents } = useCurrency();
   const { can } = usePermissions();
+  const workersApi = useWorkersApi();
   const canManage = can("bo.manage_purchases");
   const [purchase, setPurchase] = useState<PurchaseListItem | null>(null);
   const [documents, setDocuments] = useState<OrderDocumentItem[]>([]);
@@ -109,14 +111,39 @@ export default function PurchaseDetailPage() {
             <ul className="space-y-1">
               {documents.map((doc) => (
                 <li key={doc.id}>
-                  <a
-                    href={doc.file ? djangoMediaUrl(doc.file) : "#"}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-sm text-indigo-600 hover:text-indigo-800"
-                  >
-                    {doc.file_name || "Document"} — {new Date(doc.uploaded_at).toLocaleDateString()}
-                  </a>
+                  {doc.file ? (
+                    workersApi ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await apiGetBlob(doc.file!);
+                          if (!res.ok) return;
+                          const blob = await res.blob();
+                          const a = document.createElement("a");
+                          a.href = URL.createObjectURL(blob);
+                          a.download = doc.file_name || "document";
+                          a.click();
+                          URL.revokeObjectURL(a.href);
+                        }}
+                        className="text-sm text-indigo-600 hover:text-indigo-800 bg-transparent border-none cursor-pointer p-0 font-inherit text-left"
+                      >
+                        {doc.file_name || "Document"} — {new Date(doc.uploaded_at).toLocaleDateString()}
+                      </button>
+                    ) : (
+                      <a
+                        href={mediaUrl(doc.file)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sm text-indigo-600 hover:text-indigo-800"
+                      >
+                        {doc.file_name || "Document"} — {new Date(doc.uploaded_at).toLocaleDateString()}
+                      </a>
+                    )
+                  ) : (
+                    <span className="text-sm text-gray-500">
+                      {doc.file_name || "Document"} — {new Date(doc.uploaded_at).toLocaleDateString()}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>

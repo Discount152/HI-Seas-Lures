@@ -1,10 +1,10 @@
 /**
- * Products CRUD API client. All writes require CSRF (X-CSRFToken from cookie).
+ * Products CRUD API client. Uses Workers API with JWT.
  */
-import { djangoBaseUrl, getCsrfToken } from "@/lib/django";
+import { apiGet, apiGetWithParams, apiGetBlob, apiPatch, apiPost, apiPostFormData, apiDelete } from "@/lib/api";
 
 // ---------------------------------------------------------------------------
-// Types (match Django API contract)
+// Types (match Workers API contract)
 // ---------------------------------------------------------------------------
 
 export type ProductListItem = {
@@ -98,155 +98,85 @@ export type ListProductsParams = {
 };
 
 // ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function csrfHeaders(): Record<string, string> {
-  const token = getCsrfToken();
-  return {
-    Accept: "application/json",
-    ...(token ? { "X-CSRFToken": token } : {}),
-  };
-}
-
-// ---------------------------------------------------------------------------
 // API functions
 // ---------------------------------------------------------------------------
 
 export async function listProducts(
   params: ListProductsParams = {}
 ): Promise<{ status: number; data: ProductsListResponse | null }> {
-  const searchParams = new URLSearchParams();
-  if (params.q) searchParams.set("q", params.q);
-  if (params.is_active !== undefined) searchParams.set("is_active", params.is_active);
-  if (params.is_published !== undefined) searchParams.set("is_published", params.is_published);
-  if (params.archived !== undefined) searchParams.set("archived", params.archived);
-  if (params.tag) searchParams.set("tag", params.tag);
-  if (params.page !== undefined) searchParams.set("page", String(params.page));
-  if (params.page_size !== undefined) searchParams.set("page_size", String(params.page_size));
-  if (params.ordering) searchParams.set("ordering", params.ordering);
-  if (params.date_from) searchParams.set("date_from", params.date_from);
-  if (params.date_to) searchParams.set("date_to", params.date_to);
-  if (params.range) searchParams.set("range", params.range);
-
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/products/?${searchParams.toString()}`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: ProductsListResponse | null = null;
-  try {
-    data = (await res.json()) as ProductsListResponse;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiGetWithParams<ProductsListResponse | { error?: string }>(
+    "/bo/api/products",
+    {
+      q: params.q,
+      is_active: params.is_active,
+      is_published: params.is_published,
+      archived: params.archived,
+      tag: params.tag,
+      page: params.page,
+      page_size: params.page_size,
+      ordering: params.ordering,
+      date_from: params.date_from,
+      date_to: params.date_to,
+      range: params.range,
+    }
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as ProductsListResponse };
 }
 
 export async function createProduct(
   payload: ProductWritePayload & { name: string; price_cents: number }
 ): Promise<{ status: number; data: ProductDetail | null }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/products/`, {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...csrfHeaders(),
-    },
-    body: JSON.stringify(payload),
-  });
-
-  let data: ProductDetail | null = null;
-  try {
-    data = (await res.json()) as ProductDetail;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiPost<ProductDetail | { error?: string }>(
+    "/bo/api/products/",
+    payload
+  );
+  if ((status !== 200 && status !== 201) || !data || "error" in data) return { status, data: null };
+  return { status, data: data as ProductDetail };
 }
 
 export async function getProductDetail(
   productId: number
 ): Promise<{ status: number; data: ProductDetail | null }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/products/${productId}/`, {
-    method: "GET",
-    credentials: "include",
-    headers: { Accept: "application/json" },
-  });
-
-  let data: ProductDetail | null = null;
-  try {
-    data = (await res.json()) as ProductDetail;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiGet<ProductDetail | { error?: string }>(
+    `/bo/api/products/${productId}`
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as ProductDetail };
 }
 
 export async function patchProduct(
   productId: number,
   patch: ProductWritePayload
 ): Promise<{ status: number; data: ProductDetail | null; errorBody?: { error?: string; detail?: string } }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/products/${productId}/`, {
-    method: "PATCH",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...csrfHeaders(),
-    },
-    body: JSON.stringify(patch),
-  });
-
-  let data: ProductDetail | null = null;
-  let errorBody: { error?: string; detail?: string } | undefined;
-  try {
-    const json = await res.json();
-    if (res.ok) {
-      data = json as ProductDetail;
-    } else {
-      errorBody = json as { error?: string; detail?: string };
-    }
-  } catch {
-    data = null;
+  const { status, data } = await apiPatch<ProductDetail | { error?: string }>(
+    `/bo/api/products/${productId}`,
+    patch
+  );
+  if (status !== 200 || !data || "error" in data) {
+    return { status, data: null, errorBody: data && "error" in data ? { error: data.error } : undefined };
   }
-  return { status: res.status, data, errorBody };
+  return { status, data: data as ProductDetail };
 }
 
 export async function archiveProduct(
   productId: number
 ): Promise<{ status: number; data: ProductDetail | null }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/products/${productId}/archive/`, {
-    method: "POST",
-    credentials: "include",
-    headers: csrfHeaders(),
-  });
-
-  let data: ProductDetail | null = null;
-  try {
-    data = (await res.json()) as ProductDetail;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiPost<ProductDetail | { error?: string }>(
+    `/bo/api/products/${productId}/archive`
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as ProductDetail };
 }
 
 export async function unarchiveProduct(
   productId: number
 ): Promise<{ status: number; data: ProductDetail | null }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/products/${productId}/unarchive/`, {
-    method: "POST",
-    credentials: "include",
-    headers: csrfHeaders(),
-  });
-
-  let data: ProductDetail | null = null;
-  try {
-    data = (await res.json()) as ProductDetail;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiPost<ProductDetail | { error?: string }>(
+    `/bo/api/products/${productId}/unarchive`
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as ProductDetail };
 }
 
 export async function uploadProductImages(
@@ -260,70 +190,33 @@ export async function uploadProductImages(
   const form = new FormData();
   files.forEach((f) => form.append("files", f));
 
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/products/${productId}/images/`, {
-    method: "POST",
-    credentials: "include",
-    headers: csrfHeaders(),
-    body: form,
-  });
-
-  let data: { images: ProductDetailImage[]; primary_image_url: string } | null = null;
-  let errorDetail: string | undefined;
-  try {
-    const json = (await res.json()) as
-      | { images: ProductDetailImage[]; primary_image_url: string }
-      | { detail?: string; code?: string };
-    if ("detail" in json && typeof json.detail === "string") {
-      errorDetail = json.detail;
-    } else if ("images" in json) {
-      data = json as { images: ProductDetailImage[]; primary_image_url: string };
-    }
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data, errorDetail };
+  const { status, data } = await apiPostFormData<{ images: ProductDetailImage[]; primary_image_url: string } | { detail?: string; code?: string }>(
+    `/bo/api/products/${productId}/images`,
+    form
+  );
+  const errorDetail = data && "detail" in data && typeof data.detail === "string" ? data.detail : undefined;
+  const imagesData = data && "images" in data ? (data as { images: ProductDetailImage[]; primary_image_url: string }) : null;
+  return { status, data: imagesData, errorDetail };
 }
 
 export async function patchProductImage(
   productId: number,
   imageId: number,
-  patch: { sort_order?: number; is_primary?: boolean }
+  patch: { sort_order?: number; is_primary?: boolean; alt_text?: string }
 ): Promise<{ status: number; data: ProductDetailImage | null }> {
-  const res = await fetch(
-    `${djangoBaseUrl()}/bo/api/products/${productId}/images/${imageId}/`,
-    {
-      method: "PATCH",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-        ...csrfHeaders(),
-      },
-      body: JSON.stringify(patch),
-    }
+  const { status, data } = await apiPatch<ProductDetailImage>(
+    `/bo/api/products/${productId}/images/${imageId}`,
+    patch
   );
-
-  let data: ProductDetailImage | null = null;
-  try {
-    data = (await res.json()) as ProductDetailImage;
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  return { status, data };
 }
 
 export async function deleteProductImage(
   productId: number,
   imageId: number
 ): Promise<{ status: number }> {
-  const res = await fetch(
-    `${djangoBaseUrl()}/bo/api/products/${productId}/images/${imageId}/`,
-    {
-      method: "DELETE",
-      credentials: "include",
-      headers: csrfHeaders(),
-    }
-  );
-  return { status: res.status };
+  const { status } = await apiDelete(`/bo/api/products/${productId}/images/${imageId}`);
+  return { status };
 }
 
 export async function downloadProductsExportCsv(params: {
@@ -333,18 +226,14 @@ export async function downloadProductsExportCsv(params: {
   archived?: string;
   ordering?: string;
 }): Promise<{ ok: boolean; error?: string }> {
-  const sp = new URLSearchParams();
-  if (params.q) sp.set("q", params.q);
-  if (params.is_active) sp.set("is_active", params.is_active);
-  if (params.is_published) sp.set("is_published", params.is_published);
-  if (params.archived) sp.set("archived", params.archived);
-  if (params.ordering) sp.set("ordering", params.ordering);
-
   try {
-    const res = await fetch(
-      `${djangoBaseUrl()}/bo/api/products/export.csv?${sp.toString()}`,
-      { method: "GET", credentials: "include", headers: { Accept: "text/csv" } },
-    );
+    const res = await apiGetBlob("/bo/api/products/export.csv", {
+      q: params.q,
+      is_active: params.is_active,
+      is_published: params.is_published,
+      archived: params.archived,
+      ordering: params.ordering,
+    });
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
@@ -367,21 +256,10 @@ export async function productsBulkAction(
   productIds: number[],
   action: BulkAction,
 ): Promise<{ status: number; data: { updated: number; skipped: number; errors: string[] } | null }> {
-  const res = await fetch(`${djangoBaseUrl()}/bo/api/products/bulk/`, {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...csrfHeaders(),
-    },
-    body: JSON.stringify({ product_ids: productIds, action }),
-  });
-
-  let data = null;
-  try {
-    data = await res.json();
-  } catch {
-    data = null;
-  }
-  return { status: res.status, data };
+  const { status, data } = await apiPost<{ updated: number; skipped: number; errors: string[] } | { error?: string }>(
+    "/bo/api/products/bulk",
+    { product_ids: productIds, action }
+  );
+  if (status !== 200 || !data || "error" in data) return { status, data: null };
+  return { status, data: data as { updated: number; skipped: number; errors: string[] } };
 }
