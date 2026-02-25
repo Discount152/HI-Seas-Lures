@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Container } from "@/components/ui";
 import { cn } from "@/lib/cn";
+import { useSiteImages } from "@/contexts/SiteImagesContext";
 import type { ReactNode } from "react";
 
 export type PageHeroBandProps = {
@@ -10,6 +11,8 @@ export type PageHeroBandProps = {
   subtitle?: string;
   /** Optional small label above the title (e.g. "Bait Builder") */
   eyebrow?: string;
+  /** Site image slot (hero_banner, shop_hero, builder_hero, etc.) — used when imageSrc not set */
+  slot?: string;
   imageSrc?: string;
   /** Fallback when imageSrc fails (e.g. during migration when media is unavailable) */
   imageFallbackSrc?: string;
@@ -20,18 +23,22 @@ export type PageHeroBandProps = {
 
 /**
  * Shared page hero band — same structure and design across all content pages.
- * Nav bar and logo sit on top; each page supplies its own image, title, and optional subtitle/eyebrow.
+ * Nav bar and logo sit on top; each page supplies its own image (via slot or imageSrc), title, and optional subtitle/eyebrow.
  * Uses design tokens only. Image uses object-cover with 50% vertical position by default; override with imageClassName if needed.
  */
 export default function PageHeroBand({
   title,
   subtitle,
   eyebrow,
-  imageSrc = "/images/builder-hero.jpg",
-  imageFallbackSrc = "/images/shop-hero.png",
+  slot,
+  imageSrc: imageSrcProp,
+  imageFallbackSrc: imageFallbackSrcProp,
   imageClassName,
   children,
 }: PageHeroBandProps) {
+  const { getSiteImageUrl } = useSiteImages();
+  const imageSrc = imageSrcProp ?? (slot ? getSiteImageUrl(slot) : getSiteImageUrl("builder_hero"));
+  const imageFallbackSrc = imageFallbackSrcProp ?? getSiteImageUrl("shop_hero");
   const [src, setSrc] = useState(imageSrc);
   useEffect(() => {
     setSrc(imageSrc);

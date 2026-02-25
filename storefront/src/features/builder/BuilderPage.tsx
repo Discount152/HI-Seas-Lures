@@ -114,7 +114,7 @@ export default function BuilderPage() {
         eyebrow="Bait Builder"
         title="Need help choosing the best baits?"
         subtitle="Choose your adventure"
-        imageSrc="/images/builder-hero.jpg"
+        slot="builder_hero"
       />
 
       <div className="pb-12">

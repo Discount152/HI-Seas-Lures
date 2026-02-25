@@ -9,7 +9,7 @@ export default function HelpPage() {
       <PageHeroBand
         title="Help"
         subtitle="FAQs and support"
-        imageSrc="/images/shop-hero.png"
+        slot="shop_hero"
         imageClassName="object-center"
       />
       <Container className="mt-8 md:mt-12 pb-12">

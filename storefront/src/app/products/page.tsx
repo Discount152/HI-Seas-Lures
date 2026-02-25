@@ -23,7 +23,7 @@ export default function ProductListPage() {
       <PageHeroBand
         title="All Products"
         subtitle="Soft plastics for every bite"
-        imageSrc="/images/shop-hero.png"
+        slot="shop_hero"
         imageClassName="object-[center_45%]"
       />
 

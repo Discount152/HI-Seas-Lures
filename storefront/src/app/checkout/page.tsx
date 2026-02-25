@@ -15,8 +15,6 @@ import PageHeroBand from "@/components/layout/PageHeroBand";
 import PageStateWithHero from "@/components/layout/PageStateWithHero";
 import { buttonClasses, Container } from "@/components/ui";
 
-const CHECKOUT_HERO_IMAGE = "/images/shop-hero.png";
-
 export default function CheckoutPage() {
   const router = useRouter();
   const { cart, loading: cartLoading } = useCart();
@@ -125,7 +123,7 @@ export default function CheckoutPage() {
       <PageHeroBand
         title="Checkout"
         subtitle="Complete your order securely"
-        imageSrc={CHECKOUT_HERO_IMAGE}
+        slot="shop_hero"
         imageClassName="object-[center_45%]"
       />
       <Container className="mt-8 md:mt-12 pb-12">

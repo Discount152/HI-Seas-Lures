@@ -6,6 +6,7 @@ import type { Context } from "hono";
 import { eq, and, sql, desc, asc, or, ilike, inArray, gte } from "drizzle-orm";
 import { getDb } from "../db";
 import { getAuthenticatedStaffUser } from "../lib/auth";
+import { getApiBase, resolveProductImageUrl } from "../lib/api-base";
 import { requireBoPermission } from "../middleware/bo-auth";
 import { product, productImage, productTags, productTag, orderItem, order, stockLevel } from "../schema/store";
 import type { Env } from "../env";
@@ -176,7 +177,7 @@ export async function getBoProductDetail(c: Context<{ Bindings: Env }>) {
   const primaryImageUrl = p.image || primaryImg?.image || "";
   const apiBase = getApiBase(c);
   const imageUrl = (i: { id: number; image: string | null }) =>
-    i.image?.startsWith("bo/") ? `${apiBase}/bo/api/products/${p.id}/images/${i.id}/file` : (i.image ?? "");
+    resolveProductImageUrl(apiBase, p.id, i.id, i.image) || "";
 
   const tags = await db
     .select({
@@ -205,7 +206,7 @@ export async function getBoProductDetail(c: Context<{ Bindings: Env }>) {
     vat_rate: p.vatRate ?? 21,
     created_at: p.createdAt?.toISOString() ?? null,
     updated_at: p.updatedAt?.toISOString() ?? null,
-    primary_image_url: p.image || (primaryImg && primaryImg.image?.startsWith("bo/") ? imageUrl(primaryImg) : primaryImageUrl),
+    primary_image_url: primaryImg ? imageUrl(primaryImg) : (p.image || ""),
     images: images.map((i) => ({
       id: i.id,
       url: imageUrl(i),
@@ -222,14 +223,18 @@ export async function getBoProductDetail(c: Context<{ Bindings: Env }>) {
   });
 }
 
-async function toProductDetailJson(db: ReturnType<typeof getDb>, p: { id: number; name: string; slug: string; description: string | null; priceCents: number; image: string | null; isActive: boolean | null; isArchived: boolean | null; isPublished: boolean | null; isLimitedDrop: boolean | null; limitedDropReleasedAt: Date | null; sku: string | null; weightGrams: number | null; vatRate: number | null; createdAt: Date | null; updatedAt: Date | null }) {
+async function toProductDetailJson(
+  db: ReturnType<typeof getDb>,
+  p: { id: number; name: string; slug: string; description: string | null; priceCents: number; image: string | null; isActive: boolean | null; isArchived: boolean | null; isPublished: boolean | null; isLimitedDrop: boolean | null; limitedDropReleasedAt: Date | null; sku: string | null; weightGrams: number | null; vatRate: number | null; createdAt: Date | null; updatedAt: Date | null },
+  apiBase: string
+) {
   const images = await db
     .select()
     .from(productImage)
     .where(eq(productImage.productId, p.id))
     .orderBy(productImage.sortOrder);
   const primaryImg = images.find((i) => i.isPrimary) || images[0];
-  const primaryImageUrl = p.image || primaryImg?.image || "";
+  const primaryImageUrl = resolveProductImageUrl(apiBase, p.id, primaryImg?.id, p.image || primaryImg?.image || "");
   const tags = await db
     .select({ id: productTag.id, name: productTag.name, slug: productTag.slug, category: productTag.category })
     .from(productTags)
@@ -254,7 +259,7 @@ async function toProductDetailJson(db: ReturnType<typeof getDb>, p: { id: number
     primary_image_url: primaryImageUrl,
     images: images.map((i) => ({
       id: i.id,
-      url: i.image,
+      url: resolveProductImageUrl(apiBase, p.id, i.id, i.image),
       alt_text: i.altText ?? "",
       sort_order: i.sortOrder ?? 0,
       is_primary: i.isPrimary ?? false,
@@ -301,7 +306,7 @@ export async function patchBoProduct(c: Context<{ Bindings: Env }>) {
   const [updated] = await db.select().from(product).where(eq(product.id, productId)).limit(1);
   if (!updated) return c.json({ error: "Product not found" }, 404);
 
-  return c.json(await toProductDetailJson(db, updated));
+  return c.json(await toProductDetailJson(db, updated, getApiBase(c)));
 }
 
 export async function postBoProductArchive(c: Context<{ Bindings: Env }>) {
@@ -323,7 +328,7 @@ export async function postBoProductArchive(c: Context<{ Bindings: Env }>) {
   const [updated] = await db.select().from(product).where(eq(product.id, productId)).limit(1);
   if (!updated) return c.json({ error: "Product not found" }, 404);
 
-  return c.json(await toProductDetailJson(db, updated));
+  return c.json(await toProductDetailJson(db, updated, getApiBase(c)));
 }
 
 export async function postBoProductUnarchive(c: Context<{ Bindings: Env }>) {
@@ -345,7 +350,7 @@ export async function postBoProductUnarchive(c: Context<{ Bindings: Env }>) {
   const [updated] = await db.select().from(product).where(eq(product.id, productId)).limit(1);
   if (!updated) return c.json({ error: "Product not found" }, 404);
 
-  return c.json(await toProductDetailJson(db, updated));
+  return c.json(await toProductDetailJson(db, updated, getApiBase(c)));
 }
 
 export async function postBoProductsBulk(c: Context<{ Bindings: Env }>) {
@@ -603,12 +608,6 @@ export async function getBoProductsExportCsv(c: Context<{ Bindings: Env }>) {
   });
 }
 
-function getApiBase(c: Context<{ Bindings: Env }>): string {
-  const env = c.env as { PUBLIC_API_URL?: string };
-  if (env.PUBLIC_API_URL) return env.PUBLIC_API_URL.replace(/\/$/, "");
-  return new URL(c.req.url).origin;
-}
-
 export async function postBoProductImagesUpload(c: Context<{ Bindings: Env }>) {
   const user = await getAuthenticatedStaffUser(c);
   if (!user) return c.json({ error: "Authentication required" }, 401);
@@ -670,7 +669,7 @@ export async function postBoProductImagesUpload(c: Context<{ Bindings: Env }>) {
     if (row) {
       inserted.push({
         id: row.id,
-        url: `${base}/bo/api/products/${productId}/images/${row.id}/file`,
+        url: resolveProductImageUrl(base, productId, row.id, key),
         alt_text: "",
         sort_order: row.sortOrder ?? nextOrder,
         is_primary: row.isPrimary ?? false,
@@ -686,16 +685,13 @@ export async function postBoProductImagesUpload(c: Context<{ Bindings: Env }>) {
     .orderBy(productImage.sortOrder, productImage.id);
 
   const primaryImg = images.find((i) => i.isPrimary) || images[0];
-  const primaryImageUrl = p.image || primaryImg?.image || "";
-  const primaryUrl = primaryImg && primaryImg.image.startsWith("bo/")
-    ? `${base}/bo/api/products/${productId}/images/${primaryImg.id}/file`
-    : primaryImageUrl;
+  const primaryUrl = resolveProductImageUrl(base, productId, primaryImg?.id, p.image || primaryImg?.image || "");
 
   return c.json(
     {
       images: images.map((i) => ({
         id: i.id,
-        url: i.image.startsWith("bo/") ? `${base}/bo/api/products/${productId}/images/${i.id}/file` : i.image,
+        url: resolveProductImageUrl(base, productId, i.id, i.image),
         alt_text: i.altText ?? "",
         sort_order: i.sortOrder ?? 0,
         is_primary: i.isPrimary ?? false,
@@ -755,9 +751,7 @@ export async function patchBoProductImage(c: Context<{ Bindings: Env }>) {
   if (!updated) return c.json({ detail: "image not found", code: "not_found" }, 404);
 
   const base = getApiBase(c);
-  const url = updated.image.startsWith("bo/")
-    ? `${base}/bo/api/products/${productId}/images/${updated.id}/file`
-    : updated.image;
+  const url = resolveProductImageUrl(base, productId, updated.id, updated.image);
 
   return c.json({
     id: updated.id,

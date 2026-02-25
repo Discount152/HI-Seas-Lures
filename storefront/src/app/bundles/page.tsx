@@ -8,7 +8,7 @@ export default function BundlesPage() {
       <PageHeroBand
         title="Bundles"
         subtitle="Curated sets for every trip"
-        imageSrc="/images/shop-hero.png"
+        slot="shop_hero"
         imageClassName="object-[center_45%]"
       />
 

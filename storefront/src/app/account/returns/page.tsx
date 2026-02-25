@@ -10,8 +10,6 @@ import PageHeroBand from "@/components/layout/PageHeroBand";
 import PageStateWithHero from "@/components/layout/PageStateWithHero";
 import { buttonClasses, Container } from "@/components/ui";
 
-const RETURNS_HERO_IMAGE = "/images/shop-hero.png";
-
 export default function ReturnsPage() {
   const router = useRouter();
   const { isAuthenticated, loading: authLoading } = useAuth();
@@ -104,7 +102,7 @@ export default function ReturnsPage() {
       <PageHeroBand
         title="Returns"
         subtitle="Request a return or view status"
-        imageSrc={RETURNS_HERO_IMAGE}
+        slot="shop_hero"
         imageClassName="object-[center_45%]"
       />
       <Container className="mt-8 md:mt-12 pb-12">

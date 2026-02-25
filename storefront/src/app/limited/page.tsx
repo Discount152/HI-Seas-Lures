@@ -15,7 +15,7 @@ export default function LimitedDropsPage() {
       <PageHeroBand
         title="Limited Drops"
         subtitle="Exclusive releases, available while they last"
-        imageSrc="/images/shop-hero.png"
+        slot="shop_hero"
         imageClassName="object-[center_45%]"
       />
 

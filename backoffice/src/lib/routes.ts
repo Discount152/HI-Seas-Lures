@@ -1,4 +1,4 @@
-import { BarChart3, Banknote, Car, Clock, FileStack, FileText, Landmark, LayoutDashboard, Megaphone, Package, Percent, Receipt, Settings, ShoppingBag, Store, Users, UserCircle, Warehouse } from "lucide-react";
+import { BarChart3, Banknote, Car, Clock, FileStack, FileText, Image, Landmark, LayoutDashboard, Megaphone, Package, Percent, Receipt, Settings, ShoppingBag, Store, Users, UserCircle, Warehouse } from "lucide-react";
 
 /** Permission required to see this nav item (bo.view_* or bo.manage_*). Omit = visible to all staff. */
 export const NAV = [
@@ -19,6 +19,7 @@ export const NAV = [
   { href: "/bank", label: "Bank", icon: Landmark, permission: "bo.view_bank_transactions" },
   { href: "/analytics", label: "Analytics", icon: BarChart3, permission: "bo.view_dashboard" },
   { href: "/content", label: "Content", icon: FileText, permission: "bo.manage_settings" },
+  { href: "/site-images", label: "Site images", icon: Image, permission: "bo.manage_settings" },
   { href: "/settings", label: "Settings", icon: Settings, permission: "bo.manage_settings" },
 ] as const;
 

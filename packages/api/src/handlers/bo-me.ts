@@ -1,10 +1,11 @@
 /**
- * GET /bo/api/me - Return user + permissions.
+ * GET /bo/api/me - Return user + permissions + role.
  * When BO auth middleware has run, uses c.var.staff. Otherwise verifies JWT and loads permissions.
+ * Superusers get role "Superuser" and the full permission list for display.
  */
 import type { Context } from "hono";
 import { jwtVerify } from "jose";
-import { getStaffPermissions } from "../lib/bo-permissions";
+import { getStaffPermissions, ALL_BO_PERMISSIONS } from "../lib/bo-permissions";
 import type { Env } from "../env";
 
 const TOKEN_ISSUER = "hi-seas-lures";
@@ -18,10 +19,23 @@ type JwtPayload = {
   is_superuser?: boolean;
 };
 
+function roleAndPermissions(
+  isSuperuser: boolean,
+  permissions: string[],
+  groups: string[]
+): { role: string; permissions: string[] } {
+  if (isSuperuser) {
+    return { role: "Superuser", permissions: [...ALL_BO_PERMISSIONS] };
+  }
+  const role = groups.length > 0 ? groups[0] : "Staff";
+  return { role, permissions };
+}
+
 export async function getBoMe(c: Context<{ Bindings: Env }>) {
   const ctx = c as Context<{ Bindings: Env }> & { var?: { staff?: { id: number; email: string; is_superuser: boolean; permissions: string[]; groups: string[] } } };
   if (ctx.var?.staff) {
     const staff = ctx.var.staff;
+    const { role, permissions } = roleAndPermissions(staff.is_superuser, staff.permissions, staff.groups);
     return c.json({
       is_authenticated: true,
       is_staff: true,
@@ -29,8 +43,9 @@ export async function getBoMe(c: Context<{ Bindings: Env }>) {
       can_emergency_admin: staff.is_superuser,
       email: staff.email,
       name: staff.email,
-      permissions: staff.permissions,
+      permissions,
       groups: staff.groups,
+      role,
     });
   }
 
@@ -78,15 +93,19 @@ export async function getBoMe(c: Context<{ Bindings: Env }>) {
       }
     }
 
+    const isSuperuser = user.is_superuser ?? false;
+    const { role, permissions: displayPerms } = roleAndPermissions(isSuperuser, permissions, groups);
+
     return c.json({
       is_authenticated: true,
       is_staff: true,
-      is_superuser: user.is_superuser ?? false,
-      can_emergency_admin: user.is_superuser ?? false,
+      is_superuser: isSuperuser,
+      can_emergency_admin: isSuperuser,
       email: user.email ?? "",
       name: user.email ?? "",
-      permissions,
+      permissions: displayPerms,
       groups,
+      role,
     });
   } catch {
     return c.json({ error: "Authentication required" }, 401);

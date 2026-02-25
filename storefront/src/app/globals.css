@@ -22,6 +22,17 @@
   /* Fluid spacing (hybrid scaling): min = mobile, max = capped at ~1280px viewport */
   --container-padding-x: clamp(1rem, 4vw, 1.5rem);
   --section-padding-y-default: clamp(5rem, 10vw, 7rem);
+
+  /* Navbar logo: scales with viewport so it stays proportional to the rest of the site */
+  --navbar-logo-height: clamp(5rem, 12vw, 12rem);
+  /* Logo container: height so logo center aligns with nav bar center (nav top 50px + half nav ~38px on mobile; 74px+38px on desktop) */
+  --navbar-logo-container-height: 176px; /* 2×(50+38) mobile */
+}
+
+@media (min-width: 768px) {
+  :root {
+    --navbar-logo-container-height: 224px; /* 2×(74+38) desktop */
+  }
 }
 
 @theme inline {

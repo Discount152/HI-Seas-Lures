@@ -3,6 +3,33 @@
  * Loads permissions from auth tables (auth_user_groups, auth_group_permissions, auth_permission).
  * Superusers bypass all permission checks.
  */
+
+/** All known backoffice permission codenames (app.codename). Used for superuser display and reference. */
+export const ALL_BO_PERMISSIONS = [
+  "bo.view_dashboard",
+  "bo.view_orders",
+  "bo.manage_orders",
+  "bo.view_products",
+  "bo.manage_products",
+  "bo.view_inventory",
+  "bo.manage_inventory",
+  "bo.view_customers",
+  "bo.manage_customers",
+  "bo.view_discounts",
+  "bo.manage_discounts",
+  "bo.manage_settings",
+  "bo.view_purchases",
+  "bo.manage_purchases",
+  "bo.view_payroll",
+  "bo.manage_payroll",
+  "bo.view_deductions",
+  "bo.manage_deductions",
+  "bo.view_bank_transactions",
+  "bo.manage_bank_transactions",
+  "bo.view_product_tags",
+  "bo.manage_product_tags",
+] as const;
+
 import type { Context } from "hono";
 import { eq } from "drizzle-orm";
 import { getDb } from "../db";

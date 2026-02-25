@@ -206,6 +206,8 @@ export type StoreConfig = {
   supported_currencies?: string[];
   default_currency?: string;
   exchange_rates_eur?: Record<string, number>;
+  /** Site image slots (hero, logo, trustbar) — URLs from API when set in backoffice */
+  site_images?: Record<string, string>;
 };
 
 // ---------------------------------------------------------------------------

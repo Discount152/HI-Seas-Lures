@@ -28,7 +28,7 @@ export default function BlogPage() {
       <PageHeroBand
         title="Blog"
         subtitle="Angler resources & updates"
-        imageSrc="/images/shop-hero.png"
+        slot="shop_hero"
         imageClassName="object-center"
       />
       <Container className="mt-8 md:mt-12 pb-12">

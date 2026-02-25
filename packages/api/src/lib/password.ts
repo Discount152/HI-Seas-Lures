@@ -54,6 +54,32 @@ export async function verifyPasswordHash(
   return constantTimeEqual(new Uint8Array(derived), expectedHash);
 }
 
+/** Hash a password for storage (PBKDF2-SHA256, 600k iterations). Used by signup and staff invite. */
+export async function hashPassword(password: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const salt = crypto.getRandomValues(new Uint8Array(12));
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const derived = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt,
+      iterations: 600000,
+      hash: "SHA-256",
+    },
+    keyMaterial,
+    256
+  );
+  const hashB64 = btoa(String.fromCharCode(...new Uint8Array(derived)));
+  const saltB64 = btoa(String.fromCharCode(...salt));
+  return `pbkdf2_sha256$600000$${saltB64}$${hashB64}`;
+}
+
 function base64Decode(str: string): Uint8Array | null {
   try {
     let s = str.replace(/-/g, "+").replace(/_/g, "/");

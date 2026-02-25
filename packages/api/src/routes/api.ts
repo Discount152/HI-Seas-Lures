@@ -4,8 +4,9 @@
  */
 import { Hono } from "hono";
 import { getConfig } from "../handlers/config";
+import { getSiteImageFile } from "../handlers/site-images";
 import { getHome } from "../handlers/home";
-import { getProducts, getProductBySlug } from "../handlers/products";
+import { getProducts, getProductBySlug, getProductImageFile } from "../handlers/products";
 import { getCategories } from "../handlers/categories";
 import { getCategoryDetail } from "../handlers/category-detail";
 import { getTags } from "../handlers/tags";
@@ -37,6 +38,9 @@ apiRoutes.get("/debug/auth-check", debugAuthCheck);
 // Config
 apiRoutes.get("/config", getConfig);
 
+// Site images (public file serving)
+apiRoutes.get("/site-images/:slot/file", getSiteImageFile);
+
 // Home
 apiRoutes.get("/home", getHome);
 
@@ -56,8 +60,9 @@ apiRoutes.get("/recommendations", getRecommendations);
 apiRoutes.get("/search/suggest", getSearchSuggest);
 apiRoutes.get("/search", getSearch);
 
-// Products (more specific route first)
+// Products (more specific routes first)
 apiRoutes.get("/products", getProducts);
+apiRoutes.get("/products/:productId/images/:imageId/file", getProductImageFile);
 apiRoutes.get("/products/:slug/reviews", getProductReviews);
 apiRoutes.get("/products/:slug", getProductBySlug);
 

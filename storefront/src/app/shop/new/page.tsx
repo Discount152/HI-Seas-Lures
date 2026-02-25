@@ -11,7 +11,7 @@ export default function NewArrivalsPage() {
       <PageHeroBand
         title="New Arrivals"
         subtitle="Latest drops"
-        imageSrc={SHOP_HERO_IMAGE}
+        slot="shop_hero"
         imageClassName="object-[center_45%]"
       />
 

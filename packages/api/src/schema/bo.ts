@@ -3,6 +3,14 @@
  */
 import { pgTable, bigserial, bigint, varchar, text, integer, timestamp, date, numeric } from "drizzle-orm/pg-core";
 
+/** bo_site_image — site-wide image slots (hero, logo, trustbar, etc.); stored in R2, key here */
+export const siteImage = pgTable("bo_site_image", {
+  slot: varchar("slot", { length: 80 }).notNull().primaryKey(),
+  r2Key: varchar("r2_key", { length: 255 }).notNull(),
+  contentType: varchar("content_type", { length: 100 }).default("image/png"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+});
+
 /** bo_storefront_copy — key-value storefront copy overrides */
 export const storefrontCopy = pgTable("bo_storefront_copy", {
   key: varchar("key", { length: 200 }).notNull().primaryKey(),

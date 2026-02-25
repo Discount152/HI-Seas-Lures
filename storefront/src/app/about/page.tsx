@@ -10,7 +10,7 @@ export default function AboutPage() {
       <PageHeroBand
         title="About Us"
         subtitle="Hawaiian design, global success"
-        imageSrc="/images/about-hero.png"
+        slot="about_hero"
         imageClassName="object-[center_35%]"
       />
 

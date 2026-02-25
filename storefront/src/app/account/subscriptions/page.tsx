@@ -46,7 +46,7 @@ export default function SubscriptionsPage() {
       <PageHeroBand
         title="Subscriptions"
         subtitle="Manage your recurring orders"
-        imageSrc="/images/shop-hero.png"
+        slot="shop_hero"
         imageClassName="object-center"
       />
       <Container className="mt-8 md:mt-12 pb-12">

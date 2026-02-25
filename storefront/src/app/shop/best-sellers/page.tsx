@@ -11,7 +11,7 @@ export default function BestSellersPage() {
       <PageHeroBand
         title="Best Sellers"
         subtitle="Top performers from the last 14 days"
-        imageSrc={SHOP_HERO_IMAGE}
+        slot="shop_hero"
         imageClassName="object-[center_45%]"
       />
 

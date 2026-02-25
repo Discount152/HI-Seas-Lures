@@ -48,7 +48,7 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
       <PageHeroBand
         title={post.title}
         subtitle={post.published_at ? new Date(post.published_at).toLocaleDateString() : undefined}
-        imageSrc="/images/shop-hero.png"
+        slot="shop_hero"
         imageClassName="object-center"
       />
       <Container className="mt-8 md:mt-12 pb-12">

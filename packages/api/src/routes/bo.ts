@@ -107,6 +107,11 @@ import {
 import { getBoTaxCalendar } from "../handlers/bo-tax";
 import { getBoDocumentsList } from "../handlers/bo-documents";
 import {
+  getBoSiteImagesList,
+  postBoSiteImageUpload,
+  deleteBoSiteImage,
+} from "../handlers/bo-site-images";
+import {
   getBoTimeEntriesList,
   getBoTimeEntryDetail,
   patchBoTimeEntry,
@@ -199,6 +204,11 @@ boApiRoutes.get("/settings/company", getBoCompanySettings);
 boApiRoutes.patch("/settings/company", patchBoCompanySettings);
 boApiRoutes.get("/storefront-copy", getBoStorefrontCopy);
 boApiRoutes.patch("/storefront-copy", patchBoStorefrontCopy);
+
+// Site images (hero, logo, trustbar, etc.)
+boApiRoutes.get("/site-images", getBoSiteImagesList);
+boApiRoutes.post("/site-images/:slot", postBoSiteImageUpload);
+boApiRoutes.delete("/site-images/:slot", deleteBoSiteImage);
 boApiRoutes.get("/audit-log", getBoAuditLog);
 boApiRoutes.get("/staff", getBoStaffList);
 boApiRoutes.post("/staff/invite", postBoStaffInvite);

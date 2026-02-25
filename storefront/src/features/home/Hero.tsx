@@ -4,8 +4,10 @@ import Link from "next/link";
 import Image from "next/image";
 import { buttonClasses } from "@/components/ui";
 import { useCopy } from "@/hooks/useCopy";
+import { useSiteImages } from "@/contexts/SiteImagesContext";
 
 export default function Hero() {
+  const { getSiteImageUrl } = useSiteImages();
   const headline = useCopy("home.hero.headline", "Command the depths with relentless action.");
   const subhead = useCopy(
     "home.hero.subhead",
@@ -19,7 +21,7 @@ export default function Hero() {
     <section className="relative isolate overflow-hidden text-white">
       <div className="absolute inset-0">
         <Image
-          src="/images/hero-banner.png"
+          src={getSiteImageUrl("hero_banner")}
           alt="Anglers exploring the reef while bait fish swim past"
           fill
           className="object-cover"

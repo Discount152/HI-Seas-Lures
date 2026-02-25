@@ -17,6 +17,7 @@ import PageStateWithHero from "@/components/layout/PageStateWithHero";
 import { buttonClasses, Container } from "@/components/ui";
 import { useWishlistContext } from "@/contexts/WishlistContext";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { useSiteImages } from "@/contexts/SiteImagesContext";
 import { useAuth } from "@/hooks/useAuth";
 import { ImageIcon, Minus, Plus, Heart, Star } from "lucide-react";
 
@@ -157,12 +158,12 @@ export default function ProductDetailPage({
     );
   }
 
-  // Banner: prefer product primary image, then first gallery image, else fallback
+  const { getSiteImageUrl } = useSiteImages();
   const bannerImageSrc = product.image_url
     ? mediaUrl(product.image_url)
     : product.images?.[0]?.url
       ? mediaUrl(product.images[0].url)
-      : "/images/shop-hero.png";
+      : getSiteImageUrl("shop_hero");
 
   return (
     <div className="min-h-screen surface-wash text-slate-900">
@@ -170,7 +171,6 @@ export default function ProductDetailPage({
         title={product.name}
         subtitle={product.category?.name}
         imageSrc={bannerImageSrc}
-        imageFallbackSrc="/images/shop-hero.png"
         imageClassName="object-[center_45%]"
       />
 

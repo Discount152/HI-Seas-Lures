@@ -13,7 +13,6 @@ import PageHeroBand from "@/components/layout/PageHeroBand";
 import PageStateWithHero from "@/components/layout/PageStateWithHero";
 import { buttonClasses, Container } from "@/components/ui";
 
-const PROFILE_HERO_IMAGE = "/images/shop-hero.png";
 const INPUT_CLASS =
   "w-full rounded-md border border-slate-200/70 bg-white px-4 py-3 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-300 focus:border-slate-300";
 
@@ -109,7 +108,7 @@ export default function ProfilePage() {
       <PageHeroBand
         title="My Profile"
         subtitle="Manage your details and orders"
-        imageSrc={PROFILE_HERO_IMAGE}
+        slot="shop_hero"
         imageClassName="object-[center_45%]"
       />
       <Container className="mt-8 md:mt-12 pb-12">

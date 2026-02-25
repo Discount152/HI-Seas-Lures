@@ -3,9 +3,8 @@
 import type { ReactNode } from "react";
 import PageHeroBand from "./PageHeroBand";
 import { Container } from "@/components/ui";
+import { useSiteImages } from "@/contexts/SiteImagesContext";
 
-/** Shared hero image for error/loading states (same as shop family). */
-const DEFAULT_HERO_IMAGE = "/images/shop-hero.png";
 const DEFAULT_HERO_IMAGE_CLASS = "object-[center_45%]";
 
 export type PageStateWithHeroProps = {
@@ -26,17 +25,19 @@ export default function PageStateWithHero({
   title,
   subtitle,
   eyebrow,
-  imageSrc = DEFAULT_HERO_IMAGE,
+  imageSrc,
   imageClassName = DEFAULT_HERO_IMAGE_CLASS,
   children,
 }: PageStateWithHeroProps) {
+  const { getSiteImageUrl } = useSiteImages();
+  const heroSrc = imageSrc ?? getSiteImageUrl("shop_hero");
   return (
     <div className="min-h-screen surface-wash text-slate-900">
       <PageHeroBand
         title={title}
         subtitle={subtitle}
         eyebrow={eyebrow}
-        imageSrc={imageSrc}
+        imageSrc={heroSrc}
         imageClassName={imageClassName}
       />
       <Container className="mt-8 md:mt-12 pb-12">

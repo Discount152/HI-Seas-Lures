@@ -2,8 +2,12 @@
  * GET /api/config - Store configuration
  */
 import type { Context } from "hono";
+import { getDb } from "../db";
+import { siteImage } from "../schema/bo";
+import { getApiBase } from "../lib/api-base";
 import { CATEGORIES } from "../data/categories";
 import { SHAPES } from "../data/shapes";
+import type { Env } from "../env";
 
 const FREE_SHIPPING_THRESHOLD_CENTS = 5000; // €50
 
@@ -11,7 +15,19 @@ function formatCentsAsEuro(cents: number): string {
   return `€${(cents / 100).toFixed(2)}`;
 }
 
-export async function getConfig(c: Context) {
+export async function getConfig(c: Context<{ Bindings: Env }>) {
+  const site_images: Record<string, string> = {};
+  try {
+    const db = getDb(c.env.DATABASE_URL);
+    const rows = await db.select().from(siteImage);
+    const apiBase = getApiBase(c);
+    for (const row of rows) {
+      site_images[row.slot] = `${apiBase}/api/site-images/${encodeURIComponent(row.slot)}/file`;
+    }
+  } catch {
+    // Table may not exist yet; return empty
+  }
+
   const resp = {
     shapes: SHAPES,
     categories: CATEGORIES,
@@ -26,6 +42,7 @@ export async function getConfig(c: Context) {
       wishlist: true,
       multi_currency: false,
     },
+    site_images,
   };
   return c.json(resp);
 }

@@ -10,7 +10,7 @@ import { NavbarSearch } from "@/components/navbar/NavbarSearch";
 import { NavbarUserMenu } from "@/components/navbar/NavbarUserMenu";
 import { NavbarShopDropdown } from "@/components/navbar/NavbarShopDropdown";
 import { CurrencySwitcher } from "@/components/navbar/CurrencySwitcher";
-import { LanguageSwitcher } from "@/components/navbar/LanguageSwitcher";
+import { useSiteImages } from "@/contexts/SiteImagesContext";
 
 const SHAPES = [
   { slug: "curly_tail_grub", name: "Curly Tail Grub" },
@@ -24,6 +24,7 @@ const SHAPES = [
 export default function Navbar() {
   const { cart, openDrawer } = useCart();
   const { user, isAuthenticated, login, logout } = useAuth();
+  const { getSiteImageUrl } = useSiteImages();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileEmail, setMobileEmail] = useState("");
   const [mobilePassword, setMobilePassword] = useState("");
@@ -94,7 +95,6 @@ export default function Navbar() {
 
           {/* Desktop right icons */}
           <div className="hidden md:flex items-center gap-2 text-white shrink-0 pr-6">
-            <LanguageSwitcher />
             <CurrencySwitcher />
             <NavbarSearch />
             <NavbarUserMenu />
@@ -130,10 +130,10 @@ export default function Navbar() {
           </div>
 
           {/* Mobile: hamburger + cart - ml-auto keeps right of logo overlay; 44px min touch targets */}
-          <div className="flex md:hidden items-center gap-2 ml-auto">
+          <div className="flex md:hidden items-center gap-2 ml-auto text-white">
             <button
               onClick={() => setMobileOpen(!mobileOpen)}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 hover:opacity-80"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 hover:opacity-80 text-white"
               aria-label="Open menu"
             >
               {mobileOpen ? <X size={24} /> : <Menu size={24} />}
@@ -165,20 +165,24 @@ export default function Navbar() {
         </div>
         </nav>
 
-        {/* Logo - one layer above nav bar, overlays on top; transparent */}
+        {/* Logo - one layer above nav bar, overlays on top; transparent. Container height chosen so logo center aligns with nav bar center (nav top 50px/74px + half nav height ~38px). */}
         <div className="pointer-events-none absolute inset-x-0 top-0 bg-transparent">
-          <div className="px-6 py-4 md:py-4 flex items-center justify-start min-h-[52px] md:min-h-[60px] relative bg-transparent">
+          <div
+            className="px-6 py-4 md:py-4 flex items-center justify-start relative bg-transparent"
+            style={{ minHeight: "var(--navbar-logo-container-height)" }}
+          >
             <Link
               href="/"
               aria-label="Home"
               className="pointer-events-auto flex items-center shrink-0"
             >
               <Image
-                src="/images/logo.png"
+                src={getSiteImageUrl("logo")}
                 alt="HI Seas Lures"
                 width={840}
                 height={192}
-                className="h-36 md:h-48 w-auto object-contain max-w-[660px] md:max-w-[calc(50vw-18rem)] 2xl:max-w-[840px]"
+                className="w-auto max-w-full object-contain md:max-w-[50vw] 2xl:max-w-[840px]"
+                style={{ height: "var(--navbar-logo-height)" }}
                 priority
               />
             </Link>

@@ -8,7 +8,7 @@ export default function ContactPage() {
       <PageHeroBand
         title="Contact"
         subtitle="Get in touch"
-        imageSrc="/images/contact-hero.png"
+        slot="contact_hero"
         imageClassName="object-[center_62%]"
       />
 

@@ -1,10 +1,12 @@
 /**
- * Product handlers - GET /api/products, GET /api/products/:slug
+ * Product handlers - GET /api/products, GET /api/products/:slug, GET /api/products/:id/images/:imageId/file
  */
 import type { Context } from "hono";
 import { eq, and, sql, desc } from "drizzle-orm";
 import { getDb } from "../db";
 import { product, productImage, stockLevel } from "../schema/store";
+import { getApiBase, resolveProductImageUrl } from "../lib/api-base";
+import type { Env } from "../env";
 
 const PER_PAGE = 12;
 
@@ -62,7 +64,9 @@ export async function getProducts(c: Context) {
         .orderBy(productImage.sortOrder)
         .limit(1);
 
-      const imageUrl = p.image || firstImg?.image || "";
+      const rawImageUrl = p.image || firstImg?.image || "";
+      const apiBase = getApiBase(c as Context<{ Bindings: Env }>);
+      const imageUrl = resolveProductImageUrl(apiBase, p.id, firstImg?.id, rawImageUrl);
 
       return {
         id: p.id,
@@ -121,7 +125,9 @@ export async function getProductBySlug(c: Context) {
     .orderBy(productImage.sortOrder);
 
   const primaryImg = images.find((i) => i.isPrimary) || images[0];
-  const imageUrl = p.image || primaryImg?.image || "";
+  const rawImageUrl = p.image || primaryImg?.image || "";
+  const apiBase = getApiBase(c as Context<{ Bindings: Env }>);
+  const imageUrl = resolveProductImageUrl(apiBase, p.id, primaryImg?.id, rawImageUrl);
 
   return c.json({
     id: p.id,
@@ -140,10 +146,44 @@ export async function getProductBySlug(c: Context) {
     available_quantity: availableQuantity,
     images: images.map((i) => ({
       id: i.id,
-      url: i.image,
+      url: resolveProductImageUrl(apiBase, p.id, i.id, i.image),
       alt: i.altText ?? p.name,
       sort_order: i.sortOrder,
       is_primary: i.isPrimary,
     })),
+  });
+}
+
+/**
+ * GET /api/products/:productId/images/:imageId/file — serve product image from R2 (no auth).
+ * Single source of truth: R2 bucket; this endpoint allows storefront and backoffice to display images.
+ */
+export async function getProductImageFile(c: Context<{ Bindings: Env }>) {
+  const productId = parseInt(c.req.param("productId"), 10);
+  const imageId = parseInt(c.req.param("imageId"), 10);
+  if (isNaN(productId) || isNaN(imageId)) return c.json({ error: "Invalid ID" }, 400);
+
+  const db = getDb(c.env.DATABASE_URL);
+  const [img] = await db
+    .select({ image: productImage.image })
+    .from(productImage)
+    .where(and(eq(productImage.productId, productId), eq(productImage.id, imageId)))
+    .limit(1);
+
+  if (!img?.image || !img.image.startsWith("bo/")) {
+    return c.json({ error: "Not found" }, 404);
+  }
+
+  const env = c.env;
+  if (!env.R2_BUCKET) return c.json({ error: "File storage not configured" }, 501);
+
+  const obj = await env.R2_BUCKET.get(img.image);
+  if (!obj) return c.json({ error: "Not found" }, 404);
+
+  return new Response(obj.body, {
+    headers: {
+      "Content-Type": obj.httpMetadata?.contentType ?? "image/jpeg",
+      "Cache-Control": "public, max-age=86400",
+    },
   });
 }

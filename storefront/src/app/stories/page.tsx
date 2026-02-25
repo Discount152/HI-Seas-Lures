@@ -8,7 +8,7 @@ export default function StoriesPage() {
       <PageHeroBand
         title="Stories"
         subtitle="From the water"
-        imageSrc="/images/shop-hero.png"
+        slot="shop_hero"
         imageClassName="object-[center_45%]"
       />
 

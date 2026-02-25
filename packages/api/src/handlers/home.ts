@@ -6,6 +6,7 @@ import { eq, and, desc, sql } from "drizzle-orm";
 import { getDb } from "../db";
 import { product, productImage, stockLevel } from "../schema/store";
 import { SHAPES } from "../data/shapes";
+import { getApiBase, resolveProductImageUrl } from "../lib/api-base";
 import type { Env } from "../env";
 
 const FREE_SHIPPING_THRESHOLD_CENTS = 5000;
@@ -15,6 +16,7 @@ function formatPrice(cents: number): string {
 }
 
 async function toProductDict(
+  c: Context<{ Bindings: Env }>,
   db: ReturnType<typeof getDb>,
   p: { id: number; name: string; slug: string; description: string | null; priceCents: number; weightGrams: number | null; isActive: boolean | null; isLimitedDrop: boolean | null; limitedDropReleasedAt: Date | null; image: string | null; createdAt: Date | null; isSubscription: boolean | null }
 ) {
@@ -33,7 +35,9 @@ async function toProductDict(
     .orderBy(productImage.sortOrder)
     .limit(1);
 
-  const imageUrl = p.image || firstImg?.image || "";
+  const rawImageUrl = p.image || firstImg?.image || "";
+  const apiBase = getApiBase(c);
+  const imageUrl = resolveProductImageUrl(apiBase, p.id, firstImg?.id, rawImageUrl);
 
   return {
     id: p.id,
@@ -74,10 +78,10 @@ export async function getHome(c: Context<{ Bindings: Env }>) {
     .orderBy(sql`random()`)
     .limit(1);
   const limited_drop_product =
-    limitedRows[0] != null ? await toProductDict(db, limitedRows[0]) : null;
+    limitedRows[0] != null ? await toProductDict(c, db, limitedRows[0]) : null;
 
   // Highlights new: 8 newest (same as featured)
-  const highlights_new = await Promise.all(featuredRows.map((p) => toProductDict(db, p)));
+  const highlights_new = await Promise.all(featuredRows.map((p) => toProductDict(c, db, p)));
 
   // Highlights limited: 4 random limited
   const limited4 = await db
@@ -86,7 +90,7 @@ export async function getHome(c: Context<{ Bindings: Env }>) {
     .where(and(baseWhere, eq(product.isLimitedDrop, true)))
     .orderBy(sql`random()`)
     .limit(4);
-  const highlights_limited = await Promise.all(limited4.map((p) => toProductDict(db, p)));
+  const highlights_limited = await Promise.all(limited4.map((p) => toProductDict(c, db, p)));
 
   // Best sellers: 4 random (TODO: order by units sold 14d when order_items available)
   const bestRows = await db
@@ -95,7 +99,7 @@ export async function getHome(c: Context<{ Bindings: Env }>) {
     .where(baseWhere)
     .orderBy(sql`random()`)
     .limit(4);
-  const highlights_best_sellers = await Promise.all(bestRows.map((p) => toProductDict(db, p)));
+  const highlights_best_sellers = await Promise.all(bestRows.map((p) => toProductDict(c, db, p)));
 
   return c.json({
     featured: highlights_new,

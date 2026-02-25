@@ -15,6 +15,7 @@ import {
   parseCartKey,
   type CartDict,
 } from "../lib/cart-cookie";
+import { getApiBase, resolveProductImageUrl } from "../lib/api-base";
 import type { Env } from "../env";
 
 const FREE_SHIPPING_THRESHOLD_CENTS = 5000;
@@ -111,11 +112,15 @@ async function buildCartData(
     .orderBy(productImage.sortOrder);
 
   const primaryByProduct = new Map<number, string>();
+  const primaryImageIdByProduct = new Map<number, number>();
   for (const img of images) {
     if (!primaryByProduct.has(img.productId)) {
       primaryByProduct.set(img.productId, img.image);
+      primaryImageIdByProduct.set(img.productId, img.id);
     }
   }
+
+  const apiBase = getApiBase(c as Context<{ Bindings: Env }>);
 
   const items: Array<{
     id: number;
@@ -141,7 +146,7 @@ async function buildCartData(
     if (!p || qty <= 0) continue;
 
     let unitCents = p.priceCents;
-    let imageUrl = p.image || primaryByProduct.get(p.id) || "";
+    let rawImageUrl = p.image || primaryByProduct.get(p.id) || "";
     let variantDisplayName: string | undefined;
     let variantImageUrl: string | undefined;
 
@@ -151,9 +156,13 @@ async function buildCartData(
         unitCents = p.priceCents; // TODO: variant price if different
         variantDisplayName = v.colorName;
         variantImageUrl = v.image || "";
-        if (variantImageUrl) imageUrl = variantImageUrl;
+        if (variantImageUrl) rawImageUrl = variantImageUrl;
       }
     }
+
+    const imageIdForResolve =
+      variantImageUrl != null && variantImageUrl !== "" ? undefined : primaryImageIdByProduct.get(p.id);
+    const imageUrl = resolveProductImageUrl(apiBase, p.id, imageIdForResolve, rawImageUrl);
 
     const lineTotal = unitCents * qty;
     subtotalCents += lineTotal;

@@ -144,6 +144,10 @@ pnpm exec wrangler r2 bucket create hi-seas-lures
 - If you see **"already exists"** — you're done (it was created before).
 - If you see **"Please enable R2"** — go to the Cloudflare Dashboard, click "R2 Object Storage" in the left sidebar, and follow the prompts to activate it. Then run the command again.
 
+**Product images (single source of truth):** All product images uploaded from the backoffice are stored in this R2 bucket (keys like `bo/products/<id>/<uuid>.<ext>`). The DB stores the key in `store_productimage.image`. The API serves images publicly at `GET /api/products/:productId/images/:imageId/file` (no auth), and all product list/detail responses return resolved image URLs so the storefront and backoffice can display them.
+
+**Site images (hero, logo, trustbar):** The backoffice **Site images** tab uploads hero/logo/trustbar images to R2 (keys like `site/<slot>.<ext>`). The API stores slot metadata in the `bo_site_image` table and serves files at `GET /api/site-images/:slot/file`. The storefront loads URLs from `GET /api/config` (`site_images`). To add this table to an existing DB without running `db:push` (which can prompt about constraints/truncating), run the SQL in **`packages/api/scripts/add-bo-site-image-table.sql`** in your Neon SQL Editor (see **Step 4B** below).
+
 ---
 
 ## Step 4 — Push your database schema
@@ -163,6 +167,18 @@ pnpm run db:push
 This reads the `DATABASE_URL` from your `.dev.vars` file. If you want to push to production, temporarily set `DATABASE_URL` in `.dev.vars` to your Neon production connection string, run the command, then change it back.
 
 When it finishes you should see `[✓] Changes applied` with no warnings. If you see **"data-loss"** warnings or it asks to **truncate** tables, press **No / abort** and ask for help — it means the schema doesn't match the existing database.
+
+### Step 4B — If db:push asks about "adding constraint without truncating"
+
+If `db:push` prompts **three** (or more) times about adding a constraint without truncating a table, it is trying to change existing tables in a way that can risk data. **Choose No / abort** and do not truncate.
+
+To add **only** the new `bo_site_image` table (for Site images) and leave existing tables unchanged:
+
+1. Open your **Neon** dashboard → your project → **SQL Editor**.
+2. Open the file **`packages/api/scripts/add-bo-site-image-table.sql`** in your repo and copy its contents.
+3. Paste into the Neon SQL Editor and run it.
+
+That creates the `bo_site_image` table. You do **not** need to run `db:push` for that change. Deploy the API as in Step 5.
 
 ---
 
@@ -375,7 +391,112 @@ https://hi-seas-storefront.YOUR-SUBDOMAIN.workers.dev,https://hi-seas-backoffice
 
 Press Enter.
 
-**If you set up custom domains** for these later (like `store.hi-seaslures.com`), come back and update this value to include the custom domain URLs too.
+**If you set up custom domains** for these later (like `hi-seaslures.com` and `bo.hi-seaslures.com`), come back and update this value to include the custom domain URLs too (see Step 10C below).
+
+### 10B.2 — Alternative: Set CORS_ORIGINS in the Cloudflare Dashboard
+
+If you prefer not to use the command line:
+
+1. Go to Cloudflare Dashboard → **Compute** → **Workers & Pages**.
+2. Click your API worker (**hi-seas-lures-api**).
+3. Click **Settings** → **Variables and Secrets**.
+4. Under **Environment Variables**, click **Add** (or **Edit** if one already exists).
+5. **Variable name:** `CORS_ORIGINS`  
+   **Value:** your allowed origins, comma-separated, **no spaces**, e.g.  
+   `https://hi-seas-storefront.bronsonmurray0.workers.dev,https://hi-seas-backoffice.bronsonmurray0.workers.dev`
+6. Choose **Plain text** (CORS_ORIGINS is not sensitive).
+7. Click **Save**.
+8. Redeploy the API once so the new value is used (see “Updating After First Deploy” at the end of this guide).
+
+---
+
+## Step 10C — (Optional) Custom domains: Storefront and Backoffice
+
+**What is this?** Serve your storefront at **hi-seaslures.com** (and optionally **www.hi-seaslures.com**) and your backoffice at **bo.hi-seaslures.com** instead of the `*.workers.dev` URLs.
+
+**Requirements:**
+- Your root domain (e.g. **hi-seaslures.com**) must be added as a zone in your Cloudflare account (DNS managed by Cloudflare).
+- Storefront and backoffice must already be deployed (Steps 8 and 9).
+
+### 10C.1 — Add custom domain to the Storefront
+
+1. Go to Cloudflare Dashboard → **Compute** → **Workers & Pages**.
+2. Click **hi-seas-storefront** (your storefront Worker).
+3. Open **Settings** → **Domains & Routes**.
+4. Click **Add** → **Custom Domain**.
+5. Enter **hi-seaslures.com** → click **Add**. Cloudflare will create the DNS record (and SSL) for you.
+6. (Optional) Add **www.hi-seaslures.com** the same way: **Add** → **Custom Domain** → **www.hi-seaslures.com** → **Add**.
+
+### 10C.2 — Add custom domain to the Backoffice
+
+1. In **Workers & Pages**, click **hi-seas-backoffice**.
+2. Open **Settings** → **Domains & Routes**.
+3. Click **Add** → **Custom Domain**.
+4. Enter **bo.hi-seaslures.com** → click **Add**.
+
+### 10C.3 — Update CORS and app URLs
+
+So the API allows requests from the new domains and the apps know their own URLs.
+
+#### Set CORS_ORIGINS (API)
+
+The browser will block API calls from your new domains until the API allows them.
+
+**Option A — Cloudflare Dashboard**
+
+1. Go to **Workers & Pages** → click **hi-seas-lures-api** → **Settings** → **Variables and Secrets**.
+2. Find **CORS_ORIGINS** (or add it). Edit so the value is a single line, comma-separated, **no spaces**, e.g.:  
+   `https://hi-seaslures.com,https://www.hi-seaslures.com,https://bo.hi-seaslures.com,https://hi-seas-storefront.bronsonmurray0.workers.dev,https://hi-seas-backoffice.bronsonmurray0.workers.dev`
+3. Save. Then redeploy the API once (see “Redeploy the API” below).
+
+**Option B — Command line**
+
+1. Open PowerShell and run:  
+   `cd D:\Dev\HI-Seas-Lures\packages\api`  
+   `pnpm exec wrangler secret put CORS_ORIGINS`
+2. When prompted, paste the same comma-separated list (no spaces). Press Enter.
+3. Redeploy the API: `pnpm exec wrangler deploy`
+
+#### Set NEXT_PUBLIC_BACKOFFICE_URL (Storefront)
+
+So the storefront’s “Go to Back Office” link uses your custom backoffice URL:
+
+1. Go to **Workers & Pages** → click **hi-seas-storefront** → **Settings** → **Variables and Secrets**.
+2. Add or edit a variable:  
+   **Name:** `NEXT_PUBLIC_BACKOFFICE_URL`  
+   **Value:** `https://bo.hi-seaslures.com`  
+   **Type:** Plain text.
+3. Save.  
+4. Redeploy the storefront (see below) so the new value is baked into the build.
+
+#### Redeploy storefront and backoffice
+
+Environment variable changes (especially `NEXT_PUBLIC_*`) are applied at **build** time, so you must redeploy after changing them.
+
+**Redeploy the storefront**
+
+1. Open PowerShell.
+2. Run:  
+   `cd D:\Dev\HI-Seas-Lures\storefront`  
+   `pnpm run deploy`
+3. Wait for the build and deploy to finish (a few minutes).
+
+**Redeploy the backoffice**
+
+1. Open PowerShell (can be a new window).
+2. Run:  
+   `cd D:\Dev\HI-Seas-Lures\backoffice`  
+   `pnpm run deploy`
+3. Wait for the build and deploy to finish.
+
+**Redeploy the API** (if you changed CORS_ORIGINS)
+
+1. Open PowerShell.
+2. Run:  
+   `cd D:\Dev\HI-Seas-Lures\packages\api`  
+   `pnpm exec wrangler deploy`
+
+After this, open **https://hi-seaslures.com** for the storefront and **https://bo.hi-seaslures.com** for the backoffice.
 
 ---
 
@@ -408,7 +529,7 @@ Open each URL in your browser and check that the basics work.
 | "Failed to fetch" or network errors | Check `CORS_ORIGINS` — it must include your exact storefront/backoffice URLs (with `https://`, no trailing slash) |
 | Checkout payment fails | Check Stripe Dashboard → Developers → Webhooks — look for failed webhook deliveries. Verify `STRIPE_WEBHOOK_SECRET` matches |
 | Backoffice login doesn't work | Check `AUTH_SECRET` is the exact same value in the API, storefront, and backoffice |
-| Images don't load | Check that your API URL is correct and the R2 bucket exists |
+| Images don't load | Ensure R2 bucket `hi-seas-lures` exists, `R2_BUCKET` is bound in wrangler.toml, and storefront/BO use the correct API base URL (e.g. `NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_MEDIA_URL`) |
 | "Something went wrong" after login | Check `AUTH_TRUST_HOST=true` is set in the storefront/backoffice variables |
 
 ---
@@ -435,6 +556,10 @@ Open each URL in your browser and check that the basics work.
 After your first deploy, when you make code changes, redeploy with:
 
 ```powershell
+# Database (only if schema changed — e.g. new tables like bo_site_image; use production DATABASE_URL in .dev.vars)
+cd D:\Dev\HI-Seas-Lures\packages\api
+pnpm run db:push
+
 # API
 cd D:\Dev\HI-Seas-Lures\packages\api
 pnpm exec wrangler deploy
@@ -448,7 +573,7 @@ cd D:\Dev\HI-Seas-Lures\backoffice
 pnpm run deploy
 ```
 
-You only need to redeploy the piece(s) you changed.
+You only need to run the step(s) you changed: e.g. schema change → `db:push` then API; front-end only → storefront and/or backoffice.
 
 ---
 

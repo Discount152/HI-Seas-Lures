@@ -15,7 +15,7 @@ export default function SearchPage() {
       <PageHeroBand
         title="Search"
         subtitle="Find your next bait"
-        imageSrc="/images/shop-hero.png"
+        slot="shop_hero"
         imageClassName="object-[center_45%]"
       />
 

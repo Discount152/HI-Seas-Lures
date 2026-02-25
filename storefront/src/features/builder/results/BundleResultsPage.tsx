@@ -53,7 +53,7 @@ export default function BundleResultsPage({ products }: Props) {
         eyebrow="Bait Builder"
         title="Custom bundle for you"
         subtitle="Based on your selections"
-        imageSrc="/images/builder-hero.jpg"
+        slot="builder_hero"
       />
 
       <Container className="mt-8 md:mt-12 pb-12">

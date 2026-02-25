@@ -1,8 +1,10 @@
 "use client";
 
 import { useCopy } from "@/hooks/useCopy";
+import { useSiteImages } from "@/contexts/SiteImagesContext";
 
 export default function TrustBar() {
+  const { getSiteImageUrl } = useSiteImages();
   const freeShippingTitle = useCopy("home.trust.free_shipping.title", "FREE SHIPPING OVER $50");
   const freeShippingDescription = useCopy("home.trust.free_shipping.description", "Complimentary shipping anywhere in the U.S. when your cart tops $50.");
   const freeShippingAlt = useCopy("home.trust.free_shipping.alt", "Delivery truck icon");
@@ -17,10 +19,10 @@ export default function TrustBar() {
   const returnsAlt = useCopy("home.trust.returns.alt", "Calendar icon");
 
   const items = [
-    { title: freeShippingTitle, description: freeShippingDescription, image: "/images/trustbar/free-shipping.png", alt: freeShippingAlt },
-    { title: secureTitle, description: secureDescription, image: "/images/trustbar/secure-checkout.png", alt: secureAlt },
-    { title: satisfactionTitle, description: satisfactionDescription, image: "/images/trustbar/satisfaction.png", alt: satisfactionAlt },
-    { title: returnsTitle, description: returnsDescription, image: "/images/trustbar/returns.png", alt: returnsAlt },
+    { title: freeShippingTitle, description: freeShippingDescription, image: getSiteImageUrl("trustbar_free_shipping"), alt: freeShippingAlt },
+    { title: secureTitle, description: secureDescription, image: getSiteImageUrl("trustbar_secure_checkout"), alt: secureAlt },
+    { title: satisfactionTitle, description: satisfactionDescription, image: getSiteImageUrl("trustbar_satisfaction"), alt: satisfactionAlt },
+    { title: returnsTitle, description: returnsDescription, image: getSiteImageUrl("trustbar_returns"), alt: returnsAlt },
   ];
 
   return (

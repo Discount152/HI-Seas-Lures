@@ -11,8 +11,6 @@ import PageStateWithHero from "@/components/layout/PageStateWithHero";
 import { buttonClasses, Container } from "@/components/ui";
 import { Heart } from "lucide-react";
 
-const WISHLIST_HERO_IMAGE = "/images/shop-hero.png";
-
 export default function WishlistPage() {
   const router = useRouter();
   const { isAuthenticated, loading: authLoading } = useAuth();
@@ -44,7 +42,7 @@ export default function WishlistPage() {
       <PageHeroBand
         title="Wishlist"
         subtitle="Products you saved for later"
-        imageSrc={WISHLIST_HERO_IMAGE}
+        slot="shop_hero"
         imageClassName="object-[center_45%]"
       />
       <Container className="mt-8 md:mt-12 pb-12">

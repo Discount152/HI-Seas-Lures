@@ -17,5 +17,6 @@ export default defineConfig({
     "store_stocklevel",
     "store_order",
     "store_orderitem",
+    "bo_site_image",
   ],
 });

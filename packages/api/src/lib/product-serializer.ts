@@ -6,6 +6,8 @@ import type { Context } from "hono";
 import { eq, and } from "drizzle-orm";
 import { getDb } from "../db";
 import { product, productImage, productVariant, stockLevel } from "../schema/store";
+import { getApiBase, resolveProductImageUrl } from "./api-base";
+import type { Env } from "../env";
 
 function formatPrice(cents: number): string {
   return `€${(cents / 100).toFixed(2)}`;
@@ -35,7 +37,9 @@ export async function toProductDict(
     .orderBy(productImage.sortOrder);
 
   const primaryImg = images.find((i) => i.isPrimary) || images[0];
-  const imageUrl = p.image || primaryImg?.image || "";
+  const rawImageUrl = p.image || primaryImg?.image || "";
+  const apiBase = getApiBase(c as Context<{ Bindings: Env }>);
+  const imageUrl = resolveProductImageUrl(apiBase, p.id, primaryImg?.id, rawImageUrl);
 
   const base = {
     id: p.id,
@@ -59,7 +63,7 @@ export async function toProductDict(
       ...base,
       images: images.map((i) => ({
         id: i.id,
-        url: i.image,
+        url: resolveProductImageUrl(apiBase, p.id, i.id, i.image),
         alt: i.altText ?? p.name,
         sort_order: i.sortOrder,
         is_primary: i.isPrimary,

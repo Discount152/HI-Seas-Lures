@@ -3,7 +3,6 @@
 import PageHeroBand from "@/components/layout/PageHeroBand";
 import { Container } from "@/components/ui";
 import ShopPLP from "@/features/shop/ShopPLP";
-import { SHOP_HERO_IMAGE } from "./constants";
 
 export default function ShopPage() {
   return (
@@ -11,7 +10,7 @@ export default function ShopPage() {
       <PageHeroBand
         title="All Baits"
         subtitle="Soft plastics for every bite"
-        imageSrc={SHOP_HERO_IMAGE}
+        slot="shop_hero"
         imageClassName="object-[center_45%]"
       />
 

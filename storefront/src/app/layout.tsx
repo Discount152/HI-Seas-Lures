@@ -7,6 +7,7 @@ import { AuthProvider } from "@/hooks/useAuth";
 import { WishlistProvider } from "@/contexts/WishlistContext";
 import { CurrencyProvider } from "@/contexts/CurrencyContext";
 import { LanguageProvider } from "@/contexts/LanguageContext";
+import { SiteImagesProvider } from "@/contexts/SiteImagesContext";
 import { CopyProvider } from "@/hooks/useCopy";
 import Navbar from "@/components/Navbar";
 import CartDrawer from "@/components/CartDrawer";
@@ -34,6 +35,7 @@ export default function RootLayout({
             <SwrProvider>
               <AuthProvider>
               <CurrencyProvider>
+                <SiteImagesProvider>
                 <LanguageProvider>
                   <WishlistProvider>
                     <CopyProvider>
@@ -48,6 +50,7 @@ export default function RootLayout({
                     </CopyProvider>
                   </WishlistProvider>
                 </LanguageProvider>
+                </SiteImagesProvider>
               </CurrencyProvider>
             </AuthProvider>
           </SwrProvider>
