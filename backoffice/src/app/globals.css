@@ -2,22 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Storefront-style tokens for charts using rgb(var(--accent)) — scoped outside .app BO shell */
 :root {
   color-scheme: light;
-
-  /* Light theme palette */
-  --bg: 255 255 255;
-  --sidebar: 255 255 255;
-  --card: 248 249 250;
-  --border: 229 231 235;
-  --text: 31 41 55;
-  --muted: 107 114 128;
-
-  /* Indigo + Teal accents */
-  --accent: 99 102 241;        /* Indigo 500 */
-  --accent-hover: 129 140 248; /* Indigo 400 */
-  --accent2: 20 184 166;       /* Teal 500 */
-  --accent2-hover: 45 212 191; /* Teal 400 */
+  --chart-accent: 13 148 136;
+  --chart-accent2: 37 99 235;
 }
 
 html,
@@ -25,13 +14,8 @@ body {
   height: 100%;
 }
 
-body {
-  background: rgb(var(--bg));
-  color: rgb(var(--text));
-}
-
 ::selection {
-  background: rgb(var(--accent) / 0.15);
+  background: rgba(13, 148, 136, 0.16);
 }
 
 @layer utilities {

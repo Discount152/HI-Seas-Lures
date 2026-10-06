@@ -3,7 +3,6 @@
 import PageHeroBand from "@/components/layout/PageHeroBand";
 import { Container } from "@/components/ui";
 import ShopPLP from "@/features/shop/ShopPLP";
-import { SHOP_HERO_IMAGE } from "../constants";
 
 export default function NewArrivalsPage() {
   return (

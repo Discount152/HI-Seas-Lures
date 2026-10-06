@@ -6,6 +6,8 @@ import { like } from "drizzle-orm";
 import { getDb } from "../db";
 import { storefrontCopy } from "../schema/bo";
 import { getAllDefaults } from "../data/storefront-copy-defaults";
+import { applyNavCopyAliases } from "../lib/nav-copy-aliases";
+import { applySupportCopyAliases } from "../lib/support-copy-aliases";
 import type { Env } from "../env";
 
 export async function getStorefrontCopy(c: Context<{ Bindings: Env }>) {
@@ -27,6 +29,9 @@ export async function getStorefrontCopy(c: Context<{ Bindings: Env }>) {
     for (const row of overrides) {
       merged[row.key] = row.value ?? "";
     }
+    const overrideKeySet = new Set(overrides.map((row) => row.key));
+    applyNavCopyAliases(merged, overrideKeySet);
+    applySupportCopyAliases(merged, overrideKeySet);
   } catch {
     // DB may not have bo_storefront_copy; return defaults only
   }

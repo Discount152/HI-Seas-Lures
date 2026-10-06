@@ -107,10 +107,14 @@ export default function CheckoutPage() {
     );
   }
 
-  const elementsOptions: any = {
+  const elementsOptions: {
+    clientSecret: string;
+    appearance: { theme: "stripe"; variables: { colorPrimary: string; borderRadius: string } };
+    customerSessionClientSecret?: string;
+  } = {
     clientSecret,
     appearance: {
-      theme: "stripe" as const,
+      theme: "stripe",
       variables: { colorPrimary: "#0f172a", borderRadius: "8px" },
     },
   };

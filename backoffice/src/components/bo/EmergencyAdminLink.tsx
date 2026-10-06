@@ -11,9 +11,13 @@ export default function EmergencyAdminLink() {
 
   useEffect(() => {
     if (!SHOW_EMERGENCY_ADMIN) return;
-    getMe().then(({ data }) => {
-      if (data?.can_emergency_admin) setShow(true);
-    });
+    getMe()
+      .then(({ data }) => {
+        if (data?.can_emergency_admin) setShow(true);
+      })
+      .catch(() => {
+        // Ignore: user is not logged in or API unreachable
+      });
   }, []);
 
   if (!show) return null;

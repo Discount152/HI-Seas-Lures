@@ -11,7 +11,7 @@ minify = true
 # CORS_ORIGINS - comma-separated allowed origins (e.g. http://localhost:3000,http://localhost:3001)
 
 [vars]
-CORS_ORIGINS = "https://hi-seas-storefront.bronsonmurray0.workers.dev,https://hi-seas-backoffice.bronsonmurray0.workers.dev,https://hi-seaslures.com,https://www.hi-seaslures.com,https://bo.hi-seaslures.com"
+CORS_ORIGINS = "https://hi-seaslures.com,https://www.hi-seaslures.com,https://hi-seas-storefront.bronsonmurray0.workers.dev,https://bo.hi-seaslures.com"
 
 # R2 bucket for product images and document uploads
 # Create with: wrangler r2 bucket create hi-seas-lures

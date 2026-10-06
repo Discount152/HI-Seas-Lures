@@ -7,7 +7,12 @@ import { eq, and, inArray } from "drizzle-orm";
 import Stripe from "stripe";
 import { getDb } from "../db";
 import { product, productImage, productVariant, stockLevel, order, orderItem } from "../schema/store";
-import { getCartFromCookie, setCartCookie, parseCartKey, type CartDict } from "../lib/cart-cookie";
+import { getCartFromCookie, getCouponFromCookie, clearCouponCookie, setCartCookie, parseCartKey, type CartDict } from "../lib/cart-cookie";
+import {
+  findValidPromotionByCode,
+  isProductEligibleForPromotion,
+  calculatePromotionDiscount,
+} from "../lib/promotion-eligibility";
 import { getShippingOptions } from "../lib/shipping";
 import { getAuthenticatedUser } from "../lib/auth";
 import type { Env } from "../env";
@@ -26,7 +31,7 @@ type CartLine = {
 async function buildCartLines(
   c: Context<{ Bindings: Env }>,
   cart: CartDict
-): Promise<{ lines: CartLine[]; subtotalCents: number; totalWeightGrams: number }> {
+): Promise<{ lines: CartLine[]; subtotalCents: number; totalWeightGrams: number; cartError?: string }> {
   if (Object.keys(cart).length === 0) {
     return { lines: [], subtotalCents: 0, totalWeightGrams: 0 };
   }
@@ -47,11 +52,27 @@ async function buildCartLines(
       and(
         inArray(product.id, [...productIds]),
         eq(product.isArchived, false),
+        eq(product.markedForDeletion, false),
         eq(product.isPublished, true)
       )
     );
 
   const productMap = new Map(products.map((p) => [p.id, p]));
+  const missingIds = [...productIds].filter((id) => !productMap.has(id));
+  if (missingIds.length > 0) {
+    const marked = await db
+      .select({ id: product.id })
+      .from(product)
+      .where(and(inArray(product.id, missingIds), eq(product.markedForDeletion, true)));
+    if (marked.length > 0) {
+      return {
+        lines: [],
+        subtotalCents: 0,
+        totalWeightGrams: 0,
+        cartError: "Some items in your cart are no longer available. Please remove them and try again.",
+      };
+    }
+  }
   const variants =
     variantIds.length > 0
       ? await db.select().from(productVariant).where(inArray(productVariant.id, variantIds))
@@ -112,11 +133,36 @@ export async function postInitPayment(c: Context<{ Bindings: Env }>) {
 
   const cookie = c.req.header("Cookie");
   const cart = getCartFromCookie(cookie);
-  const { lines, subtotalCents } = await buildCartLines(c, cart);
-
+  const cartResult = await buildCartLines(c, cart);
+  const { lines, subtotalCents, cartError } = cartResult;
+  if (cartError) return c.json({ error: cartError }, 400);
   if (lines.length === 0) return c.json({ error: "Cart is empty" }, 400);
 
-  const discountCents = 0; // TODO: coupon support
+  let discountCents = 0;
+  let appliedCouponCode: string | undefined;
+  const couponCode = getCouponFromCookie(cookie);
+  if (couponCode) {
+    const promo = await findValidPromotionByCode(c, couponCode);
+    if (promo) {
+      const db = getDb(c.env.DATABASE_URL);
+      const productRows = await db
+        .select({ id: product.id, name: product.name, slug: product.slug })
+        .from(product)
+        .where(inArray(product.id, lines.map((l) => l.productId)));
+      const productMap = new Map(productRows.map((p) => [p.id, p]));
+      const eligibleLines = lines
+        .filter((l) => {
+          const p = productMap.get(l.productId);
+          return p && isProductEligibleForPromotion(l.productId, p.name, p.slug, promo as any);
+        })
+        .map((l) => {
+          const p = productMap.get(l.productId)!;
+          return { productId: l.productId, productName: l.productName, productSlug: p.slug, lineTotalCents: l.lineTotalCents };
+        });
+      discountCents = calculatePromotionDiscount(eligibleLines, promo as any);
+      appliedCouponCode = promo.code ?? couponCode;
+    }
+  }
   const amountCents = Math.max(0, subtotalCents - discountCents);
 
   try {
@@ -134,6 +180,7 @@ export async function postInitPayment(c: Context<{ Bindings: Env }>) {
       discountCents,
       isMember: false,
       taxCents,
+      ...(appliedCouponCode && { appliedCouponCode }),
     });
   } catch (err: any) {
     return c.json({ error: err?.message ?? "Stripe error" }, 500);
@@ -160,8 +207,9 @@ export async function postUpdatePayment(c: Context<{ Bindings: Env }>) {
 
   const cookie = c.req.header("Cookie");
   const cart = getCartFromCookie(cookie);
-  const { lines, subtotalCents, totalWeightGrams } = await buildCartLines(c, cart);
-
+  const cartResult = await buildCartLines(c, cart);
+  const { lines, subtotalCents, totalWeightGrams, cartError } = cartResult;
+  if (cartError) return c.json({ error: cartError }, 400);
   if (lines.length === 0) return c.json({ error: "Cart is empty" }, 400);
 
   let shippingCents: number;
@@ -238,8 +286,9 @@ export async function postCreateOrder(c: Context<{ Bindings: Env }>) {
 
   const cookie = c.req.header("Cookie");
   const cart = getCartFromCookie(cookie);
-  const { lines, subtotalCents, totalWeightGrams } = await buildCartLines(c, cart);
-
+  const cartResult = await buildCartLines(c, cart);
+  const { lines, subtotalCents, totalWeightGrams, cartError } = cartResult;
+  if (cartError) return c.json({ error: cartError }, 400);
   if (lines.length === 0) return c.json({ error: "Cart is empty" }, 400);
 
   let shippingCents: number;
@@ -274,6 +323,7 @@ export async function postCreateOrder(c: Context<{ Bindings: Env }>) {
 
   const totalVatCents = lines.reduce((s, l) => s + l.vatCents, 0);
 
+  const isTest = stripeSecret.startsWith("sk_test_");
   const [newOrder] = await db
     .insert(order)
     .values({
@@ -297,6 +347,7 @@ export async function postCreateOrder(c: Context<{ Bindings: Env }>) {
       customerVatId: "",
       simplifiedInvoice: false,
       stripePaymentIntentId: piId,
+      isTest,
       createdAt: new Date(),
       updatedAt: new Date(),
     })

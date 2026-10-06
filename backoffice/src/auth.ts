@@ -32,17 +32,34 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       credentials: {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
+        ticket: { label: "Ticket", type: "text" },
       },
       async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) return null;
-        const res = await fetch(`${API_URL}/api/auth/login`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            email: credentials.email,
-            password: credentials.password,
-          }),
-        });
+        const body: Record<string, unknown> = {};
+
+        if (credentials?.ticket) {
+          body.ticket = credentials.ticket;
+        } else if (credentials?.email && credentials?.password) {
+          body.email = credentials.email;
+          body.password = credentials.password;
+        } else {
+          return null;
+        }
+
+        let res: Response;
+        try {
+          res = await fetch(`${API_URL}/api/auth/login`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+        } catch (fetchErr) {
+          const msg =
+            fetchErr instanceof Error ? fetchErr.message : "Network error";
+          throw new Error(
+            `Cannot reach the API at ${API_URL}. Start it with: cd packages/api && pnpm dev. (${msg})`
+          );
+        }
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
           throw new Error(err.error || "Invalid email or password");
@@ -64,6 +81,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   session: { strategy: "jwt", maxAge: 30 * 24 * 60 * 60 },
+  cookies: {
+    sessionToken: {
+      options: {
+        maxAge: 30 * 24 * 60 * 60, // 30 days — persistent so refresh keeps user logged in
+      },
+    },
+  },
   callbacks: {
     jwt({ token, user }) {
       if (user) {

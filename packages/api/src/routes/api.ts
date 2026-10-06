@@ -13,6 +13,7 @@ import { getTags } from "../handlers/tags";
 import { getRecommendations } from "../handlers/recommendations";
 import { getSearch, getSearchSuggest } from "../handlers/search";
 import { getProfile, patchProfileUpdate } from "../handlers/profile";
+import { getProfileNotifications, patchNotificationRead } from "../handlers/notifications";
 import { getOrders } from "../handlers/orders";
 import { getReturnsList, postReturnCreate, getReturnDetail } from "../handlers/returns";
 import { getWishlist, postWishlistAdd, postWishlistRemove } from "../handlers/wishlist";
@@ -23,9 +24,11 @@ import { postPasswordReset } from "../handlers/password-reset";
 import { getBuilderResults } from "../handlers/builder";
 import { getLimitedDrops } from "../handlers/limited-drops";
 import { getStorefrontCopy } from "../handlers/storefront-copy";
+import { getEasterSplash } from "../handlers/easter-splash";
+import { getStoriesBlocks, getStoriesBlockFile } from "../handlers/stories-blocks";
 import { getProductReviews, postReviewCreate } from "../handlers/reviews";
 import { debugDb, debugAuth, debugAuthCheck } from "../handlers/debug";
-import { postLogin, postSignup, postLogout, getMe } from "../handlers/auth";
+import { postLogin, postSignup, postLogout, getMe, postStaffTicket } from "../handlers/auth";
 import type { Env } from "../env";
 
 export const apiRoutes = new Hono<{ Bindings: Env }>();
@@ -52,6 +55,13 @@ apiRoutes.get("/limited-drops", getLimitedDrops);
 
 // Storefront copy
 apiRoutes.get("/storefront-copy", getStorefrontCopy);
+
+// Easter splash (public)
+apiRoutes.get("/easter-splash", getEasterSplash);
+
+// Stories page blocks (public)
+apiRoutes.get("/stories-blocks", getStoriesBlocks);
+apiRoutes.get("/stories-blocks/:id/file", getStoriesBlockFile);
 
 // Recommendations
 apiRoutes.get("/recommendations", getRecommendations);
@@ -82,10 +92,15 @@ apiRoutes.post("/auth/signup", postSignup);
 apiRoutes.post("/auth/logout", postLogout);
 apiRoutes.post("/auth/password-reset", postPasswordReset);
 apiRoutes.get("/auth/me", getMe);
+apiRoutes.post("/auth/staff-ticket", postStaffTicket);
 
 // Profile
 apiRoutes.get("/profile", getProfile);
 apiRoutes.patch("/profile/update", patchProfileUpdate);
+apiRoutes.get("/profile/notifications", getProfileNotifications);
+
+// Notifications
+apiRoutes.patch("/notifications/:id/read", patchNotificationRead);
 
 // Orders
 apiRoutes.get("/orders", getOrders);

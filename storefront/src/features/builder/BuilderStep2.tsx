@@ -9,6 +9,45 @@ import {
   type WaterType,
 } from "./constants";
 import { buttonClasses } from "@/components/ui/Button";
+import { useCopy } from "@/hooks/useCopy";
+import { useSiteImages } from "@/contexts/SiteImagesContext";
+import type { SpeciesOption } from "./constants";
+
+function SpeciesCardWithCopy({
+  spec,
+  index,
+  isSelected,
+  onToggle,
+  variant = "grid",
+}: {
+  spec: SpeciesOption;
+  index: number;
+  isSelected: boolean;
+  onToggle: () => void;
+  variant?: "grid" | "row";
+}) {
+  const displayName = useCopy(`builder.species.${spec.slug}`, spec.name);
+  const imageUrl = useSiteImages().getSiteImageUrl(`builder_species_${spec.slug}`);
+  return (
+    <motion.div
+      initial={variant === "row" ? { opacity: 0, scale: 0.8 } : { opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={
+        variant === "row"
+          ? { duration: 0.3, ease: "easeOut" }
+          : { delay: 0.3 + index * 0.12, duration: 0.6, ease: "easeOut" }
+      }
+    >
+      <SpeciesCard
+        id={spec.id}
+        name={displayName}
+        selected={isSelected}
+        onToggle={onToggle}
+        imageUrl={imageUrl}
+      />
+    </motion.div>
+  );
+}
 
 type Props = {
   waterType: WaterType;
@@ -25,6 +64,9 @@ export default function BuilderStep2({
   onToggle,
   onContinue,
 }: Props) {
+  const heading = useCopy("builder.step2.heading", "What are we fishing for?");
+  const continueLabel = useCopy("builder.step2.continue", "Continue");
+
   const species =
     waterType === WATER_TYPE_SLUGS.FRESH_WATER
       ? FRESH_WATER_SPECIES
@@ -39,14 +81,13 @@ export default function BuilderStep2({
       transition={{ delay: 0.2, duration: 0.6, ease: "easeOut" }}
       className="mb-12"
     >
-      {/* Title */}
       <motion.h2
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ delay: 0.2, duration: 0.6, ease: "easeOut" }}
         className="text-2xl font-semibold text-center mb-6 text-slate-900"
       >
-        What are we fishing for?
+        {heading}
       </motion.h2>
 
       {/* Cards - Replace grid view with row view when confirmed */}
@@ -64,28 +105,15 @@ export default function BuilderStep2({
             }}
             className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 max-w-5xl mx-auto justify-items-center"
           >
-            {species.map((spec, index) => {
-              const isSelected = selectedSpecies.includes(spec.slug);
-              return (
-                <motion.div
-                  key={spec.id}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ 
-                    delay: 0.3 + index * 0.12, 
-                    duration: 0.6, 
-                    ease: "easeOut"
-                  }}
-                >
-                  <SpeciesCard
-                    id={spec.id}
-                    name={spec.name}
-                    selected={isSelected}
-                    onToggle={() => onToggle(spec.slug)}
-                  />
-                </motion.div>
-              );
-            })}
+            {species.map((spec, index) => (
+              <SpeciesCardWithCopy
+                key={spec.id}
+                spec={spec}
+                index={index}
+                isSelected={selectedSpecies.includes(spec.slug)}
+                onToggle={() => onToggle(spec.slug)}
+              />
+            ))}
           </motion.div>
         ) : (
           <motion.div
@@ -98,24 +126,15 @@ export default function BuilderStep2({
             {species.map((spec) => {
               const isSelected = selectedSpecies.includes(spec.slug);
               if (!isSelected) return null;
-
               return (
-                <motion.div
+                <SpeciesCardWithCopy
                   key={spec.id}
-                  initial={{ opacity: 0, scale: 0.8 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ 
-                    duration: 0.3, 
-                    ease: "easeOut"
-                  }}
-                >
-                  <SpeciesCard
-                    id={spec.id}
-                    name={spec.name}
-                    selected={true}
-                    onToggle={() => onToggle(spec.slug)}
-                  />
-                </motion.div>
+                  spec={spec}
+                  index={0}
+                  isSelected={true}
+                  onToggle={() => onToggle(spec.slug)}
+                  variant="row"
+                />
               );
             })}
           </motion.div>
@@ -142,7 +161,7 @@ export default function BuilderStep2({
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
           >
-            Continue
+            {continueLabel}
           </motion.button>
         </motion.div>
       )}

@@ -165,3 +165,27 @@ export async function requireBoPermission(
 
   return staff;
 }
+
+const STORE_MANAGER_GROUP = "Store Manager";
+
+/**
+ * Require Superuser or Store Manager role.
+ * Used for product deletion and mark-for-deletion actions.
+ * Returns the staff user if authorized, or sends 401/403 and returns null.
+ */
+export async function requireSuperuserOrStoreManager(
+  c: Context<{ Bindings: Env }>
+): Promise<StaffWithPermissions | null> {
+  const staff = await getAuthenticatedStaffWithPermissions(c);
+  if (!staff) {
+    c.json({ error: "Authentication required" }, 401);
+    return null;
+  }
+  if (staff.is_superuser) return staff;
+  if (staff.groups.includes(STORE_MANAGER_GROUP)) return staff;
+  c.json(
+    { detail: "insufficient_permissions", code: "insufficient_permissions" },
+    403
+  );
+  return null;
+}

@@ -52,7 +52,7 @@ export default function DocumentsPage() {
 
   const linkHref = (d: DocumentArchiveItem) => {
     if (d.linked_type === "order") return `/orders?open=${d.linked_id}`;
-    if (d.linked_type === "purchase") return `/purchases/${d.linked_id}`;
+    if (d.linked_type === "purchase") return `/finance/purchases/${d.linked_id}`;
     if (d.linked_type === "payroll") return `/payroll`;
     return "#";
   };

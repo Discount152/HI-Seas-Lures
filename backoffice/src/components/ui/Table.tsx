@@ -5,64 +5,46 @@ import { cn } from "@/lib/cn";
 
 export type TableDensity = "comfortable" | "compact";
 
-const densityMap: Record<TableDensity, { th: string; td: string }> = {
-  comfortable: { th: "px-4 py-3", td: "px-4 py-3" },
-  compact: { th: "px-4 py-2", td: "px-4 py-2" },
-};
-
-export function DataTable({ children, className }: { children: React.ReactNode; className?: string }) {
+export function DataTable({ children, className, title }: { children: React.ReactNode; className?: string; title?: React.ReactNode }) {
   return (
-    <div className={cn("bg-gray-50 rounded-lg border border-gray-200 overflow-hidden", className)}>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">{children}</table>
+    <div className={cn("table-card", className)}>
+      {title ? <div className="table-head"><div className="t">{title}</div></div> : null}
+      <div className="table-scroll">
+        <table className="data">{children}</table>
       </div>
     </div>
   );
 }
 
 export function THead({ children }: { density?: TableDensity; children: React.ReactNode }) {
-  return (
-    <thead className="bg-gray-50 border-b border-gray-200">
-      <tr>{children}</tr>
-    </thead>
-  );
+  return <thead>{children}</thead>;
 }
 
 export function TH({
   className,
   children,
   align = "left",
-  density = "comfortable",
 }: {
   className?: string;
   children?: React.ReactNode;
   align?: "left" | "right" | "center";
   density?: TableDensity;
 }) {
-  const d = densityMap[density];
   return (
-    <th
-      className={cn(
-        "font-medium whitespace-nowrap text-xs text-gray-600 uppercase",
-        d.th,
-        align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left",
-        className,
-      )}
-    >
+    <th className={cn(align === "right" ? "r" : align === "center" ? "c" : undefined, className)}>
       {children}
     </th>
   );
 }
 
 export function TBody({ children }: { children: React.ReactNode }) {
-  return <tbody className="divide-y divide-gray-200 bg-white">{children}</tbody>;
+  return <tbody>{children}</tbody>;
 }
 
 export function TR({
   children,
   onClick,
   selected,
-  hoverable = true,
 }: {
   children: React.ReactNode;
   onClick?: () => void;
@@ -70,22 +52,19 @@ export function TR({
   hoverable?: boolean;
 }) {
   return (
-    <tr
-      onClick={onClick}
-      className={cn("transition", hoverable && "hover:bg-gray-50 cursor-pointer", selected && "bg-indigo-50")}
-    >
+    <tr onClick={onClick} className={cn(selected && "sel")}>
       {children}
     </tr>
   );
 }
 
 export function TD({
-  density = "comfortable",
   className,
   children,
   align = "left",
   subtle,
   title,
+  numeric,
 }: {
   density?: TableDensity;
   className?: string;
@@ -93,17 +72,16 @@ export function TD({
   align?: "left" | "right" | "center";
   subtle?: boolean;
   title?: string;
+  numeric?: boolean;
 }) {
-  const d = densityMap[density];
   return (
     <td
       title={title}
       className={cn(
-        d.td,
-        "whitespace-nowrap",
-        subtle ? "text-gray-500" : "text-gray-900",
-        align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left",
-        className,
+        align === "right" ? "r num" : align === "center" ? "c" : undefined,
+        subtle && "cell-sub",
+        numeric && "num",
+        className
       )}
     >
       {children}

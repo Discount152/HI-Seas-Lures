@@ -85,3 +85,27 @@ export function removeFromCartDict(
 }
 
 export { parseCartKey };
+
+const COUPON_COOKIE = "hi_coupon";
+
+export function getCouponFromCookie(cookieHeader: string | undefined): string | null {
+  if (!cookieHeader) return null;
+  const match = cookieHeader.match(new RegExp(`${COUPON_COOKIE}=([^;]+)`));
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+export function setCouponCookie(code: string | null): string {
+  if (!code || !code.trim()) {
+    return `${COUPON_COOKIE}=; Path=/; SameSite=None; Secure; Max-Age=0`;
+  }
+  return `${COUPON_COOKIE}=${encodeURIComponent(code.trim())}; Path=/; SameSite=None; Secure; Max-Age=2592000`;
+}
+
+export function clearCouponCookie(): string {
+  return `${COUPON_COOKIE}=; Path=/; SameSite=None; Secure; Max-Age=0`;
+}

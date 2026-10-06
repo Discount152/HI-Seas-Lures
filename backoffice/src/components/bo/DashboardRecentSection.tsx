@@ -76,9 +76,9 @@ export default function DashboardRecentSection() {
   });
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 min-w-0">
+    <div className="grid">
       {/* Recent Orders */}
-      <Card className="lg:col-span-7">
+      <Card className="col-6">
         <CardHeader>
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <CardTitle>Recent Orders</CardTitle>
@@ -147,7 +147,7 @@ export default function DashboardRecentSection() {
           )}
           {!ordersLoading && filteredOrders.length > 0 && (
             <div className="px-4 py-2 border-t border-gray-200">
-              <Link href="/orders" className="text-sm text-indigo-600 hover:text-indigo-700">
+              <Link href="/orders" className="link-mono">
                 See all orders →
               </Link>
             </div>
@@ -156,7 +156,7 @@ export default function DashboardRecentSection() {
       </Card>
 
       {/* Recent Activity */}
-      <Card className="lg:col-span-5">
+      <Card className="col-6">
         <CardHeader>
           <CardTitle>Recent Activity</CardTitle>
         </CardHeader>

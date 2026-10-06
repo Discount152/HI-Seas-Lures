@@ -68,18 +68,63 @@ function toAuthUserPayload(
   };
 }
 
+const TICKET_AUDIENCE = "bo-login-ticket";
+
+/** POST /api/auth/staff-ticket — create a short-lived JWT for cross-app SSO. */
+export async function postStaffTicket(c: Context<{ Bindings: Env }>) {
+  const env = c.env;
+  if (!env.AUTH_SECRET) return c.json({ error: "Auth not configured" }, 500);
+
+  const authHeader = c.req.header("Authorization");
+  const bearer = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
+  if (!bearer) return c.json({ error: "Authentication required" }, 401);
+
+  let payload: { sub?: string; id?: number; email?: string; is_staff?: boolean; is_superuser?: boolean };
+  try {
+    const { payload: p } = await jwtVerify(
+      bearer,
+      new TextEncoder().encode(env.AUTH_SECRET),
+      { issuer: TOKEN_ISSUER, audience: TOKEN_AUDIENCE }
+    );
+    payload = p as typeof payload;
+  } catch {
+    return c.json({ error: "Invalid token" }, 401);
+  }
+
+  if (!payload.is_staff) return c.json({ error: "Staff access required" }, 403);
+
+  const ticket = await new SignJWT({
+    sub: payload.sub ?? String(payload.id),
+    email: payload.email,
+    is_staff: payload.is_staff,
+    is_superuser: payload.is_superuser,
+  })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuer(TOKEN_ISSUER)
+    .setAudience(TICKET_AUDIENCE)
+    .setExpirationTime("60s")
+    .sign(new TextEncoder().encode(env.AUTH_SECRET));
+
+  return c.json({ ticket });
+}
+
 /** POST /api/auth/login - verify credentials, return user (for Auth.js authorize) */
 export async function postLogin(c: Context<{ Bindings: Env }>) {
   const env = c.env;
   if (!env.AUTH_SECRET) {
     return c.json({ error: "Auth not configured" }, 500);
   }
-  let body: { email?: string; password?: string };
+  let body: { email?: string; password?: string; ticket?: string };
   try {
     body = await c.req.json();
   } catch {
     return c.json({ error: "Invalid request body" }, 400);
   }
+
+  if (body.ticket) {
+    return handleTicketLogin(c, body.ticket, env);
+  }
+
   const email = (body.email ?? "").trim();
   const password = body.password ?? "";
   if (!email || !password) {
@@ -136,6 +181,62 @@ export async function postLogin(c: Context<{ Bindings: Env }>) {
     user: payload,
     token,
   });
+}
+
+async function handleTicketLogin(c: Context<{ Bindings: Env }>, ticket: string, env: Env) {
+  let ticketPayload: { sub?: string; email?: string; is_staff?: boolean; is_superuser?: boolean };
+  try {
+    const { payload } = await jwtVerify(
+      ticket,
+      new TextEncoder().encode(env.AUTH_SECRET),
+      { issuer: TOKEN_ISSUER, audience: TICKET_AUDIENCE }
+    );
+    ticketPayload = payload as typeof ticketPayload;
+  } catch {
+    return c.json({ error: "Invalid or expired ticket" }, 401);
+  }
+
+  if (!ticketPayload.is_staff) return c.json({ error: "Staff access required" }, 403);
+
+  const userId = parseInt(ticketPayload.sub as string, 10);
+  if (!userId) return c.json({ error: "Invalid ticket" }, 401);
+
+  const db = getDb(env.DATABASE_URL);
+  const [user] = await db.select().from(authUser).where(eq(authUser.id, userId)).limit(1);
+  if (!user || !user.is_active || !user.is_staff) {
+    return c.json({ error: "Invalid ticket" }, 401);
+  }
+
+  const [profile] = await db
+    .select()
+    .from(storeProfile)
+    .where(eq(storeProfile.user_id, user.id))
+    .limit(1);
+
+  let customerGroup: { id: number; name: string; slug: string } | null = null;
+  if (profile?.customer_group_id) {
+    const [cg] = await db
+      .select()
+      .from(storeCustomerGroup)
+      .where(eq(storeCustomerGroup.id, profile.customer_group_id))
+      .limit(1);
+    if (cg) customerGroup = { id: cg.id, name: cg.name, slug: cg.slug };
+  }
+
+  const userPayload = toAuthUserPayload(
+    { ...user, is_staff: user.is_staff ?? false, is_superuser: user.is_superuser ?? false },
+    profile,
+    customerGroup
+  );
+
+  const token = await new SignJWT({ ...userPayload, sub: String(user.id) })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuer(TOKEN_ISSUER)
+    .setAudience(TOKEN_AUDIENCE)
+    .setExpirationTime("30d")
+    .sign(new TextEncoder().encode(env.AUTH_SECRET));
+
+  return c.json({ success: true, user: userPayload, token });
 }
 
 /** POST /api/auth/signup - create user and profile */

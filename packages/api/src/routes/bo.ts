@@ -72,6 +72,9 @@ import {
   getBoStorefrontCopy,
   patchBoStorefrontCopy,
 } from "../handlers/bo-settings";
+import { postBoDeleteTestOrders } from "../handlers/bo-maintenance";
+import { getBoEasterCopy, patchBoEasterCopy } from "../handlers/bo-easter-copy";
+import { getBoEasterSplash, patchBoEasterSplash } from "../handlers/bo-easter-splash";
 import {
   getBoTagsList,
   postBoTagCreate,
@@ -107,10 +110,24 @@ import {
 import { getBoTaxCalendar } from "../handlers/bo-tax";
 import { getBoDocumentsList } from "../handlers/bo-documents";
 import {
+  getBoPromotionsList,
+  getBoPromotionDetail,
+  postBoPromotionCreate,
+  patchBoPromotion,
+  deleteBoPromotion,
+} from "../handlers/bo-promotions";
+import {
   getBoSiteImagesList,
   postBoSiteImageUpload,
+  patchBoSiteImage,
   deleteBoSiteImage,
 } from "../handlers/bo-site-images";
+import {
+  getBoStoriesBlocks,
+  postBoStoriesBlock,
+  patchBoStoriesBlock,
+  deleteBoStoriesBlock,
+} from "../handlers/bo-stories-blocks";
 import {
   getBoTimeEntriesList,
   getBoTimeEntryDetail,
@@ -181,6 +198,11 @@ boApiRoutes.get("/metrics/visitors-range-compare", getBoMetricsVisitorsRangeComp
 boApiRoutes.get("/metrics/revenue-analytics", getBoMetricsRevenueAnalytics);
 boApiRoutes.get("/analytics/feed", getBoAnalyticsFeed);
 boApiRoutes.get("/pages/discounts/summary", getBoDiscountsSummary);
+boApiRoutes.get("/promotions", getBoPromotionsList);
+boApiRoutes.post("/promotions", postBoPromotionCreate);
+boApiRoutes.get("/promotions/:id", getBoPromotionDetail);
+boApiRoutes.patch("/promotions/:id", patchBoPromotion);
+boApiRoutes.delete("/promotions/:id", deleteBoPromotion);
 boApiRoutes.get("/pages/finance/summary", getBoFinanceSummary);
 boApiRoutes.get("/pages/finance/vat-summary", getBoFinanceVatSummary);
 boApiRoutes.get("/pages/finance/ledger-summary", getBoFinanceLedgerSummary);
@@ -204,11 +226,24 @@ boApiRoutes.get("/settings/company", getBoCompanySettings);
 boApiRoutes.patch("/settings/company", patchBoCompanySettings);
 boApiRoutes.get("/storefront-copy", getBoStorefrontCopy);
 boApiRoutes.patch("/storefront-copy", patchBoStorefrontCopy);
+boApiRoutes.get("/easter-copy", getBoEasterCopy);
+boApiRoutes.patch("/easter-copy", patchBoEasterCopy);
+boApiRoutes.get("/easter-splash", getBoEasterSplash);
+boApiRoutes.patch("/easter-splash", patchBoEasterSplash);
+boApiRoutes.post("/maintenance/delete-test-orders", postBoDeleteTestOrders);
 
 // Site images (hero, logo, trustbar, etc.)
 boApiRoutes.get("/site-images", getBoSiteImagesList);
 boApiRoutes.post("/site-images/:slot", postBoSiteImageUpload);
+boApiRoutes.patch("/site-images/:slot", patchBoSiteImage);
 boApiRoutes.delete("/site-images/:slot", deleteBoSiteImage);
+
+// Stories page content blocks
+boApiRoutes.get("/stories-blocks", getBoStoriesBlocks);
+boApiRoutes.post("/stories-blocks", postBoStoriesBlock);
+boApiRoutes.patch("/stories-blocks/:id", patchBoStoriesBlock);
+boApiRoutes.delete("/stories-blocks/:id", deleteBoStoriesBlock);
+
 boApiRoutes.get("/audit-log", getBoAuditLog);
 boApiRoutes.get("/staff", getBoStaffList);
 boApiRoutes.post("/staff/invite", postBoStaffInvite);

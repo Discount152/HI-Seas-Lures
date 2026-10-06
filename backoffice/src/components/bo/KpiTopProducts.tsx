@@ -83,7 +83,7 @@ export default function KpiTopProducts() {
         <CardContent>
           <div className="flex flex-col gap-2 py-4">
             <span className="text-sm text-red-600">Failed to load</span>
-            <button type="button" onClick={refetch} className="text-sm text-indigo-600 hover:text-indigo-700 font-medium">
+            <button type="button" onClick={refetch} className="link-mono">
               Retry
             </button>
           </div>
@@ -97,7 +97,7 @@ export default function KpiTopProducts() {
       <CardHeader>
         <div className="flex items-center justify-between">
           <CardTitle>Top Products by Revenue</CardTitle>
-          <Link href="/products" className="text-xs text-indigo-600 hover:text-indigo-700">
+          <Link href="/products" className="link-mono">
             See All
           </Link>
         </div>

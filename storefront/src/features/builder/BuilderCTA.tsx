@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import type { WaterType } from "./constants";
+import { useCopy } from "@/hooks/useCopy";
 
 type Props = {
   waterType: WaterType;
@@ -20,6 +21,7 @@ export default function BuilderCTA({
   depthCurrent,
 }: Props) {
   const router = useRouter();
+  const buttonLabel = useCopy("builder.cta.button", "Show me my bait");
 
   const handleClick = () => {
     const params = new URLSearchParams({
@@ -27,7 +29,7 @@ export default function BuilderCTA({
       species: species.join(","),
       depth_current: depthCurrent.join(","),
     });
-    router.push(`/builder/results?${params.toString()}`);
+    router.push(`/lure-finder/results?${params.toString()}`);
   };
 
   return (
@@ -47,9 +49,9 @@ export default function BuilderCTA({
         }}
         whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.98 }}
-        aria-label="Show me my bait"
+        aria-label={buttonLabel}
       >
-        Show me my bait
+        {buttonLabel}
       </motion.button>
     </motion.div>
   );

@@ -129,6 +129,8 @@ export async function apiDelete(path: string): Promise<{ status: number; data: u
     credentials: "include",
     headers: await authHeaders(),
   });
+  // 204 No Content has no body - parsing JSON would throw
+  if (res.status === 204) return { status: 204, data: null };
   let data: unknown = null;
   try {
     data = await res.json();

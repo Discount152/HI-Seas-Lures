@@ -8,7 +8,20 @@ import { getDb } from "../db";
 import { getAuthenticatedStaffUser } from "../lib/auth";
 import { getApiBase, resolveProductImageUrl } from "../lib/api-base";
 import { requireBoPermission } from "../middleware/bo-auth";
-import { product, productImage, productTags, productTag, orderItem, order, stockLevel } from "../schema/store";
+import {
+  product,
+  productImage,
+  productTags,
+  productTag,
+  productVariant,
+  productSkuAlias,
+  stockMovement,
+  orderItem,
+  order,
+  stockLevel,
+  wishlist,
+} from "../schema/store";
+import { CATEGORY_BY_SLUG } from "../data/categories";
 import type { Env } from "../env";
 type R2Bucket = { put: (k: string, v: ArrayBuffer, o?: { httpMetadata?: { contentType?: string } }) => Promise<void>; get: (k: string) => Promise<{ body: ReadableStream; httpMetadata?: { contentType?: string } } | null>; delete: (k: string) => Promise<void> };
 
@@ -31,9 +44,21 @@ async function buildProductListWhere(
       or(
         ilike(product.name, `%${q}%`),
         ilike(product.slug, `%${q}%`),
-        ilike(product.description ?? "", `%${q}%`)
+        ilike(product.description ?? "", `%${q}%`),
+        ilike(product.sku ?? "", `%${q}%`)
       )!
     );
+  }
+  const categorySlug = url.searchParams.get("category_slug")?.trim();
+  if (categorySlug) {
+    const cat = CATEGORY_BY_SLUG[categorySlug];
+    if (cat) {
+      const kwConditions = cat.keywords.flatMap((kw) => [
+        ilike(product.name, `%${kw}%`),
+        ilike(product.slug, `%${kw}%`),
+      ]);
+      conditions.push(or(...kwConditions)!);
+    }
   }
   if (isActive === "true") conditions.push(eq(product.isActive, true));
   if (isActive === "false") conditions.push(eq(product.isActive, false));
@@ -125,6 +150,7 @@ export async function getBoProductsList(c: Context<{ Bindings: Env }>) {
         price_cents: p.priceCents,
         is_active: p.isActive,
         is_archived: p.isArchived,
+        marked_for_deletion: p.markedForDeletion ?? false,
         is_published: p.isPublished,
         is_limited_drop: p.isLimitedDrop ?? false,
         limited_drop_released_at: p.limitedDropReleasedAt?.toISOString() ?? null,
@@ -198,6 +224,7 @@ export async function getBoProductDetail(c: Context<{ Bindings: Env }>) {
     price_cents: p.priceCents,
     is_active: p.isActive,
     is_archived: p.isArchived,
+    marked_for_deletion: p.markedForDeletion ?? false,
     is_published: p.isPublished,
     is_limited_drop: p.isLimitedDrop ?? false,
     limited_drop_released_at: p.limitedDropReleasedAt?.toISOString() ?? null,
@@ -248,6 +275,7 @@ async function toProductDetailJson(
     price_cents: p.priceCents,
     is_active: p.isActive,
     is_archived: p.isArchived,
+    marked_for_deletion: (p as { markedForDeletion?: boolean }).markedForDeletion ?? false,
     is_published: p.isPublished,
     is_limited_drop: p.isLimitedDrop ?? false,
     limited_drop_released_at: p.limitedDropReleasedAt?.toISOString() ?? null,

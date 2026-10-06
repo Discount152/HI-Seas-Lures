@@ -1,6 +1,6 @@
 "use client";
 
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 
 export type SummaryKpiCardProps = {
   title: string;
@@ -11,7 +11,6 @@ export type SummaryKpiCardProps = {
   compareLabel?: string;
   headerAction?: React.ReactNode;
   valueSuffix?: React.ReactNode;
-  /** Optional content below the delta line (e.g. breakdown bars) */
   children?: React.ReactNode;
 };
 
@@ -20,35 +19,38 @@ export function SummaryKpiCard({
   subtitle,
   value,
   delta,
-  deltaClassName = "text-gray-500",
+  deltaClassName,
   compareLabel = "vs previous period",
   headerAction,
   valueSuffix,
   children,
 }: SummaryKpiCardProps) {
+  const deltaUp = deltaClassName?.includes("green") || deltaClassName?.includes("emerald") || delta?.startsWith("+");
+  const deltaDown = deltaClassName?.includes("red") || delta?.startsWith("-");
+
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center justify-between">
+        <div className="flex items-start justify-between gap-3">
           <div>
             <CardTitle>{title}</CardTitle>
-            {subtitle != null && <p className="text-xs text-gray-500 mt-0.5">{subtitle}</p>}
+            {subtitle != null ? <CardDescription>{subtitle}</CardDescription> : null}
           </div>
-          {headerAction != null && <div className="flex items-center">{headerAction}</div>}
+          {headerAction}
         </div>
       </CardHeader>
       <CardContent>
-        <div className="text-2xl font-bold text-gray-900 flex items-baseline gap-1">
+        <div className="kpi-value flex items-baseline gap-1">
           {value}
           {valueSuffix}
         </div>
-        {delta != null && (
-          <div className="mt-2 flex items-center gap-1 text-sm">
-            <span className={deltaClassName}>{delta}</span>
-            <span className="text-gray-500">{compareLabel}</span>
+        {delta != null ? (
+          <div className="kpi-row">
+            <span className={`delta ${deltaUp ? "up" : deltaDown ? "down" : ""}`}>{delta}</span>
+            <span className="delta-note">{compareLabel}</span>
           </div>
-        )}
-        {children != null && <div className="mt-4">{children}</div>}
+        ) : null}
+        {children != null ? <div className="mt-4">{children}</div> : null}
       </CardContent>
     </Card>
   );

@@ -5,6 +5,7 @@ import { Search, RefreshCw, Plus, Loader2, Download, ExternalLink, Package, Pack
 import Image from "next/image";
 import Link from "next/link";
 import PageHeader from "@/components/bo/PageHeader";
+import BoKpiMini from "@/components/bo/BoKpiMini";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import StatusPill from "@/components/ui/StatusPill";
@@ -359,7 +360,7 @@ export default function ProductsPage() {
           </div>
           {hasActiveFilters && (
             <div className="mt-3 pt-3 border-t border-gray-100">
-              <button onClick={clearFilters} className="text-xs text-indigo-600 hover:text-indigo-800">
+              <button onClick={clearFilters} className="link-mono">
                 Clear all filters
               </button>
             </div>
@@ -368,40 +369,25 @@ export default function ProductsPage() {
       </Card>
 
       {/* KPIs — Catalog + Phase 3: low-stock */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-4">
-        <Card>
-          <CardHeader><CardTitle className="text-sm">Active (In Stock)</CardTitle></CardHeader>
-          <CardContent><div className="text-2xl font-bold text-gray-900">{summary?.kpis?.active_products ?? "—"}</div></CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle className="text-sm text-amber-600">Out of Stock</CardTitle></CardHeader>
-          <CardContent><div className="text-2xl font-bold text-gray-900">{summary?.kpis?.out_of_stock ?? "—"}</div></CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle className="text-sm">Published</CardTitle></CardHeader>
-          <CardContent><div className="text-2xl font-bold text-gray-900">{summary?.kpis?.published ?? "—"}</div></CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle className="text-sm">Products Sold <span className="font-normal text-gray-400">({range})</span></CardTitle></CardHeader>
-          <CardContent><div className="text-2xl font-bold text-gray-900">{summary?.kpis?.products_sold ?? "—"}</div></CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle className="text-sm">Units Sold <span className="font-normal text-gray-400">({range})</span></CardTitle></CardHeader>
-          <CardContent><div className="text-2xl font-bold text-gray-900">{(summary?.kpis?.units_sold ?? 0).toLocaleString()}</div></CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle className="text-sm">Revenue <span className="font-normal text-gray-400">({range})</span></CardTitle></CardHeader>
-          <CardContent><div className="text-2xl font-bold text-gray-900">{summary?.kpis?.revenue_cents != null ? formatCents(summary.kpis.revenue_cents) : "—"}</div></CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">Low stock</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-gray-900">{summary?.kpis?.low_stock_count ?? "—"}</div>
-            <Link href="/inventory/levels?low_stock=1" className="text-xs text-indigo-600 hover:text-indigo-700 mt-1 inline-block">View in Inventory →</Link>
-          </CardContent>
-        </Card>
+      <div className="kpi-strip">
+        <BoKpiMini label="Active (In Stock)" value={summary?.kpis?.active_products ?? "—"} />
+        <BoKpiMini label="Out of Stock" value={summary?.kpis?.out_of_stock ?? "—"} warn />
+        <BoKpiMini label="Published" value={summary?.kpis?.published ?? "—"} />
+        <BoKpiMini label={`Products Sold (${range})`} value={summary?.kpis?.products_sold ?? "—"} />
+        <BoKpiMini label={`Units Sold (${range})`} value={(summary?.kpis?.units_sold ?? 0).toLocaleString()} />
+        <BoKpiMini
+          label={`Revenue (${range})`}
+          value={summary?.kpis?.revenue_cents != null ? formatCents(summary.kpis.revenue_cents) : "—"}
+        />
+        <BoKpiMini
+          label="Low stock"
+          value={summary?.kpis?.low_stock_count ?? "—"}
+          action={
+            <Link href="/inventory/levels?low_stock=1" className="link">
+              View in Inventory →
+            </Link>
+          }
+        />
       </div>
 
       {/* Range selector */}
@@ -419,8 +405,8 @@ export default function ProductsPage() {
       </div>
 
       {/* Top products */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card>
+      <div className="grid">
+        <Card className="col-6">
           <CardHeader><CardTitle>Top Products by Revenue</CardTitle></CardHeader>
           <CardContent>
             <div className="space-y-2">
@@ -436,7 +422,7 @@ export default function ProductsPage() {
             </div>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="col-6">
           <CardHeader><CardTitle>Top Products by Units Sold</CardTitle></CardHeader>
           <CardContent>
             <div className="space-y-2">
@@ -505,7 +491,7 @@ export default function ProductsPage() {
               description={hasActiveFilters ? "Try clearing some filters to see more results." : undefined}
               action={
                 hasActiveFilters ? (
-                  <button onClick={clearFilters} className="text-sm text-indigo-600 hover:text-indigo-800 font-medium">Clear all filters</button>
+                  <button onClick={clearFilters} className="link-mono">Clear all filters</button>
                 ) : (
                   <PermissionGuard permission="bo.manage_products">
                     <Button variant="primary" size="sm" onClick={openCreate}>
@@ -519,11 +505,9 @@ export default function ProductsPage() {
             <>
               {/* Bulk action bar */}
               {someSelected && (
-                <div className="flex items-center gap-3 px-4 py-2 bg-indigo-50 border border-indigo-200 rounded-lg mb-3">
-                  <span className="text-sm font-medium text-indigo-700">
-                    {selectedIds.size} selected
-                  </span>
-                  <div className="h-4 w-px bg-indigo-200" />
+                <div className="bulkbar">
+                  <span className="lbl">{selectedIds.size} selected</span>
+                  <div className="acts">
                   <PermissionGuard permission="bo.manage_products">
                     <Button
                       variant="secondary"
@@ -555,11 +539,13 @@ export default function ProductsPage() {
                     Export Selected
                   </Button>
                   <button
-                    className="ml-auto text-xs text-indigo-600 hover:text-indigo-800"
+                    type="button"
+                    className="link-mono"
                     onClick={() => setSelectedIds(new Set())}
                   >
                     Clear selection
                   </button>
+                  </div>
                 </div>
               )}
 
@@ -644,9 +630,11 @@ export default function ProductsPage() {
                         </div>
                       </TD>
                       <TD>
-                        <StatusPill tone={product.is_active ? "success" : product.is_archived ? "neutral" : "warn"}>
-                          {product.is_archived ? "Archived" : product.is_active ? "In stock" : "Out of Stock"}
-                        </StatusPill>
+                        <div className="flex flex-col gap-1">
+                          <StatusPill tone={product.is_active ? "success" : product.is_archived ? "neutral" : "warn"}>
+                            {product.is_archived ? "Archived" : product.is_active ? "In stock" : "Out of Stock"}
+                          </StatusPill>
+                        </div>
                       </TD>
                       <TD align="right">{product.units_sold ?? "—"}</TD>
                       <TD align="right" className="font-medium">

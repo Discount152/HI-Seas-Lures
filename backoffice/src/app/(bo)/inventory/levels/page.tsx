@@ -91,7 +91,7 @@ export default function InventoryLevelsPage() {
   };
 
   const toggleFilter = (key: keyof typeof filters, value: boolean) => {
-    setFilters((prev) => ({ ...prev, [key]: prev[key] ? undefined : value }));
+    setFilters((prev) => ({ ...prev, [key]: prev[key] === value ? undefined : value }));
     setPage(1);
   };
 

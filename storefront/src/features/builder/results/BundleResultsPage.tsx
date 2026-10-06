@@ -7,6 +7,9 @@ import AddBundleButton from "./AddBundleButton";
 import Breadcrumbs from "@/components/layout/Breadcrumbs";
 import PageHeroBand from "@/components/layout/PageHeroBand";
 import { Container } from "@/components/ui";
+import { useCopy } from "@/hooks/useCopy";
+
+const LURE_FINDER_HOME = "/lure-finder";
 
 /** Same surface as builder well, without top margin (panel already has padding) */
 const RESULTS_WELL =
@@ -17,6 +20,12 @@ type Props = {
 };
 
 export default function BundleResultsPage({ products }: Props) {
+  const eyebrow = useCopy("builder.hero.eyebrow", "Lure Finder");
+  const title = useCopy("builder.results.title", "Custom bundle for you");
+  const subtitle = useCopy("builder.results.subtitle", "Based on your selections");
+  const breadcrumbLabel = useCopy("builder.results.breadcrumb_label", "Lure Finder");
+  const bundleLabel = useCopy("builder.results.breadcrumb_bundle", "Your bundle");
+
   const [quantities, setQuantities] = useState<Record<number, number>>({});
   const [selectedVariants, setSelectedVariants] = useState<Record<number, number | null>>({});
 
@@ -50,9 +59,9 @@ export default function BundleResultsPage({ products }: Props) {
   return (
     <div className="min-h-screen surface-wash text-slate-900">
       <PageHeroBand
-        eyebrow="Bait Builder"
-        title="Custom bundle for you"
-        subtitle="Based on your selections"
+        eyebrow={eyebrow}
+        title={title}
+        subtitle={subtitle}
         slot="builder_hero"
       />
 
@@ -60,8 +69,8 @@ export default function BundleResultsPage({ products }: Props) {
         <Breadcrumbs
           items={[
             { label: "Home", href: "/" },
-            { label: "Bait Builder", href: "/builder" },
-            { label: "Your bundle" },
+            { label: breadcrumbLabel, href: LURE_FINDER_HOME },
+            { label: bundleLabel },
           ]}
         />
         <div className="rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-6 shadow-[var(--shadow-float)] md:p-8">

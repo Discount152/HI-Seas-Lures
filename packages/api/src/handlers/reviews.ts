@@ -23,7 +23,7 @@ export async function getProductReviews(c: Context<{ Bindings: Env }>) {
   const [p] = await db
     .select()
     .from(product)
-    .where(and(eq(product.slug, slug), eq(product.isArchived, false), eq(product.isPublished, true)));
+    .where(and(eq(product.slug, slug), eq(product.isArchived, false), eq(product.markedForDeletion, false), eq(product.isPublished, true)));
 
   if (!p) {
     return c.json({ error: "Product not found" }, 404);
@@ -118,7 +118,7 @@ export async function postReviewCreate(c: Context<{ Bindings: Env }>) {
     .from(product)
     .where(eq(product.id, p.id))
     .limit(1);
-  if (fullProduct?.isArchived || !fullProduct?.isPublished) {
+  if (fullProduct?.isArchived || fullProduct?.markedForDeletion || !fullProduct?.isPublished) {
     return c.json({ error: "Product not available" }, 400);
   }
 

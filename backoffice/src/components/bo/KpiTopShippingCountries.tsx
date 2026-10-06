@@ -79,7 +79,7 @@ export default function KpiTopShippingCountries() {
         <CardContent>
           <div className="flex flex-col gap-2">
             <span className="text-sm text-red-600">Failed to load</span>
-            <button type="button" onClick={refetch} className="text-sm text-indigo-600 hover:text-indigo-700 font-medium">
+            <button type="button" onClick={refetch} className="link-mono">
               Retry
             </button>
           </div>
@@ -93,7 +93,7 @@ export default function KpiTopShippingCountries() {
       <CardHeader>
         <div className="flex items-center justify-between">
           <CardTitle>Top Shipping Countries</CardTitle>
-          <Link href="/orders" className="text-xs text-indigo-600 hover:text-indigo-700">
+          <Link href="/orders" className="link-mono">
             See Orders
           </Link>
         </div>
@@ -117,11 +117,8 @@ export default function KpiTopShippingCountries() {
                       {c.orders.toLocaleString()} ({pct.toFixed(0)}%)
                     </span>
                   </div>
-                  <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-indigo-500"
-                      style={{ width: `${Math.min(100, pct)}%` }}
-                    />
+                  <div className="bar">
+                    <span style={{ width: `${Math.min(100, pct)}%` }} />
                   </div>
                 </div>
               );

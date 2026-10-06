@@ -8,6 +8,22 @@ export const siteImage = pgTable("bo_site_image", {
   slot: varchar("slot", { length: 80 }).notNull().primaryKey(),
   r2Key: varchar("r2_key", { length: 255 }).notNull(),
   contentType: varchar("content_type", { length: 100 }).default("image/png"),
+  /** CSS object-position for display (e.g. "center 40%", "center top") so images crop correctly */
+  objectPosition: varchar("object_position", { length: 80 }).default("center 50%"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+});
+
+/** bo_stories_block — Stories page content blocks (text, image, video) */
+export const storiesBlock = pgTable("bo_stories_block", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  type: varchar("type", { length: 20 }).notNull(), // 'text' | 'image' | 'video'
+  /** For text: body. For video: embed URL (e.g. YouTube). Empty for image. */
+  content: text("content").default(""),
+  /** For type=image: R2 key. Null for text/video. */
+  r2Key: varchar("r2_key", { length: 255 }),
+  contentType: varchar("content_type", { length: 100 }),
+  sortOrder: integer("sort_order").default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
 });
 
@@ -15,6 +31,21 @@ export const siteImage = pgTable("bo_site_image", {
 export const storefrontCopy = pgTable("bo_storefront_copy", {
   key: varchar("key", { length: 200 }).notNull().primaryKey(),
   value: text("value").default(""),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+});
+
+/** bo_easter_copy — easter egg copy overrides (same keys as storefront copy) */
+export const easterCopy = pgTable("bo_easter_copy", {
+  key: varchar("key", { length: 200 }).notNull().primaryKey(),
+  value: text("value").default(""),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+});
+
+/** bo_easter_splash — single-row splash config; image from site image slot easter_splash */
+export const easterSplash = pgTable("bo_easter_splash", {
+  id: integer("id").primaryKey().default(1),
+  message: text("message").default(""),
+  durationSeconds: integer("duration_seconds").default(6),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
 });
 

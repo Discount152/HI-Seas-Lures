@@ -8,6 +8,8 @@ import { getDb } from "../db";
 import { getAuthenticatedStaffUser } from "../lib/auth";
 import { companySettings, storefrontCopy } from "../schema/bo";
 import { getAllDefaults } from "../data/storefront-copy-defaults";
+import { applyNavCopyAliases } from "../lib/nav-copy-aliases";
+import { applySupportCopyAliases } from "../lib/support-copy-aliases";
 import type { Env } from "../env";
 
 export async function getBoRegions(c: Context<{ Bindings: Env }>) {
@@ -112,9 +114,8 @@ export async function getBoStorefrontCopy(c: Context<{ Bindings: Env }>) {
 
   const url = new URL(c.req.url);
   const area = url.searchParams.get("area")?.trim() || null;
-  const locale = url.searchParams.get("locale")?.trim() || "en";
 
-  const merged = { ...getAllDefaults(locale) };
+  const merged = { ...getAllDefaults() };
 
   const db = getDb(c.env.DATABASE_URL);
   const overrides = area
@@ -127,6 +128,9 @@ export async function getBoStorefrontCopy(c: Context<{ Bindings: Env }>) {
   for (const row of overrides) {
     merged[row.key] = row.value ?? "";
   }
+  const overrideKeySet = new Set(overrides.map((row) => row.key));
+  applyNavCopyAliases(merged, overrideKeySet);
+  applySupportCopyAliases(merged, overrideKeySet);
 
   return c.json(merged);
 }
@@ -152,32 +156,39 @@ export async function patchBoStorefrontCopy(c: Context<{ Bindings: Env }>) {
     return c.json({ detail: "Provide 'key' and 'value' or 'updates'" }, 400);
   }
 
-  const db = getDb(c.env.DATABASE_URL);
-  for (const [k, v] of Object.entries(updates)) {
-    const key = String(k).trim().slice(0, 200);
-    if (!key) continue;
-    await db
-      .insert(storefrontCopy)
-      .values({ key, value: String(v ?? ""), updatedAt: new Date() })
-      .onConflictDoUpdate({
-        target: storefrontCopy.key,
-        set: { value: String(v ?? ""), updatedAt: new Date() },
-      });
-  }
+  try {
+    const db = getDb(c.env.DATABASE_URL);
+    for (const [k, v] of Object.entries(updates)) {
+      const key = String(k).trim().slice(0, 200);
+      if (!key) continue;
+      await db
+        .insert(storefrontCopy)
+        .values({ key, value: String(v ?? ""), updatedAt: new Date() })
+        .onConflictDoUpdate({
+          target: storefrontCopy.key,
+          set: { value: String(v ?? ""), updatedAt: new Date() },
+        });
+    }
 
-  const url = new URL(c.req.url);
-  const area = url.searchParams.get("area")?.trim() || null;
-  const locale = url.searchParams.get("locale")?.trim() || "en";
-  const merged = { ...getAllDefaults(locale) };
-  const overrides = area
-    ? await db
-        .select()
-        .from(storefrontCopy)
-        .where(like(storefrontCopy.key, `${area}.%`))
-    : await db.select().from(storefrontCopy);
-  for (const row of overrides) {
-    merged[row.key] = row.value ?? "";
-  }
+    const url = new URL(c.req.url);
+    const area = url.searchParams.get("area")?.trim() || null;
+    const merged = { ...getAllDefaults() };
+    const overrides = area
+      ? await db
+          .select()
+          .from(storefrontCopy)
+          .where(like(storefrontCopy.key, `${area}.%`))
+      : await db.select().from(storefrontCopy);
+    for (const row of overrides) {
+      merged[row.key] = row.value ?? "";
+    }
+    const patchOverrideKeys = new Set(overrides.map((row) => row.key));
+    applyNavCopyAliases(merged, patchOverrideKeys);
+    applySupportCopyAliases(merged, patchOverrideKeys);
 
-  return c.json(merged);
+    return c.json(merged);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Database error";
+    return c.json({ detail: message }, 500);
+  }
 }

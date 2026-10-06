@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import type { Product } from "@/lib/api";
+import FormattedCopy from "@/components/FormattedCopy";
 import { useCopy } from "@/hooks/useCopy";
 import ProductImageRotator, { ROTATOR_AUTOPLAY_MS } from "./ProductImageRotator";
 
@@ -113,7 +114,7 @@ function HighlightCard({
               {highlight.title}
             </h3>
           </Link>
-          <p className="text-sm text-slate-600">{highlight.description}</p>
+          <FormattedCopy content={highlight.description} className="text-sm text-slate-600" />
         </div>
         <div className="mt-auto">
           {highlight.buttonHref ? (
@@ -160,7 +161,7 @@ function HighlightsModal({ onClose }: { onClose: () => void }) {
         </div>
         <div className="space-y-4">
           <h3 className="text-xl font-semibold text-slate-900">{title}</h3>
-          <p className="text-sm text-slate-600">{body}</p>
+          <FormattedCopy content={body} className="text-sm text-slate-600" />
           <form className="mt-6 space-y-4">
             <div className="space-y-1 text-left">
               <label htmlFor="limited-email" className="block text-sm font-medium text-slate-700">

@@ -6,9 +6,15 @@ import { useLanguage } from "@/contexts/LanguageContext";
 
 const CopyContext = createContext<StorefrontCopyMap | null>(null);
 
-export function CopyProvider({ children }: { children: ReactNode }) {
+export function CopyProvider({
+  children,
+  initialCopy,
+}: {
+  children: ReactNode;
+  initialCopy?: StorefrontCopyMap;
+}) {
   const { locale, hydrated } = useLanguage();
-  const [copy, setCopy] = useState<StorefrontCopyMap>({});
+  const [copy, setCopy] = useState<StorefrontCopyMap>(initialCopy ?? {});
 
   useEffect(() => {
     if (!hydrated) return;

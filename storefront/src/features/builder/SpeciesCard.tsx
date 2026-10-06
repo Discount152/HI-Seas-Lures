@@ -9,9 +9,10 @@ type Props = {
   name: string;
   selected: boolean;
   onToggle: () => void;
+  imageUrl?: string | null;
 };
 
-export default function SpeciesCard({ id, name, selected, onToggle }: Props) {
+export default function SpeciesCard({ id, name, selected, onToggle, imageUrl }: Props) {
   return (
     <motion.button
       onClick={onToggle}
@@ -30,18 +31,15 @@ export default function SpeciesCard({ id, name, selected, onToggle }: Props) {
         )}
       >
         <div className="flex flex-col items-center gap-2">
-          {/* Placeholder for image - to be added later */}
-          <div className="w-16 h-16 rounded-lg bg-slate-100 border border-slate-200/70 flex items-center justify-center">
-            <svg
-              className="w-8 h-8 text-slate-500"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1}
-            >
-              <path d="M12 2L2 7l10 5 10-5-10-5z" />
-              <path d="M2 17l10 5 10-5" />
-            </svg>
+          <div className="w-16 h-16 rounded-lg bg-slate-100 border border-slate-200/70 flex items-center justify-center overflow-hidden">
+            {imageUrl ? (
+              <img src={imageUrl} alt={name} className="w-full h-full object-cover" />
+            ) : (
+              <svg className="w-8 h-8 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1}>
+                <path d="M12 2L2 7l10 5 10-5-10-5z" />
+                <path d="M2 17l10 5 10-5" />
+              </svg>
+            )}
           </div>
           <span className="text-sm font-medium text-center">{name}</span>
         </div>

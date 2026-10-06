@@ -4,10 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "pnpm db:migrate && wrangler dev",
     "deploy": "wrangler deploy",
     "db:generate": "drizzle-kit generate",
     "db:push": "env-cmd -f .dev.vars drizzle-kit push",
+    "db:migrate": "env-cmd -f .dev.vars node scripts/run-migrations.js",
     "db:studio": "drizzle-kit studio",
     "test": "vitest run",
     "test:watch": "vitest"

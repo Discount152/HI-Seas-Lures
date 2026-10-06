@@ -1,36 +1,37 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# HI Seas Lures — Storefront
 
-## Getting Started
+Unified Next.js app: **public storefront** + **staff back office at `/bo`**.
 
-First, run the development server:
+## Dev
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```powershell
+cd packages/api && pnpm dev    # http://localhost:8787
+cd storefront && pnpm dev        # http://localhost:3001
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Staff: **http://localhost:3001/bo/login**
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+`.env.local`:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- `NEXT_PUBLIC_API_URL=http://localhost:8787`
+- `AUTH_SECRET=` (match `packages/api/.dev.vars`)
 
-## Learn More
+Or from repo root: `.\start_project.ps1 -SkipMigrate`
 
-To learn more about Next.js, take a look at the following resources:
+## Scripts
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Command | Purpose |
+|---------|---------|
+| `pnpm dev` | Dev server (port 3001) |
+| `pnpm build` | Production build |
+| `pnpm lint` | ESLint |
+| `pnpm deploy` | Cloudflare Workers (OpenNext) |
+| `pnpm test:e2e` | Playwright smoke tests for `/bo` |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## AtlasFront
 
-## Deploy on Vercel
+`@atlasfront/core` is linked from `F:/Frameworks/AtlasFront` for shared CSS/tokens. Adjust the link in `package.json` on machines where that path differs.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Legacy
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The standalone `backoffice/` app is deprecated. Do not deploy it for new environments.

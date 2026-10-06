@@ -4,7 +4,7 @@
 
 DATABASE_URL=postgresql://user:password@host/database?sslmode=require
 AUTH_SECRET=7362273a15da4cafe6ec7f6297dafe6d23331fbba26a2053300a93a4ad90be58
-CORS_ORIGINS=http://localhost:3000,http://localhost:3001
+CORS_ORIGINS=http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001
 
 # Allow add-to-cart when out of stock (REQUIRED for testing - products may have no StockLevel)
 ALLOW_ADD_OUT_OF_STOCK=true

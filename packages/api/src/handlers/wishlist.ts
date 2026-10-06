@@ -34,6 +34,7 @@ export async function getWishlist(c: Context<{ Bindings: Env }>) {
         and(
           eq(product.id, w.productId),
           eq(product.isArchived, false),
+          eq(product.markedForDeletion, false),
           eq(product.isPublished, true)
         )
       )
@@ -64,6 +65,7 @@ export async function postWishlistAdd(c: Context<{ Bindings: Env }>) {
       and(
         eq(product.id, productId),
         eq(product.isArchived, false),
+        eq(product.markedForDeletion, false),
         eq(product.isPublished, true)
       )
     )

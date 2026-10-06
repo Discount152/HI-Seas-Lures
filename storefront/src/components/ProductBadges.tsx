@@ -9,7 +9,8 @@ const limitedClasses =
 
 /** Shared "Out of stock" badge for product cards and PDP. Parent positions it (e.g. absolute left-3 top-3). */
 export function OutOfStockBadge({ className }: { className?: string }) {
-  return <span className={className ?? outOfStockClasses}>Out of stock</span>;
+  const label = useCopy("home.product.out_of_stock", "Out of stock");
+  return <span className={className ?? outOfStockClasses}>{label}</span>;
 }
 
 /** Shared "Limited" badge for limited-drop products. Shown even when out of stock. Parent positions it. */

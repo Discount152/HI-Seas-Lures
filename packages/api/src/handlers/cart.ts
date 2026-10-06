@@ -9,12 +9,20 @@ import { product, productImage, productVariant, stockLevel, order } from "../sch
 import {
   getCartFromCookie,
   setCartCookie,
+  getCouponFromCookie,
+  setCouponCookie,
+  clearCouponCookie,
   addToCartDict,
   setCartDictQty,
   removeFromCartDict,
   parseCartKey,
   type CartDict,
 } from "../lib/cart-cookie";
+import {
+  findValidPromotionByCode,
+  isProductEligibleForPromotion,
+  calculatePromotionDiscount,
+} from "../lib/promotion-eligibility";
 import { getApiBase, resolveProductImageUrl } from "../lib/api-base";
 import type { Env } from "../env";
 
@@ -60,18 +68,23 @@ async function buildCartData(
   free_shipping_remaining_cents: number | null;
   free_shipping_remaining_formatted: string | null;
   free_shipping_threshold_cents: number;
+  discount_cents?: number;
+  applied_coupon_code?: string | null;
 }> {
+  const emptyResult = {
+    items: [],
+    item_count: 0,
+    subtotal_cents: 0,
+    subtotal_formatted: formatCents(0),
+    total_weight_grams: 0,
+    free_shipping_remaining_cents: FREE_SHIPPING_THRESHOLD_CENTS,
+    free_shipping_remaining_formatted: formatCents(FREE_SHIPPING_THRESHOLD_CENTS),
+    free_shipping_threshold_cents: FREE_SHIPPING_THRESHOLD_CENTS,
+    discount_cents: 0,
+    applied_coupon_code: null as string | null,
+  };
   if (Object.keys(cart).length === 0) {
-    return {
-      items: [],
-      item_count: 0,
-      subtotal_cents: 0,
-      subtotal_formatted: formatCents(0),
-      total_weight_grams: 0,
-      free_shipping_remaining_cents: FREE_SHIPPING_THRESHOLD_CENTS,
-      free_shipping_remaining_formatted: formatCents(FREE_SHIPPING_THRESHOLD_CENTS),
-      free_shipping_threshold_cents: FREE_SHIPPING_THRESHOLD_CENTS,
-    };
+    return emptyResult;
   }
 
   const productIds = new Set<number>();
@@ -90,6 +103,7 @@ async function buildCartData(
       and(
         inArray(product.id, [...productIds]),
         eq(product.isArchived, false),
+        eq(product.markedForDeletion, false),
         eq(product.isPublished, true)
       )
     );
@@ -186,6 +200,21 @@ async function buildCartData(
   }
 
   const remaining = freeShippingRemaining(subtotalCents);
+
+  let discountCents = 0;
+  let appliedCouponCode: string | null = null;
+  const couponCode = getCouponFromCookie(c.req.header("Cookie"));
+  if (couponCode) {
+    const promo = await findValidPromotionByCode(c as Context<{ Bindings: Env }>, couponCode);
+    if (promo) {
+      const eligibleLines = items
+        .filter((i) => isProductEligibleForPromotion(i.id, i.name, i.slug, promo))
+        .map((i) => ({ productId: i.id, productName: i.name, productSlug: i.slug, lineTotalCents: i.line_total_cents }));
+      discountCents = calculatePromotionDiscount(eligibleLines, promo);
+      appliedCouponCode = promo.code ?? couponCode;
+    }
+  }
+
   return {
     items,
     item_count: items.reduce((s, i) => s + i.quantity, 0),
@@ -195,6 +224,8 @@ async function buildCartData(
     free_shipping_remaining_cents: remaining,
     free_shipping_remaining_formatted: remaining != null ? formatCents(remaining) : null,
     free_shipping_threshold_cents: FREE_SHIPPING_THRESHOLD_CENTS,
+    discount_cents: discountCents,
+    applied_coupon_code: appliedCouponCode,
   };
 }
 
@@ -232,7 +263,7 @@ export async function postCartAdd(c: Context<{ Bindings: Env }>) {
     .select()
     .from(product)
     .where(
-      and(eq(product.id, productId), eq(product.isArchived, false), eq(product.isPublished, true))
+      and(eq(product.id, productId), eq(product.isArchived, false), eq(product.markedForDeletion, false), eq(product.isPublished, true))
     );
 
   if (!p) return c.json({ error: "This product is no longer available." }, 400);
@@ -272,7 +303,7 @@ export async function postCartUpdate(c: Context<{ Bindings: Env }>) {
     .select()
     .from(product)
     .where(
-      and(eq(product.id, productId), eq(product.isArchived, false), eq(product.isPublished, true))
+      and(eq(product.id, productId), eq(product.isArchived, false), eq(product.markedForDeletion, false), eq(product.isPublished, true))
     );
 
   if (!p) return c.json({ error: "This product is no longer available." }, 400);
@@ -321,7 +352,7 @@ export async function postApplyCoupon(c: Context<{ Bindings: Env }>) {
   } catch {
     body = {};
   }
-  const code = (body.code ?? "").trim().toUpperCase();
+  const code = (body.code ?? "").trim();
   if (!code) return c.json({ error: "Code is required" }, 400);
 
   const cookie = c.req.header("Cookie");
@@ -331,11 +362,26 @@ export async function postApplyCoupon(c: Context<{ Bindings: Env }>) {
     return c.json({ error: "Cart is empty" }, 400);
   }
 
-  // TODO: PromoCode schema + lookup. For now stub.
-  return c.json({ error: "Invalid or expired code" }, 400);
+  const promo = await findValidPromotionByCode(c, code);
+  if (!promo) {
+    return c.json({ error: "Invalid or expired code" }, 400);
+  }
+
+  const eligibleLines = (data.items ?? [])
+    .filter((i) => isProductEligibleForPromotion(i.id, i.name, i.slug, promo))
+    .map((i) => ({ productId: i.id, productName: i.name, productSlug: i.slug, lineTotalCents: i.line_total_cents }));
+  const discountCents = calculatePromotionDiscount(eligibleLines, promo);
+
+  c.header("Set-Cookie", setCouponCookie(code.toUpperCase()));
+  return c.json({
+    success: true,
+    code: promo.code ?? code.toUpperCase(),
+    discountCents,
+  });
 }
 
 export async function postRemoveCoupon(c: Context) {
+  c.header("Set-Cookie", clearCouponCookie());
   return c.json({ success: true });
 }
 
@@ -362,6 +408,7 @@ export async function postClearAfterPaid(c: Context<{ Bindings: Env }>) {
   }
 
   setCartResponse(c, {});
+  c.res.headers.append("Set-Cookie", clearCouponCookie());
   return c.json({ success: true });
 }
 

@@ -57,6 +57,7 @@ export async function getBuilderResults(c: Context<{ Bindings: Env }>) {
     .where(
       and(
         eq(product.isArchived, false),
+        eq(product.markedForDeletion, false),
         eq(product.isPublished, true),
         inArray(productTags.producttagId, tagIds)
       )
@@ -80,7 +81,7 @@ export async function getBuilderResults(c: Context<{ Bindings: Env }>) {
   const products = await db
     .select()
     .from(product)
-    .where(and(inArray(product.id, ids), eq(product.isArchived, false), eq(product.isPublished, true)))
+    .where(and(inArray(product.id, ids), eq(product.isArchived, false), eq(product.markedForDeletion, false), eq(product.isPublished, true)))
     .orderBy(desc(product.createdAt))
     .limit(PER_PAGE + 1)
     .offset(offset);

@@ -413,7 +413,8 @@ export async function postBoOrdersBulkStatus(c: Context<{ Bindings: Env }>) {
   if (orderIds.length === 0) {
     return c.json({ error: "order_ids must be a non-empty array" }, 400);
   }
-  if (!status || !["pending", "paid", "failed"].includes(status)) {
+  const allowedStatuses = ["pending", "paid", "failed", "fulfilled", "shipped", "delivered"];
+  if (!status || !allowedStatuses.includes(status)) {
     return c.json({ error: "Invalid status" }, 400);
   }
 

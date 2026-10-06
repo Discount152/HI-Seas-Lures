@@ -14,6 +14,8 @@
   ],
   "vars": {
     "NEXT_PUBLIC_API_URL": "https://api.hi-seaslures.com",
+    "NEXT_PUBLIC_BACKOFFICE_URL": "https://hi-seaslures.com/bo",
+    "NEXT_PUBLIC_STOREFRONT_URL": "https://hi-seaslures.com",
     "NEXT_PUBLIC_STRIPE_PUBLIC_KEY": "pk_test_51SveCWIX2OYBZw3FQE89sWN5ibmnJuoL1vKVYJoCWhinw5E2dGbFcAaY5CzdZsUrk7puiHqDW7n3csSb8nK3kNhi00kXqUrugp",
     "AUTH_TRUST_HOST": "true"
   },

@@ -23,7 +23,7 @@ export default function CategoryIndexPage() {
       <PageHeroBand
         title="Categories"
         subtitle="Browse by category"
-        slot="shop_hero"
+        slot="categories_hero"
         imageClassName="object-[center_45%]"
       />
 

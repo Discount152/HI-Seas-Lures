@@ -28,7 +28,7 @@ export async function getSearch(c: Context<{ Bindings: Env }>) {
   }
 
   const db = getDb(c.env.DATABASE_URL);
-  const baseWhere = and(eq(product.isArchived, false), eq(product.isPublished, true));
+  const baseWhere = and(eq(product.isArchived, false), eq(product.markedForDeletion, false), eq(product.isPublished, true));
 
   // Exact match
   const slugified = slugify(q);
@@ -113,7 +113,7 @@ export async function getSearchSuggest(c: Context<{ Bindings: Env }>) {
   let products = await db
     .select({ slug: product.slug, name: product.name })
     .from(product)
-    .where(and(eq(product.isArchived, false), eq(product.isPublished, true)))
+    .where(and(eq(product.isArchived, false), eq(product.markedForDeletion, false), eq(product.isPublished, true)))
     .orderBy(product.name);
 
   for (const t of tokens) {

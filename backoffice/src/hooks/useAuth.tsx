@@ -1,8 +1,16 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, type ReactNode } from "react";
 import { useSession, signIn as authSignIn, signOut as authSignOut } from "next-auth/react";
 import { setAuthTokenGetter } from "@/lib/api";
+
+export const BO_API_TOKEN_KEY = "hi_seas_bo_api_token";
+
+function getStoredToken(): string | null {
+  if (typeof window === "undefined") return null;
+  const t = localStorage.getItem(BO_API_TOKEN_KEY);
+  return t && t.length > 0 ? t : null;
+}
 
 type AuthContextType = {
   loading: boolean;
@@ -15,11 +23,24 @@ const AuthContext = createContext<AuthContextType | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { data: session, status } = useSession();
   const loading = status === "loading";
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
 
   useEffect(() => {
-    const token = (session as { apiToken?: string })?.apiToken ?? null;
-    setAuthTokenGetter(() => Promise.resolve(token));
+    const getter = (): Promise<string | null> => {
+      const fromSession = (sessionRef.current as { apiToken?: string } | undefined)?.apiToken;
+      if (fromSession) return Promise.resolve(fromSession);
+      return Promise.resolve(getStoredToken());
+    };
+    setAuthTokenGetter(getter);
     return () => setAuthTokenGetter(null);
+  }, []);
+
+  useEffect(() => {
+    const token = (session as { apiToken?: string })?.apiToken;
+    if (token && typeof window !== "undefined") {
+      localStorage.setItem(BO_API_TOKEN_KEY, token);
+    }
   }, [session]);
 
   const login = useCallback(async (email: string, password: string) => {
@@ -29,6 +50,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    if (typeof window !== "undefined") {
+      localStorage.removeItem(BO_API_TOKEN_KEY);
+    }
     await authSignOut({ redirect: false });
   }, []);
 

@@ -69,6 +69,7 @@ export async function postSubscriptionCreate(c: Context<{ Bindings: Env }>) {
       and(
         eq(product.id, productId),
         eq(product.isArchived, false),
+        eq(product.markedForDeletion, false),
         eq(product.isPublished, true),
         eq(product.isSubscription, true)
       )

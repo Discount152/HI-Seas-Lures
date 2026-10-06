@@ -1,71 +1,50 @@
 "use client";
 
+import Image from "next/image";
+import Link from "next/link";
 import { useCopy } from "@/hooks/useCopy";
 import { useSiteImages } from "@/contexts/SiteImagesContext";
 
-const DEFAULT_BULLETS = [
-  "Ultra-responsive tail action that stays lively in cold water",
-  "Reinforced plastic formula built for repeated strikes",
-  "Proven colorways tuned for Benelux predators",
-];
-
 export default function ValueSection() {
-  const { getSiteImageUrl } = useSiteImages();
-  const eyebrow = useCopy("home.value_section.eyebrow", "Developed off the Kona coast");
-  const heading = useCopy("home.value_section.heading", "Designed to trigger decisive strikes.");
-  const body = useCopy(
-    "home.value_section.body",
-    "Every HI Seas lure is tank-tested, scent-loaded, and field-proven before it ships. From resin colorways to hook channels, we obsess over details that convert curious follows into committed takes."
+  const { getSiteImageUrl, getSiteImageObjectPosition } = useSiteImages();
+  const storyImage = getSiteImageUrl("value_section_banner");
+  const storyImagePosition = getSiteImageObjectPosition("value_section_banner");
+  const eyebrow = useCopy("home.value_section.eyebrow", "Our story");
+  const heading = useCopy(
+    "home.value_section.heading",
+    '"Every pattern gets swim-tested off the boat before it earns a spot in the shop."'
   );
-  const bulletsRaw = useCopy("home.value_section.bullets", DEFAULT_BULLETS.join("\n"));
-  const bullets = bulletsRaw
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const displayBullets = bullets.length > 0 ? bullets : DEFAULT_BULLETS;
-  const cta = useCopy("home.value_section.cta", "Explore our process");
+  const body = useCopy("home.value_section.body", "The HI Seas crew, Kona");
+  const cta = useCopy("home.value_section.cta", "Read the story");
 
   return (
-    <section className="bg-slate-950">
-      <div className="grid gap-12 px-6 py-20 md:grid-cols-2 md:py-28 items-center text-white">
-        <div className="relative overflow-hidden rounded-3xl border border-white/10 shadow-[0_40px_80px_-40px_rgba(14,23,43,0.8)]">
-          <img
-            src={getSiteImageUrl("value_section_banner")}
-            alt="Underwater perspective of bait approaching predator fish"
-            className="h-full w-full object-cover"
-            loading="lazy"
+    <section className="relative isolate overflow-hidden bg-[var(--sea-950)] px-6 py-24 text-center text-white sm:py-32 lg:px-8">
+      <div className="absolute inset-0 -z-20">
+        {storyImage ? (
+          <Image
+            src={storyImage}
+            alt=""
+            fill
+            className="object-cover opacity-35"
+            style={{ objectPosition: storyImagePosition }}
+            sizes="100vw"
           />
-          <div className="absolute inset-0 bg-gradient-to-tr from-slate-950/60 via-slate-900/10 to-transparent" />
-        </div>
-
-        <div className="space-y-6">
-          <p className="text-xs uppercase tracking-[0.35em] text-white/60">
-            {eyebrow}
-          </p>
-          <h2 className="text-3xl sm:text-4xl font-semibold leading-tight">
-            {heading}
-          </h2>
-          <p className="text-slate-300 text-sm sm:text-base">
-            {body}
-          </p>
-          <ul className="space-y-3 text-sm text-slate-200">
-            {displayBullets.map((item) => (
-              <li key={item} className="flex items-start gap-3">
-                <span className="mt-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300">
-                  ✓
-                </span>
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
-
-          <a
-            href="/about"
-            className="inline-flex items-center justify-center rounded-full bg-white px-6 py-3 text-sm font-semibold text-slate-900 transition hover:bg-white/90"
-          >
-            {cta}
-          </a>
-        </div>
+        ) : (
+          <div className="h-full w-full bg-[radial-gradient(circle_at_52%_0%,rgba(45,212,191,0.18),transparent_36%),linear-gradient(145deg,#06202b,#0a2a37_50%,#0f766e)]" />
+        )}
+      </div>
+      <div className="absolute inset-0 -z-10 bg-[linear-gradient(to_bottom,rgba(6,32,43,0.82),rgba(6,32,43,0.92))]" />
+      <div className="mx-auto max-w-3xl">
+        <p className="text-[0.68rem] font-bold uppercase tracking-[0.34em] text-[var(--teal)]">{eyebrow}</p>
+        <h2 className="hs-display mt-6 text-balance text-3xl font-medium leading-tight tracking-normal sm:text-5xl">
+          {heading}
+        </h2>
+        <p className="mt-8 text-xs font-extrabold uppercase tracking-[0.22em] text-[var(--teal)]">
+          {body}
+        </p>
+        <Link href="/about" className="hs-btn hs-btn-ghost-light mt-10">
+          {cta}
+        </Link>
       </div>
     </section>
   );

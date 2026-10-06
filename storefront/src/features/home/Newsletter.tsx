@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import FormattedCopy from "@/components/FormattedCopy";
 import { useCopy } from "@/hooks/useCopy";
 import { subscribeNewsletter } from "@/lib/api";
 
@@ -47,9 +48,7 @@ export default function Newsletter() {
         <h2 className="text-3xl sm:text-4xl font-semibold text-slate-900">
           {heading}
         </h2>
-        <p className="text-slate-600 text-sm sm:text-base max-w-2xl mx-auto">
-          {body}
-        </p>
+        <FormattedCopy content={body} className="text-slate-600 text-sm sm:text-base max-w-2xl mx-auto" />
         <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-3 justify-center pt-4">
           <input
             type="email"

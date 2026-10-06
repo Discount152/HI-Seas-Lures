@@ -3,11 +3,17 @@
 import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { loginUrl } from "@/lib/urls";
 import { useAuth } from "@/hooks/useAuth";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import EmergencyAdminLink from "@/components/bo/EmergencyAdminLink";
+
+function safeNextPath(raw: string | null): string {
+  if (!raw) return "/dashboard";
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes(":")) return "/dashboard";
+  return trimmed;
+}
 
 function WorkersLoginForm() {
   const [email, setEmail] = useState("");
@@ -17,7 +23,7 @@ function WorkersLoginForm() {
   const { login } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = searchParams.get("next") ?? "/dashboard";
+  const nextPath = safeNextPath(searchParams.get("next"));
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -28,7 +34,12 @@ function WorkersLoginForm() {
       router.push(nextPath);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed");
+      const message = err instanceof Error ? err.message : "Login failed";
+      setError(
+        message === "Configuration"
+          ? "Cannot reach the API. Start it first: cd packages/api && pnpm dev"
+          : message
+      );
     } finally {
       setLoading(false);
     }

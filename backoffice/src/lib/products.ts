@@ -15,6 +15,7 @@ export type ProductListItem = {
   price_cents: number;
   is_active: boolean;
   is_archived: boolean;
+  marked_for_deletion?: boolean;
   is_published: boolean;
   is_limited_drop: boolean;
   limited_drop_released_at?: string | null;
@@ -43,6 +44,7 @@ export type ProductDetail = {
   price_cents: number;
   is_active: boolean;
   is_archived: boolean;
+  marked_for_deletion?: boolean;
   is_published: boolean;
   is_limited_drop: boolean;
   limited_drop_released_at?: string | null;
@@ -89,6 +91,7 @@ export type ListProductsParams = {
   is_published?: string;
   archived?: string;
   tag?: string;
+  category_slug?: string;
   page?: number;
   page_size?: number;
   ordering?: string;
@@ -112,6 +115,7 @@ export async function listProducts(
       is_published: params.is_published,
       archived: params.archived,
       tag: params.tag,
+      category_slug: params.category_slug,
       page: params.page,
       page_size: params.page_size,
       ordering: params.ordering,

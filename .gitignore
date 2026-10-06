@@ -6,6 +6,7 @@
 *.pem
 *.key
 node_modules/
+.pnpm-store/
 .next/
 coverage/
 
@@ -55,3 +56,11 @@ HANDOFF_PACKET.txt
 htmlcov/
 .pytest_cache/
 .tox/
+storefront/playwright-report/
+storefront/test-results/
+
+# Local design dumps / scratch (not part of the app)
+ec767bae-4a26-472a-b8d6-2a5826d78da7/
+broken-hi-seas-homepage-regression.patch
+cursor-homepage-diff.txt
+packages/api/scripts/_tmp-seed-verify.mjs

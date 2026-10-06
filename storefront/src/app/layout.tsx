@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
 import { SessionProvider } from "next-auth/react";
 import "./globals.css";
 import { CartProvider } from "@/hooks/useCart";
@@ -9,42 +8,55 @@ import { CurrencyProvider } from "@/contexts/CurrencyContext";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import { SiteImagesProvider } from "@/contexts/SiteImagesContext";
 import { CopyProvider } from "@/hooks/useCopy";
-import Navbar from "@/components/Navbar";
+import { GlobalNavbar, GlobalFooter } from "@/components/RouteChrome";
 import CartDrawer from "@/components/CartDrawer";
-import Footer from "@/components/Footer";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { SwrProvider } from "@/components/SwrProvider";
-
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
+import { fetchConfig, fetchStorefrontCopy } from "@/lib/api";
 
 export const metadata: Metadata = {
   title: "HI Seas Lures",
   description: "Hawaiian design, global success. Premium soft plastic baits for Benelux waters.",
 };
 
-export default function RootLayout({
+async function loadShellData() {
+  try {
+    const [copy, config] = await Promise.all([
+      fetchStorefrontCopy({ locale: "en" }),
+      fetchConfig(),
+    ]);
+    return { copy, siteImages: config.site_images };
+  } catch (err) {
+    console.error("[layout] shell data fetch failed:", err);
+    return { copy: {}, siteImages: undefined };
+  }
+}
+
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const { copy, siteImages } = await loadShellData();
+
   return (
     <html lang="en">
-      <body className={`${inter.variable} font-sans bg-white text-slate-900 min-h-screen flex flex-col`}>
+      <body className="font-sans bg-white text-slate-900 min-h-screen flex flex-col">
         <ErrorBoundary>
           <SessionProvider>
             <SwrProvider>
               <AuthProvider>
               <CurrencyProvider>
-                <SiteImagesProvider>
+                <SiteImagesProvider initialSiteImages={siteImages}>
                 <LanguageProvider>
                   <WishlistProvider>
-                    <CopyProvider>
+                    <CopyProvider initialCopy={copy}>
                       <CartProvider>
-                        <Navbar />
+                        <GlobalNavbar />
                         <main className="min-h-[60vh] flex flex-col flex-1">
                           {children}
                         </main>
-                        <Footer />
+                        <GlobalFooter />
                         <CartDrawer />
                       </CartProvider>
                     </CopyProvider>

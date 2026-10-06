@@ -27,6 +27,7 @@ export const product = pgTable("store_product", {
   image: varchar("image", { length: 100 }),
   isActive: boolean("is_active").default(true),
   isArchived: boolean("is_archived").default(false),
+  markedForDeletion: boolean("marked_for_deletion").default(false),
   isPublished: boolean("is_published").default(false),
   isLimitedDrop: boolean("is_limited_drop").default(false),
   limitedDropReleasedAt: timestamp("limited_drop_released_at", { withTimezone: true }),
@@ -136,6 +137,7 @@ export const order = pgTable("store_order", {
   customerVatId: varchar("customer_vat_id", { length: 32 }),
   simplifiedInvoice: boolean("simplified_invoice").default(false),
   stripePaymentIntentId: varchar("stripe_payment_intent_id", { length: 255 }),
+  isTest: boolean("is_test").default(false),
 });
 
 export const orderItem = pgTable("store_orderitem", {
@@ -210,6 +212,35 @@ export const subscription = pgTable("store_subscription", {
   status: varchar("status", { length: 20 }).default("active"),
   quantity: integer("quantity").default(1),
   currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+});
+
+export const userNotification = pgTable("store_usernotification", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  userId: integer("user_id").notNull(),
+  type: varchar("type", { length: 50 }).notNull(),
+  message: text("message").default(""),
+  payload: text("payload"),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
+/** store_promotion — promotions/discounts with scope (all, categories, custom group) */
+export const promotion = pgTable("store_promotion", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  name: varchar("name", { length: 200 }).notNull(),
+  code: varchar("code", { length: 32 }),
+  type: varchar("type", { length: 32 }).notNull(), // percentage_discount | fixed_amount | free_shipping
+  percentage: integer("percentage").default(0),
+  amountCents: integer("amount_cents").default(0),
+  startDate: date("start_date").notNull(),
+  endDate: date("end_date").notNull(),
+  isActive: boolean("is_active").default(true),
+  scopeType: varchar("scope_type", { length: 32 }).notNull(), // all | categories | custom_group
+  categorySlugs: text("category_slugs"), // JSON array when scope_type=categories
+  customGroupName: varchar("custom_group_name", { length: 200 }),
+  productIds: text("product_ids"), // JSON array of product IDs
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
 });

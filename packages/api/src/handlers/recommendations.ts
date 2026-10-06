@@ -31,6 +31,7 @@ function getRelatedProducts(
 
   const baseWhere = and(
     eq(product.isArchived, false),
+    eq(product.markedForDeletion, false),
     eq(product.isPublished, true),
     eq(product.isActive, true)
   );
@@ -88,7 +89,7 @@ export async function getRecommendations(c: Context<{ Bindings: Env }>) {
     }
     if (!p) return c.json({ results: [] });
     const [full] = await db.select().from(product).where(eq(product.id, p.id)).limit(1);
-    if (full?.isArchived || !full?.isPublished) return c.json({ results: [] });
+    if (full?.isArchived || full?.markedForDeletion || !full?.isPublished) return c.json({ results: [] });
     const results = await getRelatedProducts(c, p, limit);
     return c.json({ results });
   }
@@ -121,6 +122,7 @@ export async function getRecommendations(c: Context<{ Bindings: Env }>) {
         and(
           inArray(product.id, ids),
           eq(product.isArchived, false),
+          eq(product.markedForDeletion, false),
           eq(product.isPublished, true)
         )
     );
@@ -133,7 +135,7 @@ export async function getRecommendations(c: Context<{ Bindings: Env }>) {
   const products = await db
     .select()
     .from(product)
-    .where(and(eq(product.isArchived, false), eq(product.isPublished, true)))
+    .where(and(eq(product.isArchived, false), eq(product.markedForDeletion, false), eq(product.isPublished, true)))
     .orderBy(desc(product.createdAt))
     .limit(limit);
   const results = await Promise.all(products.map((p) => toProductDict(c, p)));

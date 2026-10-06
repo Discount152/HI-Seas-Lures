@@ -10,6 +10,7 @@ import type { WaterType } from "./constants";
 import { WELL_CLASS } from "./constants";
 import Container from "@/components/ui/Container";
 import { cn } from "@/lib/cn";
+import { useCopy } from "@/hooks/useCopy";
 
 export type BuilderState = {
   waterType: WaterType | null;
@@ -23,6 +24,15 @@ export type BuilderState = {
 };
 
 export default function BuilderPage() {
+  const heroEyebrow = useCopy("builder.hero.eyebrow", "Lure Finder");
+  const heroTitle = useCopy("builder.hero.title", "Need help choosing the best baits?");
+  const heroSubtitle = useCopy("builder.hero.subtitle", "Choose your adventure");
+  const stepIndicatorTemplate = useCopy("builder.step_indicator", "Step {step} of 3");
+  const stepWater = useCopy("builder.step.water", "Water");
+  const stepSpecies = useCopy("builder.step.species", "Species");
+  const stepDepth = useCopy("builder.step.depth", "Depth");
+  const step1Heading = useCopy("builder.step1.heading", "Choose your water type");
+
   const [state, setState] = useState<BuilderState>({
     waterType: null,
     species: [],
@@ -111,9 +121,9 @@ export default function BuilderPage() {
   return (
     <div className="min-h-screen surface-wash text-slate-900">
       <PageHeroBand
-        eyebrow="Bait Builder"
-        title="Need help choosing the best baits?"
-        subtitle="Choose your adventure"
+        eyebrow={heroEyebrow}
+        title={heroTitle}
+        subtitle={heroSubtitle}
         slot="builder_hero"
       />
 
@@ -123,13 +133,13 @@ export default function BuilderPage() {
             {/* Step indicator — active step uses brand accent */}
             <div className="mb-8">
               <p className="text-center text-xs uppercase tracking-[0.2em] text-slate-500 mb-4">
-                Step {currentStep} of 3
+                {stepIndicatorTemplate.replace("{step}", String(currentStep))}
               </p>
               <div className="flex justify-center">
                 <div
                   className="inline-flex items-center gap-2 rounded-full bg-white/90 px-2 py-1.5 ring-1 ring-slate-200/70 shadow-[var(--shadow-soft)] backdrop-blur-sm"
                   role="tablist"
-                  aria-label="Builder steps"
+                  aria-label="Lure Finder steps"
                 >
                   <div
                     role="tab"
@@ -141,7 +151,7 @@ export default function BuilderPage() {
                       currentStep !== 1 && !isStepComplete(1) && stepInactive
                     )}
                   >
-                    Water
+                    {stepWater}
                   </div>
                   <div
                     role="tab"
@@ -153,7 +163,7 @@ export default function BuilderPage() {
                       currentStep !== 2 && !isStepComplete(2) && stepInactive
                     )}
                   >
-                    Species
+                    {stepSpecies}
                   </div>
                   <div
                     role="tab"
@@ -165,7 +175,7 @@ export default function BuilderPage() {
                       !isStepComplete(3) && stepInactive
                     )}
                   >
-                    Depth
+                    {stepDepth}
                   </div>
                 </div>
               </div>
@@ -174,7 +184,7 @@ export default function BuilderPage() {
             <div className={WELL_CLASS}>
               {!state.step1Complete && (
                 <h2 className="text-center text-2xl font-semibold text-slate-900 mb-6">
-                  Choose your water type
+                  {step1Heading}
                 </h2>
               )}
 

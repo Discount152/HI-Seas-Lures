@@ -16,13 +16,17 @@ function formatCentsAsEuro(cents: number): string {
 }
 
 export async function getConfig(c: Context<{ Bindings: Env }>) {
-  const site_images: Record<string, string> = {};
+  const site_images: Record<string, { url: string; object_position?: string }> = {};
   try {
     const db = getDb(c.env.DATABASE_URL);
     const rows = await db.select().from(siteImage);
     const apiBase = getApiBase(c);
     for (const row of rows) {
-      site_images[row.slot] = `${apiBase}/api/site-images/${encodeURIComponent(row.slot)}/file`;
+      const version = row.updatedAt ? new Date(row.updatedAt).getTime() : 0;
+      site_images[row.slot] = {
+        url: `${apiBase}/api/site-images/${encodeURIComponent(row.slot)}/file?v=${version}`,
+        object_position: row.objectPosition ?? undefined,
+      };
     }
   } catch {
     // Table may not exist yet; return empty
@@ -44,5 +48,6 @@ export async function getConfig(c: Context<{ Bindings: Env }>) {
     },
     site_images,
   };
+  c.header("Cache-Control", "no-store, max-age=0");
   return c.json(resp);
 }

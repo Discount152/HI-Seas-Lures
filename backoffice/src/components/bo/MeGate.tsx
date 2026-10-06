@@ -7,6 +7,7 @@ import { useSession } from "next-auth/react";
 import { getMe, type MeResponse } from "@/lib/me";
 import { loginUrl as buildLoginUrl } from "@/lib/urls";
 import { useWorkersApi } from "@/lib/api";
+import { BO_API_TOKEN_KEY } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { MeProvider } from "@/components/bo/me-context";
@@ -26,7 +27,7 @@ export default function MeGate({ children }: { children: React.ReactNode }) {
   const { status: sessionStatus } = useSession();
   const loginUrl = useMemo(
     () => buildLoginUrl(pathname ?? undefined),
-    [pathname, useWorkers]
+    [pathname]
   );
   const waitForSession = useWorkers && sessionStatus === "loading";
 
@@ -39,7 +40,14 @@ export default function MeGate({ children }: { children: React.ReactNode }) {
         if (!alive) return;
 
         if (status === 200 && data?.is_staff) setState({ kind: "ok", me: data });
-        else if (status === 401) setState({ kind: "unauth" });
+        else if (status === 401) {
+          try {
+            localStorage.removeItem(BO_API_TOKEN_KEY);
+          } catch {
+            // ignore
+          }
+          setState({ kind: "unauth" });
+        }
         else if (status === 403 && data) setState({ kind: "forbidden", me: data });
         else setState({ kind: "error", message: `Unexpected status: ${status}` });
       } catch (e) {

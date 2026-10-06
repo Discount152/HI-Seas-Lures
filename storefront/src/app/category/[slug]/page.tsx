@@ -64,7 +64,7 @@ export default function CategoryDetailPage({
       <PageHeroBand
         title={category.name}
         subtitle={`Browse ${category.name.toLowerCase()} products`}
-        slot="shop_hero"
+        slot="categories_hero"
         imageClassName="object-[center_45%]"
       />
 

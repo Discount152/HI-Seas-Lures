@@ -67,7 +67,7 @@ export default function KpiAov() {
         <CardContent>
           <div className="flex flex-col gap-2">
             <span className="text-sm text-red-600">Failed to load</span>
-            <button type="button" onClick={refetch} className="text-sm text-indigo-600 hover:text-indigo-700 font-medium">
+            <button type="button" onClick={refetch} className="link-mono">
               Retry
             </button>
           </div>
@@ -85,7 +85,7 @@ export default function KpiAov() {
       deltaClassName={deltaClass}
       compareLabel={compare ? "vs previous period" : undefined}
       headerAction={
-        <Link href="/orders" className="text-xs text-indigo-600 hover:text-indigo-700">
+        <Link href="/orders" className="link-mono">
           See Orders
         </Link>
       }

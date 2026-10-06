@@ -3,16 +3,15 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   RefreshCw,
-  AlertTriangle,
-  TrendingDown,
   Activity,
   Printer,
   Package,
-  DollarSign,
   ArrowUpRight,
   ArrowDownRight,
 } from "lucide-react";
 import PageHeader from "@/components/bo/PageHeader";
+import BoKpiMini from "@/components/bo/BoKpiMini";
+import BoQuickLink from "@/components/bo/BoQuickLink";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -121,7 +120,7 @@ export default function InventoryPage() {
         title="Inventory"
         subtitle={`Location: ${locationId} · Stock levels, movements, and QR scanning`}
         right={
-          <div className="flex flex-wrap gap-2 items-center">
+          <div className="toolbar" style={{ marginBottom: 0 }}>
             <Link href="/inventory/scan">
               <Button variant="default" size="sm">Scan QR Code</Button>
             </Link>
@@ -145,39 +144,22 @@ export default function InventoryPage() {
       />
 
       {/* KPI row */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <KpiCard
-          title="Products in Stock"
-          value={summary?.total_skus ?? 0}
-          icon={<Package className="h-4 w-4 text-indigo-500" />}
-          description="Distinct SKUs with a stock level"
-        />
-        <KpiCard
-          title="Inventory Value"
-          value={formatCents(summary?.inventory_value_cents ?? 0)}
-          icon={<DollarSign className="h-4 w-4 text-emerald-500" />}
-          description="Qty × unit price (active products)"
-        />
-        <KpiCard
-          title="Low Stock"
+      <div className="kpi-5">
+        <BoKpiMini label="Products in Stock" value={summary?.total_skus ?? 0} hint="Distinct SKUs with a stock level" />
+        <BoKpiMini label="Inventory Value" value={formatCents(summary?.inventory_value_cents ?? 0)} hint="Qty × unit price (active products)" />
+        <BoKpiMini
+          label="Low Stock"
           value={summary?.low_stock_count ?? 0}
-          icon={<AlertTriangle className="h-4 w-4 text-amber-500" />}
-          description="At or below reorder point"
+          hint="At or below reorder point"
           warn={!!summary && summary.low_stock_count > 0}
         />
-        <KpiCard
-          title="Negative Stock"
+        <BoKpiMini
+          label="Negative Stock"
           value={summary?.negative_stock_count ?? 0}
-          icon={<TrendingDown className="h-4 w-4 text-red-500" />}
-          description="Quantity below zero"
-          bad={!!summary && summary.negative_stock_count > 0}
+          hint="Quantity below zero"
+          warn={!!summary && summary.negative_stock_count > 0}
         />
-        <KpiCard
-          title="Movements (24h)"
-          value={summary?.movements_last_24h ?? 0}
-          icon={<Activity className="h-4 w-4 text-blue-500" />}
-          description="Stock changes in last 24 hours"
-        />
+        <BoKpiMini label="Movements (24h)" value={summary?.movements_last_24h ?? 0} hint="Stock changes in last 24 hours" />
       </div>
 
       {/* Movement breakdown (7d) */}
@@ -203,9 +185,9 @@ export default function InventoryPage() {
         </Card>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid">
         {/* Low Stock Items */}
-        <Card>
+        <Card className="col-6">
           <CardHeader>
             <div className="flex items-center justify-between">
               <CardTitle>Low Stock Items</CardTitle>
@@ -245,7 +227,7 @@ export default function InventoryPage() {
         </Card>
 
         {/* Recent Movements */}
-        <Card>
+        <Card className="col-6">
           <CardHeader>
             <div className="flex items-center justify-between">
               <CardTitle>Recent Activity</CardTitle>
@@ -312,80 +294,11 @@ export default function InventoryPage() {
       )}
 
       {/* Quick Links */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Link href="/inventory/levels">
-          <Card className="hover:border-indigo-300 transition cursor-pointer h-full">
-            <CardContent className="flex items-start gap-4 p-5">
-              <div className="rounded-lg bg-indigo-50 p-2.5 text-indigo-600">
-                <Package className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-semibold text-gray-900">Stock Levels</h3>
-                <p className="mt-1 text-xs text-gray-500">View and manage all stock levels</p>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-        <Link href="/inventory/movements">
-          <Card className="hover:border-indigo-300 transition cursor-pointer h-full">
-            <CardContent className="flex items-start gap-4 p-5">
-              <div className="rounded-lg bg-indigo-50 p-2.5 text-indigo-600">
-                <Activity className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-semibold text-gray-900">Movements Log</h3>
-                <p className="mt-1 text-xs text-gray-500">Audit trail of all stock movements</p>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
-        <Link href="/inventory/scan">
-          <Card className="hover:border-indigo-300 transition cursor-pointer h-full">
-            <CardContent className="flex items-start gap-4 p-5">
-              <div className="rounded-lg bg-indigo-50 p-2.5 text-indigo-600">
-                <RefreshCw className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-semibold text-gray-900">QR Scanner</h3>
-                <p className="mt-1 text-xs text-gray-500">Scan QR codes to update inventory</p>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
+      <div className="quicklinks">
+        <BoQuickLink href="/inventory/levels" title="Stock Levels" description="View and manage all stock levels" icon={<Package className="h-5 w-5" />} />
+        <BoQuickLink href="/inventory/movements" title="Movements Log" description="Audit trail of all stock movements" icon={<Activity className="h-5 w-5" />} />
+        <BoQuickLink href="/inventory/scan" title="QR Scanner" description="Scan QR codes to update inventory" icon={<RefreshCw className="h-5 w-5" />} />
       </div>
     </div>
-  );
-}
-
-/* ---- KPI Card ---- */
-
-function KpiCard({
-  title,
-  value,
-  icon,
-  description,
-  warn,
-  bad,
-}: {
-  title: string;
-  value: string | number;
-  icon: React.ReactNode;
-  description: string;
-  warn?: boolean;
-  bad?: boolean;
-}) {
-  return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-sm font-medium">{title}</CardTitle>
-        {icon}
-      </CardHeader>
-      <CardContent>
-        <div className={`text-2xl font-bold ${bad ? "text-red-600" : warn ? "text-amber-600" : "text-gray-900"}`}>
-          {value}
-        </div>
-        <p className="text-xs text-gray-500">{description}</p>
-      </CardContent>
-    </Card>
   );
 }

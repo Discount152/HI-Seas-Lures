@@ -20,6 +20,7 @@ export default function CustomersPage() {
   const [summary, setSummary] = useState<CustomersSummaryResponse | null>(null);
   const [page, setPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
+  const [numPages, setNumPages] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(false);
   const [selectedCustomerEmailKey, setSelectedCustomerEmailKey] = useState<string | null>(null);
@@ -34,6 +35,7 @@ export default function CustomersPage() {
     if (status === 200 && data) {
       setCustomers(data.results);
       setTotalCount(data.count);
+      setNumPages(data.num_pages);
     } else {
       setError(true);
     }
@@ -163,52 +165,6 @@ export default function CustomersPage() {
         </CardContent>
       </Card>
 
-      {/* KPIs */}
-      {summary && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">Unique Customers</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-gray-900">{summary.kpis.unique_customers}</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">New Customers</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-gray-900">{summary.kpis.new_customers}</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">Returning</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-gray-900">{summary.kpis.returning_customers}</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">Repeat Rate</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-gray-900">{(summary.kpis.repeat_purchase_rate * 100).toFixed(1)}%</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">Avg Orders/Customer</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-gray-900">{summary.kpis.avg_orders_per_customer.toFixed(1)}</div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
-
       {/* Customers Table */}
       <Card>
         <CardHeader>
@@ -265,7 +221,7 @@ export default function CustomersPage() {
               {/* Pagination */}
               <div className="px-4 py-3 border-t border-gray-200 flex items-center justify-between">
                 <div className="text-sm text-gray-600">
-                  Page {page} of {Math.ceil(totalCount / 50)}
+                  Page {page} of {numPages}
                 </div>
                 <div className="flex items-center gap-2">
                   <Button
@@ -280,7 +236,7 @@ export default function CustomersPage() {
                     variant="secondary"
                     size="sm"
                     onClick={() => setPage((p) => p + 1)}
-                    disabled={customers.length < 50}
+                    disabled={page >= numPages}
                   >
                     Next
                   </Button>

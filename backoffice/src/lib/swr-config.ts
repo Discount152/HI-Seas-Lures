@@ -1,19 +1,23 @@
 import { SWRConfiguration } from "swr";
 
-/**
- * Default SWR configuration for the backoffice app.
- * Provides request deduplication, caching, and revalidation.
- */
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
 export const swrConfig: SWRConfiguration = {
-  revalidateOnFocus: false, // Don't revalidate when window regains focus
-  revalidateOnReconnect: true, // Revalidate when network reconnects
-  dedupingInterval: 2000, // Dedupe requests within 2 seconds
-  focusThrottleInterval: 5000, // Throttle focus revalidation to 5 seconds
-  errorRetryCount: 3, // Retry failed requests 3 times
-  errorRetryInterval: 5000, // Wait 5 seconds between retries
+  revalidateOnFocus: false,
+  revalidateOnReconnect: true,
+  dedupingInterval: 2000,
+  focusThrottleInterval: 5000,
+  errorRetryCount: 3,
+  errorRetryInterval: 5000,
   shouldRetryOnError: (error) => {
-    // Retry on network errors, but not on 4xx errors
-    if (error?.status >= 400 && error?.status < 500) {
+    if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
       return false;
     }
     return true;

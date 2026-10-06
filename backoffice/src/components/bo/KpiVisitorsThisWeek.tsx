@@ -60,7 +60,7 @@ export default function KpiVisitorsThisWeek() {
         <CardContent>
           <div className="flex flex-col gap-2">
             <span className="text-sm text-red-600">Failed to load</span>
-            <button type="button" onClick={() => refetch()} className="text-sm text-indigo-600 hover:text-indigo-700 font-medium">
+            <button type="button" onClick={() => refetch()} className="link-mono">
               Retry
             </button>
           </div>

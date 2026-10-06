@@ -10,7 +10,7 @@ const DEFAULT_HERO_IMAGE_CLASS = "object-[center_45%]";
 export type PageStateWithHeroProps = {
   title: string;
   subtitle?: string;
-  /** Optional eyebrow (e.g. "Bait Builder") */
+  /** Optional eyebrow (e.g. "Lure Finder") */
   eyebrow?: string;
   imageSrc?: string;
   imageClassName?: string;
@@ -30,13 +30,14 @@ export default function PageStateWithHero({
   children,
 }: PageStateWithHeroProps) {
   const { getSiteImageUrl } = useSiteImages();
-  const heroSrc = imageSrc ?? getSiteImageUrl("shop_hero");
+  const heroSrc = imageSrc ?? (getSiteImageUrl("shop_hero") || undefined);
   return (
     <div className="min-h-screen surface-wash text-slate-900">
       <PageHeroBand
         title={title}
         subtitle={subtitle}
         eyebrow={eyebrow}
+        slot={heroSrc ? undefined : "shop_hero"}
         imageSrc={heroSrc}
         imageClassName={imageClassName}
       />

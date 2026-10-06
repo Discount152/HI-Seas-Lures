@@ -40,7 +40,7 @@ export default function KpiLowStock() {
         <CardHeader><CardTitle>Low stock</CardTitle></CardHeader>
         <CardContent>
           <p className="text-sm text-red-600">Failed to load</p>
-          <button type="button" onClick={refetch} className="mt-2 text-sm text-indigo-600 hover:text-indigo-700 font-medium">Retry</button>
+          <button type="button" onClick={refetch} className="mt-2 link-mono">Retry</button>
         </CardContent>
       </Card>
     );
@@ -58,7 +58,7 @@ export default function KpiLowStock() {
             {hasAlert && <AlertTriangle className="h-4 w-4 text-amber-600" aria-hidden />}
             Low stock
           </CardTitle>
-          <Link href="/inventory" className="text-xs text-indigo-600 hover:text-indigo-700" aria-label="View inventory and low stock">
+          <Link href="/inventory" className="link-mono" aria-label="View inventory and low stock">
             View inventory
           </Link>
         </div>

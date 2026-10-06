@@ -4,6 +4,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import DepthCurrentCard from "./DepthCurrentCard";
 import { DEPTH_CURRENT_OPTIONS } from "./constants";
 import { buttonClasses } from "@/components/ui/Button";
+import { useCopy } from "@/hooks/useCopy";
+import { useSiteImages } from "@/contexts/SiteImagesContext";
 
 type Props = {
   selectedDepthCurrent: string[];
@@ -18,6 +20,14 @@ export default function BuilderStep3({
   onToggle,
   onContinue,
 }: Props) {
+  const heading = useCopy("builder.step3.heading", "Depth & Current");
+  const continueLabel = useCopy("builder.step3.continue", "Continue");
+  const { getSiteImageUrl } = useSiteImages();
+  const depthLabels: Record<string, string> = {
+    shallow_slow: useCopy("builder.depth.shallow_slow", "Shallow/slow"),
+    mid_steady: useCopy("builder.depth.mid_steady", "Mid/steady"),
+    deep_fast: useCopy("builder.depth.deep_fast", "Deep/fast"),
+  };
   const hasSelections = selectedDepthCurrent.length > 0;
 
   return (
@@ -27,14 +37,13 @@ export default function BuilderStep3({
       transition={{ delay: 0.2, duration: 0.6, ease: "easeOut" }}
       className="mb-12"
     >
-      {/* Title */}
       <motion.h2
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ delay: 0.2, duration: 0.6, ease: "easeOut" }}
         className="text-2xl font-semibold text-center mb-6 text-slate-900"
       >
-        Depth & Current
+        {heading}
       </motion.h2>
 
       {/* Cards - Replace grid view with row view when confirmed */}
@@ -54,22 +63,25 @@ export default function BuilderStep3({
           >
             {DEPTH_CURRENT_OPTIONS.map((option, index) => {
               const isSelected = selectedDepthCurrent.includes(option.slug);
+              const displayName = depthLabels[option.slug] ?? option.name;
+              const imageUrl = getSiteImageUrl(`builder_depth_${option.slug}`);
               return (
                 <motion.div
                   key={option.id}
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ 
-                    delay: 0.3 + index * 0.15, 
-                    duration: 0.6, 
-                    ease: "easeOut"
+                  transition={{
+                    delay: 0.3 + index * 0.15,
+                    duration: 0.6,
+                    ease: "easeOut",
                   }}
                 >
                   <DepthCurrentCard
                     id={option.id}
-                    name={option.name}
+                    name={displayName}
                     selected={isSelected}
                     onToggle={() => onToggle(option.slug)}
+                    imageUrl={imageUrl}
                   />
                 </motion.div>
               );
@@ -86,22 +98,21 @@ export default function BuilderStep3({
             {DEPTH_CURRENT_OPTIONS.map((option) => {
               const isSelected = selectedDepthCurrent.includes(option.slug);
               if (!isSelected) return null;
-
+              const displayName = depthLabels[option.slug] ?? option.name;
+              const imageUrl = getSiteImageUrl(`builder_depth_${option.slug}`);
               return (
                 <motion.div
                   key={option.id}
                   initial={{ opacity: 0, scale: 0.8 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  transition={{ 
-                    duration: 0.3, 
-                    ease: "easeOut"
-                  }}
+                  transition={{ duration: 0.3, ease: "easeOut" }}
                 >
                   <DepthCurrentCard
                     id={option.id}
-                    name={option.name}
+                    name={displayName}
                     selected={true}
                     onToggle={() => onToggle(option.slug)}
+                    imageUrl={imageUrl}
                   />
                 </motion.div>
               );
@@ -130,7 +141,7 @@ export default function BuilderStep3({
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
           >
-            Continue
+            {continueLabel}
           </motion.button>
         </motion.div>
       )}

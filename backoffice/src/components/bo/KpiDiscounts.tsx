@@ -84,7 +84,7 @@ export default function KpiDiscounts() {
         <CardContent>
           <div className="flex flex-col gap-2">
             <span className="text-sm text-red-600">Failed to load</span>
-            <button type="button" onClick={refetch} className="text-sm text-indigo-600 hover:text-indigo-700 font-medium">
+            <button type="button" onClick={refetch} className="link-mono">
               Retry
             </button>
           </div>
@@ -98,7 +98,7 @@ export default function KpiDiscounts() {
       <CardHeader>
         <div className="flex items-center justify-between">
           <CardTitle>Discounts</CardTitle>
-          <Link href="/discounts" className="text-xs text-indigo-600 hover:text-indigo-700">
+          <Link href="/discounts" className="link-mono">
             See All
           </Link>
         </div>
@@ -113,11 +113,8 @@ export default function KpiDiscounts() {
               </span>
             </div>
           </div>
-          <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-indigo-500"
-              style={{ width: isLoading || error ? "0%" : "100%" }}
-            />
+          <div className="bar">
+            <span style={{ width: isLoading || error ? "0%" : "100%" }} />
           </div>
           <div className="flex items-center justify-between">
             <span className="text-sm text-gray-600">Total discount</span>
@@ -127,11 +124,8 @@ export default function KpiDiscounts() {
               </span>
             </div>
           </div>
-          <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-indigo-500 opacity-70"
-              style={{ width: isLoading || error ? "0%" : "100%" }}
-            />
+          <div className="bar">
+            <span style={{ width: isLoading || error ? "0%" : "100%", opacity: 0.7 }} />
           </div>
           {discountedRevenue != null && !error && !isLoading && (
             <div className="text-xs text-gray-500">

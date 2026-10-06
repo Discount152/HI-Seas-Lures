@@ -136,7 +136,7 @@ export default function KpiUniqueCustomers() {
         <CardContent>
           <div className="flex flex-col gap-2">
             <span className="text-sm text-red-600">Failed to load</span>
-            <button type="button" onClick={refetch} className="text-sm text-indigo-600 hover:text-indigo-700 font-medium">
+            <button type="button" onClick={refetch} className="link-mono">
               Retry
             </button>
           </div>
@@ -153,9 +153,8 @@ export default function KpiUniqueCustomers() {
             <span className="text-gray-600">New</span>
             <span className="text-gray-900 font-medium">{newCustomers.toLocaleString()}</span>
           </div>
-          <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-indigo-500"
+          <div className="bar">
+            <span
               style={{
                 width: uniqueCustomers ? `${Math.min(100, (newCustomers / uniqueCustomers) * 100)}%` : "0%",
               }}
@@ -169,9 +168,8 @@ export default function KpiUniqueCustomers() {
             <span className="text-gray-600">Returning</span>
             <span className="text-gray-900 font-medium">{returningCustomers!.toLocaleString()}</span>
           </div>
-          <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-teal-500"
+          <div className="bar">
+            <span
               style={{
                 width:
                   uniqueCustomers && returningCustomers != null
@@ -199,7 +197,7 @@ export default function KpiUniqueCustomers() {
       deltaClassName={deltaClassName}
       compareLabel={compare ? "vs previous period" : undefined}
       headerAction={
-        <Link href="/customers" className="text-xs text-indigo-600 hover:text-indigo-700">
+        <Link href="/customers" className="link-mono">
           See All
         </Link>
       }

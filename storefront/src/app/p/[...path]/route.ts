@@ -25,9 +25,20 @@ export async function GET(
       cache: "no-store",
       headers: Object.keys(headers).length ? headers : undefined,
     });
+
+    const ct = res.headers.get("Content-Type") || "";
+    const isJson = ct.includes("application/json") || ct.includes("text/");
+
+    if (!isJson) {
+      const responseHeaders = new Headers();
+      if (ct) responseHeaders.set("Content-Type", ct);
+      const cc = res.headers.get("Cache-Control");
+      if (cc) responseHeaders.set("Cache-Control", cc);
+      return new NextResponse(res.body, { status: res.status, headers: responseHeaders });
+    }
+
     const data = await res.json().catch(() => ({}));
     const nextRes = NextResponse.json(data, { status: res.status });
-    // Forward Set-Cookie from API (for cart cookie)
     const setCookie = res.headers.get("Set-Cookie");
     if (setCookie) nextRes.headers.set("Set-Cookie", setCookie);
     return nextRes;

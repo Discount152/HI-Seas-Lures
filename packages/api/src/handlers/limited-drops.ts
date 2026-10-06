@@ -8,7 +8,7 @@ import { product } from "../schema/store";
 import { toProductDict } from "../lib/product-serializer";
 import type { Env } from "../env";
 
-const PER_PAGE = 12;
+const PER_PAGE = 15;
 
 export async function getLimitedDrops(c: Context<{ Bindings: Env }>) {
   const url = new URL(c.req.url);
@@ -26,6 +26,7 @@ export async function getLimitedDrops(c: Context<{ Bindings: Env }>) {
     .where(
       and(
         eq(product.isArchived, false),
+        eq(product.markedForDeletion, false),
         eq(product.isPublished, true),
         eq(product.isLimitedDrop, true)
       )
@@ -45,6 +46,7 @@ export async function getLimitedDrops(c: Context<{ Bindings: Env }>) {
     .where(
       and(
         eq(product.isArchived, false),
+        eq(product.markedForDeletion, false),
         eq(product.isPublished, true),
         eq(product.isLimitedDrop, true)
       )

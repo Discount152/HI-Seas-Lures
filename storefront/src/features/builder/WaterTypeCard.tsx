@@ -10,9 +10,10 @@ type Props = {
   label: string;
   selected: boolean;
   onSelect: () => void;
+  imageUrl?: string | null;
 };
 
-export default function WaterTypeCard({ type, label, selected, onSelect }: Props) {
+export default function WaterTypeCard({ type, label, selected, onSelect, imageUrl }: Props) {
   return (
     <motion.button
       onClick={onSelect}
@@ -33,17 +34,17 @@ export default function WaterTypeCard({ type, label, selected, onSelect }: Props
         )}
       >
         <div className="flex flex-col items-center gap-4 w-full">
-          {/* Image */}
           <div className="w-full h-56 md:h-64 rounded-xl overflow-hidden bg-slate-100 border border-slate-200/70 flex items-center justify-center p-3">
-            <img
-              src={
-                type === "fresh_water"
-                  ? "/images/c__Users_brons_AppData_Roaming_Cursor_User_workspaceStorage_e79bf74964d1e71ecf2a0a6277d86974_images_ChatGPT_Image_Feb_12__2026__05_44_53_PM-40bf6825-1055-4a89-87c7-27ff5cd8a866.png"
-                  : "/images/c__Users_brons_AppData_Roaming_Cursor_User_workspaceStorage_e79bf74964d1e71ecf2a0a6277d86974_images_ChatGPT_Image_Feb_12__2026__05_44_59_PM-1d085a86-1912-4769-a765-693113735f38.png"
-              }
-              alt={label}
-              className="h-full w-full object-cover object-center rounded-lg"
-            />
+            {imageUrl ? (
+              <img src={imageUrl} alt={label} className="h-full w-full object-cover object-center rounded-lg" />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center text-slate-400">
+                <svg className="w-16 h-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1}>
+                  <path d="M12 2L2 7l10 5 10-5-10-5z" />
+                  <path d="M2 17l10 5 10-5" />
+                </svg>
+              </div>
+            )}
           </div>
           <h3 className="text-xl font-semibold">{label}</h3>
         </div>

@@ -8,6 +8,7 @@ import { fetchProducts, fetchTags } from "@/lib/api";
 import ProductCard from "@/components/ProductCard";
 import ShopSidebar, { type FilterParams } from "./ShopSidebar";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { useCopy } from "@/hooks/useCopy";
 import { Filter } from "lucide-react";
 
 export type ShopPreset = "default" | "new_arrivals" | "best_sellers_14d";
@@ -96,6 +97,33 @@ function ShopPLPContent({ preset }: Props) {
   const filter = parseFilterParams(searchParams);
   const currencyCtx = useCurrency();
 
+  const emptyTitleDefault =
+    preset === "new_arrivals" ? "No new arrivals yet" : "No baits in the shop right now";
+  const emptyBodyDefault =
+    preset === "new_arrivals"
+      ? "Fresh pours from the last seven days will show up here when they're published."
+      : "Check back soon — new pours land here when they're ready.";
+  const emptyTitle = useCopy(
+    preset === "new_arrivals" ? "shop.new.empty.title" : "shop.empty.title",
+    emptyTitleDefault
+  );
+  const emptyBody = useCopy(
+    preset === "new_arrivals" ? "shop.new.empty.body" : "shop.empty.body",
+    emptyBodyDefault
+  );
+  const filteredTitle = useCopy("shop.empty.filtered_title", "No products match these filters");
+  const filteredBody = useCopy(
+    "shop.empty.filtered_body",
+    "Try clearing a filter or browse the full catalog."
+  );
+  const lureFinderPrompt = useCopy("shop.empty.lure_finder_prompt", "Not sure what to throw?");
+  const lureFinderBody = useCopy(
+    "shop.empty.lure_finder_body",
+    "Try the Lure Finder to match baits to your target and conditions."
+  );
+  const lureFinderCta = useCopy("shop.empty.lure_finder_cta", "Try the Lure Finder");
+  const lureFinderUrl = useCopy("shop.empty.lure_finder_url", "/lure-finder");
+
   const [data, setData] = useState<PaginatedResponse<Product> | null>(null);
   const [tags, setTags] = useState<TagsByCategory | null>(null);
   const [loading, setLoading] = useState(true);
@@ -150,6 +178,9 @@ function ShopPLPContent({ preset }: Props) {
   };
 
   const hasSidebar = preset === "default";
+  const hasActiveFilters =
+    preset === "default" &&
+    Boolean(filter.shape || filter.water_type || filter.species.length || filter.depth_current.length);
 
   return (
     <>
@@ -252,7 +283,32 @@ function ShopPLPContent({ preset }: Props) {
               <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
             </div>
           ) : products.length === 0 ? (
-            <p className="text-slate-500 py-20 text-center">No products found.</p>
+            <div className="py-20 text-center">
+              <h3 className="text-xl font-semibold text-slate-900">
+                {hasActiveFilters ? filteredTitle : emptyTitle}
+              </h3>
+              <p className="mt-3 text-slate-600 max-w-md mx-auto">
+                {hasActiveFilters ? filteredBody : emptyBody}
+              </p>
+              {hasActiveFilters ? (
+                <Link
+                  href="/shop"
+                  className="inline-flex mt-6 text-sm font-medium text-slate-700 underline hover:text-slate-900"
+                >
+                  Clear filters
+                </Link>
+              ) : null}
+              <div className="mx-auto mt-8 max-w-md rounded-[var(--radius-card)] border border-slate-200/70 bg-white px-6 py-5 text-left shadow-[var(--shadow-soft)]">
+                <p className="text-sm font-semibold text-slate-900">{lureFinderPrompt}</p>
+                <p className="mt-2 text-sm text-slate-600">{lureFinderBody}</p>
+                <Link
+                  href={lureFinderUrl}
+                  className="mt-4 inline-flex text-sm font-medium text-slate-700 underline hover:text-slate-900"
+                >
+                  {lureFinderCta}
+                </Link>
+              </div>
+            </div>
           ) : (
             <>
               <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">

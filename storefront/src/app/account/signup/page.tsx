@@ -32,8 +32,8 @@ export default function SignupPage() {
     try {
       await signup(email, password, passwordConfirm);
       router.push("/");
-    } catch (err: any) {
-      setError(err.message || "Signup failed");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Signup failed");
     } finally {
       setSubmitting(false);
     }

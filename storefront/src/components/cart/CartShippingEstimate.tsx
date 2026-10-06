@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Input } from "@/components/ui";
 import { estimateShipping } from "@/lib/api";
+import { chromeDrawerBtnSecondary, chromeInput, chromeMutedText } from "@/components/navbar/chrome-styles";
 
 type ShippingResult = {
   cents: number;
@@ -34,21 +34,18 @@ export function CartShippingEstimate() {
         setShippingError(data.error || "Could not calculate shipping");
         setShippingResult(null);
       }
-    } catch (err) {
+    } catch {
       setShippingError("Error calculating shipping");
       setShippingResult(null);
     }
   }
 
   return (
-    <div className="pt-3 border-t border-white/10">
-      <label className="text-white/70 text-xs block mb-2">
-        Estimate Shipping
-      </label>
+    <div className="border-t border-[rgba(33,27,21,0.14)] pt-3">
+      <label className={`mb-2 block text-xs ${chromeMutedText}`}>Estimate Shipping</label>
       <div className="flex gap-2">
-        <Input
+        <input
           type="text"
-          tone="dark"
           value={postcode}
           onChange={(e) => setPostcode(e.target.value)}
           onKeyDown={(e) => {
@@ -58,31 +55,26 @@ export function CartShippingEstimate() {
             }
           }}
           placeholder="Enter Postcode"
-          className="flex-1 rounded px-3 py-2 text-sm"
+          className={`${chromeInput} flex-1`}
         />
-        <Button
+        <button
           type="button"
-          variant="secondaryInvert"
-          size="sm"
+          className={`${chromeDrawerBtnSecondary} !w-auto px-4 py-2 text-xs`}
           onClick={handleEstimateShipping}
         >
           Calculate
-        </Button>
+        </button>
       </div>
       {shippingResult && (
         <div className="mt-2">
           <div className="flex justify-between text-sm">
-            <span className="text-white/70">Shipping</span>
-            <span>{shippingResult.formatted}</span>
+            <span className={chromeMutedText}>Shipping</span>
+            <span className="text-[#211b15]">{shippingResult.formatted}</span>
           </div>
-          <div className="text-xs text-white/70 mt-1">
-            {shippingResult.description}
-          </div>
+          <div className={`mt-1 text-xs ${chromeMutedText}`}>{shippingResult.description}</div>
         </div>
       )}
-      {shippingError && (
-        <p className="mt-2 text-red-400 text-xs">{shippingError}</p>
-      )}
+      {shippingError && <p className="mt-2 text-xs text-[#8b3a32]">{shippingError}</p>}
     </div>
   );
 }

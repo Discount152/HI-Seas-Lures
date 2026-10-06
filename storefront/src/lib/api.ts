@@ -48,6 +48,8 @@ export type Product = ProductCardProduct & {
   is_subscription?: boolean;
   /** From API when include_stock=true. null = no StockLevel for "main" yet → treat as out of stock. */
   available_quantity?: number | null;
+  /** Homepage: previously available product surfaced as sold out */
+  is_home_fallback?: boolean;
 };
 
 /**
@@ -180,6 +182,10 @@ export type HomeData = {
   highlights_new: Product[];
   highlights_limited: Product[];
   highlights_best_sellers: Product[];
+  /** Server-resolved Current Pour section (up to 3, with fallback) */
+  current_pour: Product[];
+  /** Server-resolved Latest Pour rail (up to 8, with fallback) */
+  latest_pour: Product[];
   shapes: Shape[];
   free_shipping_threshold_cents: number;
   free_shipping_threshold_formatted: string | null;
@@ -206,8 +212,8 @@ export type StoreConfig = {
   supported_currencies?: string[];
   default_currency?: string;
   exchange_rates_eur?: Record<string, number>;
-  /** Site image slots (hero, logo, trustbar) — URLs from API when set in backoffice */
-  site_images?: Record<string, string>;
+  /** Site image slots (hero, logo, trustbar) — URLs and optional crop/position from backoffice */
+  site_images?: Record<string, { url: string; object_position?: string }>;
 };
 
 // ---------------------------------------------------------------------------
@@ -236,6 +242,7 @@ async function get<T>(path: string): Promise<T> {
   const res = await fetch(`${apiBaseUrl()}${path}`, {
     credentials: "include",
     headers: await authHeaders(),
+    cache: "no-store",
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
@@ -309,21 +316,71 @@ async function postToApp<T>(path: string, body?: unknown): Promise<T> {
 // API functions
 // ---------------------------------------------------------------------------
 
-// Store config
-export const fetchConfig = () => get<StoreConfig>("/api/config/");
+// Store config — always fetch fresh so site image URLs (with cache-busting) are up to date after backoffice uploads
+export async function fetchConfig(): Promise<StoreConfig> {
+  const res = await fetch(`${apiBaseUrl()}/api/config/`, {
+    credentials: "include",
+    headers: await authHeaders(),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(err.error || res.statusText);
+  }
+  return res.json();
+}
 
-/** Storefront copy (headings, CTAs). Returns {} on failure so UI can use fallbacks. Locale for i18n (Phase 3). */
+/** Storefront copy (headings, CTAs). Returns {} on failure so UI can use fallbacks. */
 export type StorefrontCopyMap = Record<string, string>;
-export async function fetchStorefrontCopy(params?: { area?: string; locale?: string }): Promise<StorefrontCopyMap> {
+export async function fetchStorefrontCopy(params?: { area?: string; locale?: string; easter?: boolean }): Promise<StorefrontCopyMap> {
   const search = new URLSearchParams();
   if (params?.area) search.set("area", params.area);
   if (params?.locale) search.set("locale", params.locale);
+  if (params?.easter === true) search.set("easter", "1");
   const qs = search.toString();
   const path = qs ? `/api/storefront-copy/?${qs}` : "/api/storefront-copy/";
   try {
     return await get<StorefrontCopyMap>(path);
   } catch {
     return {};
+  }
+}
+
+/** Easter splash config (message, image URL, duration). */
+export type EasterSplashConfig = {
+  message: string;
+  imageUrl: string | null;
+  durationSeconds: number;
+};
+
+export async function fetchEasterSplash(): Promise<EasterSplashConfig> {
+  try {
+    const data = await get<EasterSplashConfig>("/api/easter-splash");
+    return {
+      message: data?.message ?? "",
+      imageUrl: data?.imageUrl ?? null,
+      durationSeconds: Math.max(1, Math.min(60, Number(data?.durationSeconds) ?? 6)),
+    };
+  } catch {
+    return { message: "", imageUrl: null, durationSeconds: 6 };
+  }
+}
+
+/** Stories page content blocks (text, image, video). */
+export type StoriesBlock = {
+  id: number;
+  type: "text" | "image" | "video";
+  content: string;
+  image_url: string | null;
+  sort_order: number;
+};
+
+export async function fetchStoriesBlocks(): Promise<StoriesBlock[]> {
+  try {
+    const data = await get<{ blocks: StoriesBlock[] }>("/api/stories-blocks");
+    return data?.blocks ?? [];
+  } catch {
+    return [];
   }
 }
 
@@ -599,6 +656,21 @@ export const fetchProfile = () => get<ProfileData>("/api/profile/");
 export const updateProfile = (data: Partial<ProfileData>) =>
   patch<ProfileData & { success: boolean }>("/api/profile/update/", data);
 
+export type Notification = {
+  id: number;
+  type: string;
+  message: string;
+  payload: { product_id?: number; product_name?: string; product_slug?: string } | null;
+  read_at: string | null;
+  created_at: string | null;
+};
+
+export const fetchNotifications = () =>
+  get<{ notifications: Notification[] }>("/api/profile/notifications");
+
+export const markNotificationRead = (id: number) =>
+  patch<{ success: boolean }>(`/api/notifications/${id}/read`, {});
+
 // Orders
 export const fetchOrders = () => get<{ orders: OrderSummary[] }>("/api/orders/");
 
@@ -622,3 +694,13 @@ export const addToWishlist = (productId: number) =>
 
 export const removeFromWishlist = (productId: number) =>
   post<{ success: boolean }>(`/api/wishlist/remove/${productId}/`, {});
+
+// Staff ticket (cross-app SSO for back office)
+export async function fetchStaffTicket(): Promise<string | null> {
+  try {
+    const data = await post<{ ticket: string }>("/api/auth/staff-ticket", {});
+    return data.ticket || null;
+  } catch {
+    return null;
+  }
+}

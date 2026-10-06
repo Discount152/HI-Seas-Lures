@@ -7,15 +7,22 @@ import { fetchLimitedDrops } from "@/lib/api";
 import LimitedProductCard from "@/components/LimitedProductCard";
 import PageHeroBand from "@/components/layout/PageHeroBand";
 import { buttonClasses, Container } from "@/components/ui";
+import { useCopy } from "@/hooks/useCopy";
 import Link from "next/link";
 
 export default function LimitedDropsPage() {
+  const title = useCopy("limited.hero.title", "Limited Drops");
+  const subtitle = useCopy(
+    "limited.hero.subtitle",
+    "Exclusive releases — when they're gone, they're gone."
+  );
+
   return (
     <div className="min-h-screen surface-wash text-slate-900">
       <PageHeroBand
-        title="Limited Drops"
-        subtitle="Exclusive releases, available while they last"
-        slot="shop_hero"
+        title={title}
+        subtitle={subtitle}
+        slot="limited_hero"
         imageClassName="object-[center_45%]"
       />
 
@@ -38,6 +45,11 @@ function LimitedContent() {
   const searchParams = useSearchParams();
   const [data, setData] = useState<(PaginatedResponse<Product> & { sort: string }) | null>(null);
   const [loading, setLoading] = useState(true);
+  const emptyTitle = useCopy("limited.empty.title", "No limited drops right now");
+  const emptyBody = useCopy(
+    "limited.empty.body",
+    "Check back soon — the next exclusive release is never far away."
+  );
 
   const sort = searchParams.get("sort") || "newest";
   const page = searchParams.get("page") || "1";
@@ -80,7 +92,13 @@ function LimitedContent() {
           <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
         </div>
       ) : !data || data.results.length === 0 ? (
-        <p className="text-slate-600 text-center py-20">No limited drops available right now.</p>
+        <div className="py-24 text-center">
+          <h3 className="text-2xl sm:text-3xl font-semibold text-slate-900">{emptyTitle}</h3>
+          <p className="mt-3 text-slate-600 max-w-md mx-auto">{emptyBody}</p>
+          <Link href="/shop" className={`${buttonClasses({ variant: "primary", size: "md" })} inline-flex mt-8`}>
+            Browse all baits
+          </Link>
+        </div>
       ) : (
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">

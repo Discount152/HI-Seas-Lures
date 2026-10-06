@@ -52,6 +52,7 @@ export default function ProductDetailPage({
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
   const [subscribing, setSubscribing] = useState(false);
   const { isAuthenticated } = useAuth();
+  const { getSiteImageUrl } = useSiteImages();
 
   useEffect(() => {
     setLoading(true);
@@ -158,18 +159,19 @@ export default function ProductDetailPage({
     );
   }
 
-  const { getSiteImageUrl } = useSiteImages();
-  const bannerImageSrc = product.image_url
+  const productBannerUrl = product.image_url
     ? mediaUrl(product.image_url)
     : product.images?.[0]?.url
       ? mediaUrl(product.images[0].url)
-      : getSiteImageUrl("shop_hero");
+      : null;
+  const bannerImageSrc = productBannerUrl ?? (getSiteImageUrl("shop_hero") || undefined);
 
   return (
     <div className="min-h-screen surface-wash text-slate-900">
       <PageHeroBand
         title={product.name}
         subtitle={product.category?.name}
+        slot={productBannerUrl ? undefined : "shop_hero"}
         imageSrc={bannerImageSrc}
         imageClassName="object-[center_45%]"
       />

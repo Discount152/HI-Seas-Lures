@@ -2,13 +2,39 @@
 
 Everything you need to take HI Seas Lures live. Follow each step in order. Do not skip ahead.
 
-Your project has **three pieces** that need to go live:
+Your project has **two deployables** plus the API:
 
 | Piece | What it is | Where it runs |
 |-------|-----------|---------------|
 | **API** | The backend — handles products, cart, checkout, orders | Cloudflare Workers |
-| **Storefront** | The customer website — shop, browse, buy | Cloudflare Workers (via OpenNext) |
-| **Backoffice** | The staff dashboard — manage orders, products, inventory | Cloudflare Workers (via OpenNext) |
+| **Storefront** | Customer website **and** staff back office at `/bo` | Cloudflare Workers (via OpenNext) |
+
+The legacy standalone **backoffice** app (`backoffice/`) is deprecated; use **`/bo`** on the storefront worker instead.
+
+---
+
+## Local development (run everything on your machine)
+
+If you see **"NetworkError when attempting to fetch resource"**, **"Configuration"** on backoffice login, or **missing images** on the storefront, the apps cannot reach the API. In local dev the API must be running first.
+
+1. **Start the API** (required first):
+   ```powershell
+   cd D:\Dev\HI-Seas-Lures\packages\api
+   # Copy .dev.vars.example to .dev.vars and set DATABASE_URL, AUTH_SECRET, CORS_ORIGINS (see file).
+   pnpm dev
+   ```
+   This runs the Hono API at **http://localhost:8787**.
+
+2. **Storefront + back office** — set in `storefront/.env.local`:
+   - `NEXT_PUBLIC_API_URL=http://localhost:8787`
+   - `AUTH_SECRET=` (same value as in `packages/api/.dev.vars`)
+   Then run: `cd storefront && pnpm dev` (e.g. http://localhost:3001). Staff UI: **http://localhost:3001/bo**
+
+   The legacy standalone app (`cd backoffice && pnpm dev` on port 3000) is optional during migration only.
+
+3. **Without `NEXT_PUBLIC_API_URL`**, the storefront uses the `/p` proxy to the API; the proxy targets `http://localhost:8787` by default, so the API must still be running. Setting `NEXT_PUBLIC_API_URL` ensures server-side fetches (layout, metadata, `/bo`) also reach the API.
+
+If the API is not running, `/bo` login will show an error and the storefront will show missing images and console "NetworkError when attempting to fetch resource."
 
 ---
 
@@ -125,7 +151,7 @@ Type `false`, press Enter.
 ### 2F. We'll set two more secrets later
 
 - **STRIPE_WEBHOOK_SECRET** — You get this in Step 6, after deploying the API.
-- **CORS_ORIGINS** — You get this in Step 12, after deploying the storefront and backoffice.
+- **CORS_ORIGINS** — Set after deploying the storefront (Step 10); staff UI at `/bo` shares the storefront origin.
 
 Don't worry about these now.
 
@@ -179,6 +205,13 @@ To add **only** the new `bo_site_image` table (for Site images) and leave existi
 3. Paste into the Neon SQL Editor and run it.
 
 That creates the `bo_site_image` table. You do **not** need to run `db:push` for that change. Deploy the API as in Step 5.
+
+### Step 4C — Easter egg (optional)
+
+The storefront has a desktop-only easter egg (myna bird on the Home page). To enable it:
+
+1. Run the SQL in **`packages/api/scripts/add-easter-tables.sql`** in your Neon SQL Editor (same way as 4B). This creates `bo_easter_copy` and `bo_easter_splash`.
+2. The **Content** tab in the backoffice has an **Easter** area (after Global); only **superusers** see it. There you can edit splash message, duration, image (site image slot `easter_splash`), and all easter copy keys. Optional seed values are listed in **`docs/easter-egg-copy-keys.txt`**.
 
 ---
 
@@ -308,6 +341,8 @@ Your storefront needs to know where the API is and what auth secret to use.
 | `NEXT_PUBLIC_API_URL` | Plain text | Your API URL from Step 5 (e.g. `https://hi-seas-lures-api.xxx.workers.dev`) |
 | `AUTH_SECRET` | Encrypt | The exact same string you saved in Step 2B |
 | `AUTH_TRUST_HOST` | Plain text | `true` |
+| `NEXT_PUBLIC_STOREFRONT_URL` | Plain text | Your live storefront URL (e.g. `https://hi-seaslures.com`) — used by back office “View on site” links |
+| `NEXT_PUBLIC_BACKOFFICE_URL` | Plain text | Staff UI path on the same app (e.g. `https://hi-seaslures.com/bo`) |
 | `NEXT_PUBLIC_STRIPE_PUBLIC_KEY` | Plain text | Your Stripe publishable key (starts with `pk_test_` or `pk_live_`) |
 
 4. Click **Save**
@@ -321,49 +356,25 @@ pnpm run deploy
 
 ---
 
-## Step 9 — Deploy the Backoffice
+## Step 9 — Back office (same storefront worker)
 
-**What is this?** Your staff dashboard for managing orders, products, inventory, and business operations.
+**What is this?** Staff manage orders, products, inventory, and content at **`/bo`** on the same storefront worker you deployed in Step 8. There is **no separate backoffice deploy**.
 
-### 9A. Open another PowerShell window and go to the backoffice folder
+### 9A. Confirm variables (Step 8C)
 
-```
-cd D:\Dev\HI-Seas-Lures\backoffice
-```
+Ensure `NEXT_PUBLIC_BACKOFFICE_URL` is set to your staff URL, e.g. `https://hi-seaslures.com/bo` (or `https://hi-seas-storefront.xxx.workers.dev/bo` before custom domains).
 
-### 9B. Deploy
+### 9B. Smoke-test staff login
 
-```
-pnpm run deploy
-```
+1. Open **`{your storefront URL}/bo/login`**
+2. Sign in with a staff account
+3. Confirm **Dashboard**, **Orders**, and **Products** load
 
-Same process as the storefront. When done, you'll see a URL like:
+### 9C. (Optional) Redirect legacy backoffice domain
 
-```
-https://hi-seas-backoffice.YOUR-SUBDOMAIN.workers.dev
-```
+If you previously used **bo.hi-seaslures.com** or **hi-seas-backoffice.*** as a separate worker, add a redirect rule in Cloudflare to **`https://hi-seaslures.com/bo`**, then retire the old worker when traffic has moved.
 
-**Write down this URL.**
-
-### 9C. Set the backoffice's environment variables
-
-1. Go to Cloudflare Dashboard → **Workers & Pages** → click **hi-seas-backoffice**
-2. Click **Settings** → **Variables and Secrets**
-3. Add these variables:
-
-| Variable name | Type | Value |
-|--------------|------|-------|
-| `NEXT_PUBLIC_API_URL` | Plain text | Your API URL from Step 5 |
-| `AUTH_SECRET` | Encrypt | The exact same string you saved in Step 2B |
-| `AUTH_TRUST_HOST` | Plain text | `true` |
-
-4. Click **Save**
-
-### 9D. Redeploy
-
-```
-pnpm run deploy
-```
+The legacy `backoffice/` folder in the repo is deprecated and no longer deployed.
 
 ---
 
@@ -383,11 +394,13 @@ cd D:\Dev\HI-Seas-Lures\packages\api
 pnpm exec wrangler secret put CORS_ORIGINS
 ```
 
-When prompted, type your **storefront URL** and **backoffice URL** from Steps 8 and 9, separated by a comma with **no spaces**:
+When prompted, type your **storefront URL** from Step 8 (comma-separate multiple origins if needed, **no spaces**):
 
 ```
-https://hi-seas-storefront.YOUR-SUBDOMAIN.workers.dev,https://hi-seas-backoffice.YOUR-SUBDOMAIN.workers.dev
+https://hi-seas-storefront.YOUR-SUBDOMAIN.workers.dev
 ```
+
+After custom domains (Step 10C), include `https://hi-seaslures.com` and `https://www.hi-seaslures.com` as well. Staff UI at `/bo` uses the **same origin** — no separate backoffice origin is required.
 
 Press Enter.
 
@@ -403,20 +416,20 @@ If you prefer not to use the command line:
 4. Under **Environment Variables**, click **Add** (or **Edit** if one already exists).
 5. **Variable name:** `CORS_ORIGINS`  
    **Value:** your allowed origins, comma-separated, **no spaces**, e.g.  
-   `https://hi-seas-storefront.bronsonmurray0.workers.dev,https://hi-seas-backoffice.bronsonmurray0.workers.dev`
+   `https://hi-seas-storefront.bronsonmurray0.workers.dev,https://hi-seaslures.com,https://www.hi-seaslures.com`
 6. Choose **Plain text** (CORS_ORIGINS is not sensitive).
 7. Click **Save**.
 8. Redeploy the API once so the new value is used (see “Updating After First Deploy” at the end of this guide).
 
 ---
 
-## Step 10C — (Optional) Custom domains: Storefront and Backoffice
+## Step 10C — (Optional) Custom domains
 
-**What is this?** Serve your storefront at **hi-seaslures.com** (and optionally **www.hi-seaslures.com**) and your backoffice at **bo.hi-seaslures.com** instead of the `*.workers.dev` URLs.
+**What is this?** Serve your storefront at **hi-seaslures.com** (and optionally **www.hi-seaslures.com**). Staff use **`https://hi-seaslures.com/bo`** on the same worker.
 
 **Requirements:**
 - Your root domain (e.g. **hi-seaslures.com**) must be added as a zone in your Cloudflare account (DNS managed by Cloudflare).
-- Storefront and backoffice must already be deployed (Steps 8 and 9).
+- Storefront must already be deployed (Step 8).
 
 ### 10C.1 — Add custom domain to the Storefront
 
@@ -427,16 +440,13 @@ If you prefer not to use the command line:
 5. Enter **hi-seaslures.com** → click **Add**. Cloudflare will create the DNS record (and SSL) for you.
 6. (Optional) Add **www.hi-seaslures.com** the same way: **Add** → **Custom Domain** → **www.hi-seaslures.com** → **Add**.
 
-### 10C.2 — Add custom domain to the Backoffice
+### 10C.2 — (Optional) Redirect old backoffice subdomain
 
-1. In **Workers & Pages**, click **hi-seas-backoffice**.
-2. Open **Settings** → **Domains & Routes**.
-3. Click **Add** → **Custom Domain**.
-4. Enter **bo.hi-seaslures.com** → click **Add**.
+If **bo.hi-seaslures.com** pointed at a legacy worker, add a **Redirect Rule** (or Page Rule) so it forwards to **`https://hi-seaslures.com/bo`**.
 
 ### 10C.3 — Update CORS and app URLs
 
-So the API allows requests from the new domains and the apps know their own URLs.
+So the API allows requests from the new domains and the app knows its public URL.
 
 #### Set CORS_ORIGINS (API)
 
@@ -446,7 +456,7 @@ The browser will block API calls from your new domains until the API allows them
 
 1. Go to **Workers & Pages** → click **hi-seas-lures-api** → **Settings** → **Variables and Secrets**.
 2. Find **CORS_ORIGINS** (or add it). Edit so the value is a single line, comma-separated, **no spaces**, e.g.:  
-   `https://hi-seaslures.com,https://www.hi-seaslures.com,https://bo.hi-seaslures.com,https://hi-seas-storefront.bronsonmurray0.workers.dev,https://hi-seas-backoffice.bronsonmurray0.workers.dev`
+   `https://hi-seaslures.com,https://www.hi-seaslures.com,https://hi-seas-storefront.bronsonmurray0.workers.dev`
 3. Save. Then redeploy the API once (see “Redeploy the API” below).
 
 **Option B — Command line**
@@ -457,37 +467,24 @@ The browser will block API calls from your new domains until the API allows them
 2. When prompted, paste the same comma-separated list (no spaces). Press Enter.
 3. Redeploy the API: `pnpm exec wrangler deploy`
 
-#### Set NEXT_PUBLIC_BACKOFFICE_URL (Storefront)
-
-So the storefront’s “Go to Back Office” link uses your custom backoffice URL:
+#### Set storefront public URLs (Storefront worker)
 
 1. Go to **Workers & Pages** → click **hi-seas-storefront** → **Settings** → **Variables and Secrets**.
-2. Add or edit a variable:  
-   **Name:** `NEXT_PUBLIC_BACKOFFICE_URL`  
-   **Value:** `https://bo.hi-seaslures.com`  
-   **Type:** Plain text.
-3. Save.  
-4. Redeploy the storefront (see below) so the new value is baked into the build.
+2. Add or edit:  
+   **Name:** `NEXT_PUBLIC_STOREFRONT_URL` → **Value:** `https://hi-seaslures.com`  
+   **Name:** `NEXT_PUBLIC_BACKOFFICE_URL` → **Value:** `https://hi-seaslures.com/bo`  
+   **Type:** Plain text for both.
+3. Save.
 
-#### Redeploy storefront and backoffice
+#### Redeploy storefront
 
 Environment variable changes (especially `NEXT_PUBLIC_*`) are applied at **build** time, so you must redeploy after changing them.
-
-**Redeploy the storefront**
 
 1. Open PowerShell.
 2. Run:  
    `cd D:\Dev\HI-Seas-Lures\storefront`  
    `pnpm run deploy`
 3. Wait for the build and deploy to finish (a few minutes).
-
-**Redeploy the backoffice**
-
-1. Open PowerShell (can be a new window).
-2. Run:  
-   `cd D:\Dev\HI-Seas-Lures\backoffice`  
-   `pnpm run deploy`
-3. Wait for the build and deploy to finish.
 
 **Redeploy the API** (if you changed CORS_ORIGINS)
 
@@ -496,7 +493,7 @@ Environment variable changes (especially `NEXT_PUBLIC_*`) are applied at **build
    `cd D:\Dev\HI-Seas-Lures\packages\api`  
    `pnpm exec wrangler deploy`
 
-After this, open **https://hi-seaslures.com** for the storefront and **https://bo.hi-seaslures.com** for the backoffice.
+After this, open **https://hi-seaslures.com** for the storefront and **https://hi-seaslures.com/bo** for staff.
 
 ---
 
@@ -512,9 +509,9 @@ Open each URL in your browser and check that the basics work.
 4. **Checkout** — go to checkout, use test card `4242 4242 4242 4242` (any future date, any CVC), complete payment
 5. **Success** — you should see an order confirmation page
 
-### Backoffice
+### Back office (`/bo`)
 
-1. **Open** your backoffice URL — you should see a login page
+1. **Open** `{storefront URL}/bo/login` — you should see a staff login page
 2. **Login** — sign in with a staff account
 3. **Orders** — go to Orders — you should see the order you just placed
 4. **Products** — go to Products — the product list should load
@@ -528,7 +525,9 @@ Open each URL in your browser and check that the basics work.
 | Storefront shows a blank page or errors | Check that `NEXT_PUBLIC_API_URL` is set correctly in Cloudflare Dashboard → storefront → Settings → Variables |
 | "Failed to fetch" or network errors | Check `CORS_ORIGINS` — it must include your exact storefront/backoffice URLs (with `https://`, no trailing slash) |
 | Checkout payment fails | Check Stripe Dashboard → Developers → Webhooks — look for failed webhook deliveries. Verify `STRIPE_WEBHOOK_SECRET` matches |
-| Backoffice login doesn't work | Check `AUTH_SECRET` is the exact same value in the API, storefront, and backoffice |
+| Back office login doesn't work | Check `AUTH_SECRET` is the same in API and storefront; open `{storefront}/bo/login` |
+| **Local dev:** "NetworkError" or "Configuration" on login, storefront missing images | Start the API first: `cd packages/api && pnpm dev`. Set `NEXT_PUBLIC_API_URL=http://localhost:8787` and `AUTH_SECRET` in `storefront/.env.local`. Staff UI: `http://localhost:3001/bo`. See [Local development](#local-development-run-everything-on-your-machine) above. |
+| **Local dev:** Storefront shows plain text (no Tailwind styles) | In `storefront/src/app/layout.tsx`, ensure `import "./globals.css"` is the **first** import (before `next/font`). Then stop the dev server, delete `storefront/.next`, and run `pnpm dev` again. |
 | Images don't load | Ensure R2 bucket `hi-seas-lures` exists, `R2_BUCKET` is bound in wrangler.toml, and storefront/BO use the correct API base URL (e.g. `NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_MEDIA_URL`) |
 | "Something went wrong" after login | Check `AUTH_TRUST_HOST=true` is set in the storefront/backoffice variables |
 
@@ -544,7 +543,7 @@ Open each URL in your browser and check that the basics work.
 | `STRIPE_WEBHOOK_SECRET` | Stripe → Webhooks → your endpoint → Signing secret | API only |
 | `CRON_SECRET` | You generated it in Step 2D | API only |
 | `ALLOW_ADD_OUT_OF_STOCK` | `false` | API only |
-| `CORS_ORIGINS` | Your storefront + backoffice URLs, comma-separated | API only |
+| `CORS_ORIGINS` | Your storefront URL(s), comma-separated | API only |
 | `NEXT_PUBLIC_API_URL` | Your API URL from Step 5 | Storefront + Backoffice |
 | `NEXT_PUBLIC_STRIPE_PUBLIC_KEY` | Stripe → Developers → API keys → Publishable key | Storefront only |
 | `AUTH_TRUST_HOST` | `true` | Storefront + Backoffice |
@@ -556,24 +555,22 @@ Open each URL in your browser and check that the basics work.
 After your first deploy, when you make code changes, redeploy with:
 
 ```powershell
-# Database (only if schema changed — e.g. new tables like bo_site_image; use production DATABASE_URL in .dev.vars)
+# Database (only if schema changed — e.g. new tables like bo_site_image, or new column store_order.is_test; use production DATABASE_URL in .dev.vars)
 cd D:\Dev\HI-Seas-Lures\packages\api
 pnpm run db:push
+# When prompted (e.g. unique constraint), choose "No, add the constraint without truncating the table" to avoid data loss.
+# Alternatively, for the is_test column only: run packages/api/scripts/add-order-is-test.sql in Neon SQL Editor.
 
 # API
 cd D:\Dev\HI-Seas-Lures\packages\api
 pnpm exec wrangler deploy
 
-# Storefront
+# Storefront (includes /bo back office)
 cd D:\Dev\HI-Seas-Lures\storefront
-pnpm run deploy
-
-# Backoffice
-cd D:\Dev\HI-Seas-Lures\backoffice
 pnpm run deploy
 ```
 
-You only need to run the step(s) you changed: e.g. schema change → `db:push` then API; front-end only → storefront and/or backoffice.
+You only need to run the step(s) you changed: e.g. schema change → `db:push` then API; front-end only → storefront deploy.
 
 ---
 

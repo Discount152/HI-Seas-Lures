@@ -1,10 +1,11 @@
-import { apiGet, apiPostFormData, apiDelete } from "@/lib/api";
+import { apiGet, apiPostFormData, apiDelete, apiPatch } from "@/lib/api";
 
 export type SiteImageSlot = {
   key: string;
   label: string;
   description: string;
   url: string | null;
+  object_position: string;
 };
 
 export async function getSiteImagesList(): Promise<{ status: number; data: { slots: SiteImageSlot[] } | null }> {
@@ -28,4 +29,15 @@ export async function uploadSiteImage(
 export async function deleteSiteImage(slot: string): Promise<{ status: number }> {
   const { status } = await apiDelete(`/bo/api/site-images/${encodeURIComponent(slot)}`);
   return { status };
+}
+
+export async function patchSiteImagePosition(
+  slot: string,
+  object_position: string
+): Promise<{ status: number; data: { slot: string; object_position: string } | { detail?: string; code?: string } | null }> {
+  const { status, data } = await apiPatch<{ slot: string; object_position: string } | { detail?: string; code?: string }>(
+    `/bo/api/site-images/${encodeURIComponent(slot)}`,
+    { object_position }
+  );
+  return { status, data };
 }

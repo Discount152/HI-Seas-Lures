@@ -19,8 +19,8 @@ export default function PasswordResetPage() {
     try {
       await requestPasswordReset(email);
       setSubmitted(true);
-    } catch (err: any) {
-      setError(err.message || "Failed to send reset email");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to send reset email");
     } finally {
       setSubmitting(false);
     }

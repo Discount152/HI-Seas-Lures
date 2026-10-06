@@ -477,7 +477,7 @@ export default function OrdersPage() {
               Compare to previous period
             </label>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="kpi-4">
             <SummaryKpiCard
               title="Net Merchandise Sales"
               subtitle={rangeLabel}
@@ -567,8 +567,8 @@ export default function OrdersPage() {
 
       {/* Charts */}
       {summary && chartData && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <Card>
+        <div className="grid">
+          <Card className="col-6">
             <CardHeader>
               <div className="flex items-center justify-between">
                 <CardTitle>Sales Over Time</CardTitle>
@@ -606,7 +606,7 @@ export default function OrdersPage() {
               </div>
             </CardContent>
           </Card>
-          <Card>
+          <Card className="col-6">
             <CardHeader>
               <CardTitle>Orders Over Time</CardTitle>
             </CardHeader>
@@ -658,7 +658,7 @@ export default function OrdersPage() {
                         onClick={() => {
                           handleFilterChange("country", c.country);
                         }}
-                        className="text-gray-700 hover:text-indigo-600 font-medium"
+                        className="link-mono font-medium"
                       >
                         {c.country}
                       </button>
@@ -666,11 +666,8 @@ export default function OrdersPage() {
                         {c.orders.toLocaleString()} ({pct.toFixed(0)}%)
                       </span>
                     </div>
-                    <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-indigo-500"
-                        style={{ width: `${Math.min(100, pct)}%` }}
-                      />
+                    <div className="bar">
+                      <span style={{ width: `${Math.min(100, pct)}%` }} />
                     </div>
                   </div>
                 );

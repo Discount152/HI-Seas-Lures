@@ -26,7 +26,7 @@ export default function LimitedProductCard({ product }: { product: Product }) {
         </div>
         {showOnlyXLeft && (
           <span className="absolute top-3 right-3 z-10 text-xs px-2 py-1 rounded bg-amber-50 border border-amber-200 text-amber-800 font-medium">
-            Only {product.available_quantity} left
+            Low stock
           </span>
         )}
         <div className="rounded-xl overflow-hidden w-full">

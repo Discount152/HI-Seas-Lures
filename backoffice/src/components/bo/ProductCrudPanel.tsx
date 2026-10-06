@@ -616,7 +616,7 @@ export function ProductCrudPanel({
               {/* Archive / Unarchive */}
               <Card>
                 <CardHeader><CardTitle>Archive</CardTitle></CardHeader>
-                <CardContent>
+                <CardContent className="space-y-3">
                   {product.is_archived ? (
                     <Button variant="secondary" size="sm" onClick={handleUnarchive}>
                       <ArchiveRestore className="h-4 w-4 mr-1" />

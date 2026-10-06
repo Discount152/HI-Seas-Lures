@@ -1,8 +1,9 @@
 /**
  * Auth.js configuration - credentials provider, JWT strategy.
- * Login/signup delegates to Hono API; session stores API token for authenticated requests.
+ * Supports customer login (storefront) and staff login (ticket or email/password at /bo).
  */
 import NextAuth from "next-auth";
+import Credentials from "next-auth/providers/credentials";
 
 declare module "next-auth" {
   interface Session {
@@ -21,7 +22,6 @@ type SessionWithToken = import("next-auth").Session & {
   is_superuser?: boolean;
   customer_group?: { id: number; name: string; slug: string } | null;
 };
-import Credentials from "next-auth/providers/credentials";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL?.trim() ||
@@ -37,23 +37,50 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       credentials: {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
+        ticket: { label: "Ticket", type: "text" },
+        staffOnly: { label: "Staff Only", type: "text" },
       },
       async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) return null;
-        const res = await fetch(`${API_URL}/api/auth/login`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            email: credentials.email,
-            password: credentials.password,
-          }),
-        });
+        const body: Record<string, unknown> = {};
+        const staffOnly = credentials?.staffOnly === "true" || Boolean(credentials?.ticket);
+
+        if (credentials?.ticket) {
+          body.ticket = credentials.ticket;
+        } else if (credentials?.email && credentials?.password) {
+          body.email = credentials.email;
+          body.password = credentials.password;
+        } else {
+          return null;
+        }
+
+        let res: Response;
+        try {
+          res = await fetch(`${API_URL}/api/auth/login`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+        } catch (fetchErr) {
+          const msg = fetchErr instanceof Error ? fetchErr.message : "Network error";
+          throw new Error(
+            staffOnly
+              ? `Cannot reach the API at ${API_URL}. Start it with: cd packages/api && pnpm dev. (${msg})`
+              : "Cannot reach the server. Please try again."
+          );
+        }
+
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
           throw new Error(err.error || "Invalid email or password");
         }
+
         const data = await res.json();
         if (!data.success || !data.user) return null;
+
+        if (staffOnly && !data.user.is_staff) {
+          throw new Error("Staff access required");
+        }
+
         return {
           id: String(data.user.id),
           email: data.user.email,

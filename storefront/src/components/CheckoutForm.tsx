@@ -187,8 +187,8 @@ export default function CheckoutForm({ cart, profile, paymentIntentId, onSummary
         setError(stripeError.message ?? "Payment failed");
         setSubmitting(false);
       }
-    } catch (err: any) {
-      setError(err.message || "Something went wrong");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Something went wrong");
       setSubmitting(false);
     }
   }

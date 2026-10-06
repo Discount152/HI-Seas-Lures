@@ -29,6 +29,7 @@ export async function getCategoryDetail(c: Context<{ Bindings: Env }>) {
     .where(
       and(
         eq(product.isArchived, false),
+        eq(product.markedForDeletion, false),
         eq(product.isPublished, true),
         kwOr!
       )

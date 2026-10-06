@@ -1,18 +1,20 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { useAuth } from "@/hooks/useAuth";
 import { fetchReturns, fetchOrders, createReturn } from "@/lib/api";
 import type { ReturnSummary, OrderSummary } from "@/lib/api";
-import PageHeroBand from "@/components/layout/PageHeroBand";
-import PageStateWithHero from "@/components/layout/PageStateWithHero";
-import { buttonClasses, Container } from "@/components/ui";
+import AccountShell from "@/components/account/AccountShell";
+import AccountPanel from "@/components/account/AccountPanel";
+import { useAccountGate } from "@/components/account/useAccountGate";
+import { useAccountProfile } from "@/components/account/useAccountProfile";
+import { buttonClasses } from "@/components/ui";
+
+const INPUT_CLASS =
+  "w-full rounded-full border border-slate-300 bg-white px-5 py-3 text-sm text-slate-900 focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-300/50";
 
 export default function ReturnsPage() {
-  const router = useRouter();
-  const { isAuthenticated, loading: authLoading } = useAuth();
+  const { isAuthenticated, authLoading, user } = useAccountGate();
+  const profile = useAccountProfile(isAuthenticated);
   const [returns, setReturns] = useState<ReturnSummary[]>([]);
   const [orders, setOrders] = useState<OrderSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -24,11 +26,7 @@ export default function ReturnsPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (authLoading) return;
-    if (!isAuthenticated) {
-      router.push("/account/login");
-      return;
-    }
+    if (authLoading || !isAuthenticated) return;
     Promise.all([fetchReturns(), fetchOrders()])
       .then(([returnsRes, ordersRes]) => {
         setReturns(returnsRes.returns);
@@ -36,7 +34,7 @@ export default function ReturnsPage() {
       })
       .catch(console.error)
       .finally(() => setLoading(false));
-  }, [isAuthenticated, authLoading, router]);
+  }, [isAuthenticated, authLoading]);
 
   const selectedOrder = orders.find((o) => o.id === selectedOrderId);
 
@@ -87,168 +85,173 @@ export default function ReturnsPage() {
     }
   }
 
-  if (authLoading || loading) {
+  if (authLoading || !isAuthenticated) {
     return (
-      <PageStateWithHero title="Returns" subtitle="Loading…">
-        <div className="flex min-h-[60vh] flex-col items-center justify-center">
-          <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
-        </div>
-      </PageStateWithHero>
+      <div className="flex min-h-[60vh] items-center justify-center surface-wash">
+        <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-slate-900" />
+      </div>
     );
   }
 
   return (
-    <div className="min-h-screen surface-wash text-slate-900">
-      <PageHeroBand
-        title="Returns"
-        subtitle="Request a return or view status"
-        slot="shop_hero"
-        imageClassName="object-[center_45%]"
-      />
-      <Container className="mt-8 md:mt-12 pb-12">
-        <nav className="mb-6">
-          <Link href="/account/profile" className="text-slate-600 hover:text-slate-900 transition-colors">
-            ← Back to profile
-          </Link>
-        </nav>
+    <AccountShell
+      active="returns"
+      profile={profile}
+      email={user?.email}
+      loading={loading}
+      blockTitle="Returns"
+      blockSubtitle="Request a return or view status."
+    >
+      {!showForm ? (
+        <>
+          <div className="mb-4 flex items-center justify-end">
+            <button
+              type="button"
+              onClick={handleStartReturn}
+              className={buttonClasses({ variant: "primary", size: "md" })}
+            >
+              Request return
+            </button>
+          </div>
 
-        {!showForm ? (
-          <>
-            <div className="flex justify-between items-center mb-6">
-              <h2 className="text-xl font-semibold text-slate-900">Your returns</h2>
+          {returns.length === 0 ? (
+            <AccountPanel title="Your returns">
+              <p className="text-sm text-slate-600">You haven&apos;t requested any returns yet.</p>
               <button
                 type="button"
                 onClick={handleStartReturn}
-                className={buttonClasses({ variant: "primary", size: "md" })}
+                className={buttonClasses({ variant: "secondary", size: "md", className: "mt-4" })}
               >
                 Request return
               </button>
+            </AccountPanel>
+          ) : (
+            <ul className="space-y-4">
+              {returns.map((r) => (
+                <li
+                  key={r.id}
+                  className="rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-4 shadow-[var(--shadow-soft)]"
+                >
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <div>
+                      <span className="font-medium text-slate-900">RMA {r.rma_number}</span>
+                      <span className="ml-2 text-sm text-slate-500">Order #{r.order_id}</span>
+                    </div>
+                    <span className="text-sm font-medium capitalize text-slate-600">{r.status}</span>
+                  </div>
+                  <p className="mt-1 text-sm text-slate-600">{r.reason || "—"}</p>
+                  <ul className="mt-2 list-inside list-disc text-sm text-slate-500">
+                    {r.items.map((i) => (
+                      <li key={i.order_item_id}>
+                        {i.product_name} × {i.quantity}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-xs text-slate-400">
+                    Created {new Date(r.created_at).toLocaleDateString()}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      ) : (
+        <AccountPanel title="Request a return">
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label htmlFor="order" className="mb-2 block text-[13px] font-medium text-slate-500">
+                Order
+              </label>
+              <select
+                id="order"
+                value={selectedOrderId ?? ""}
+                onChange={(e) => handleOrderSelect(Number(e.target.value))}
+                className={INPUT_CLASS}
+              >
+                <option value="">Select an order</option>
+                {orders.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    Order #{o.id} — {o.total_formatted} — {new Date(o.created_at).toLocaleDateString()}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            {returns.length === 0 ? (
-              <div className="rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-8 shadow-[var(--shadow-soft)] text-center text-slate-600">
-                <p>You haven&apos;t requested any returns yet.</p>
-                <button
-                  type="button"
-                  onClick={handleStartReturn}
-                  className={buttonClasses({ variant: "secondary", size: "md", className: "mt-4" })}
-                >
-                  Request return
-                </button>
-              </div>
-            ) : (
-              <ul className="space-y-4">
-                {returns.map((r) => (
-                  <li
-                    key={r.id}
-                    className="rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-4 shadow-[var(--shadow-soft)]"
-                  >
-                    <div className="flex flex-wrap justify-between gap-2">
-                      <div>
-                        <span className="font-medium text-slate-900">RMA {r.rma_number}</span>
-                        <span className="ml-2 text-slate-500 text-sm">Order #{r.order_id}</span>
-                      </div>
-                      <span className="text-sm font-medium capitalize text-slate-600">{r.status}</span>
-                    </div>
-                    <p className="text-slate-600 text-sm mt-1">{r.reason || "—"}</p>
-                    <ul className="text-sm text-slate-500 mt-2 list-disc list-inside">
-                      {r.items.map((i) => (
-                        <li key={i.order_item_id}>
-                          {i.product_name} × {i.quantity}
-                        </li>
-                      ))}
-                    </ul>
-                    <p className="text-xs text-slate-400 mt-2">Created {new Date(r.created_at).toLocaleDateString()}</p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        ) : (
-          <div className="max-w-2xl rounded-[var(--radius-card)] border border-slate-200/70 bg-white p-6 shadow-[var(--shadow-soft)]">
-            <h2 className="text-xl font-semibold text-slate-900 mb-4">Request a return</h2>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label htmlFor="order" className="block text-sm font-medium text-slate-700 mb-2">Order</label>
-                <select
-                  id="order"
-                  value={selectedOrderId ?? ""}
-                  onChange={(e) => handleOrderSelect(Number(e.target.value))}
-                  className="w-full rounded-md border border-slate-200/70 px-4 py-3 text-slate-900"
-                >
-                  <option value="">Select an order</option>
-                  {orders.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      Order #{o.id} — {o.total_formatted} — {new Date(o.created_at).toLocaleDateString()}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {selectedOrder && (
-                <>
-                  <div>
-                    <p className="block text-sm font-medium text-slate-700 mb-2">Items to return</p>
-                    <div className="space-y-2">
-                      {selectedOrder.items.map((item) => (
-                        <div key={item.id} className="flex items-center justify-between gap-4 rounded border border-slate-200/70 p-3">
-                          <span className="text-slate-900">{item.product_name} × {item.quantity}</span>
-                          <div className="flex items-center gap-2">
-                            <label htmlFor={`qty-${item.id}`} className="text-sm text-slate-600">Qty:</label>
-                            <input
-                              id={`qty-${item.id}`}
-                              type="number"
-                              min={0}
-                              max={item.quantity}
-                              value={itemQuantities[item.id] ?? 0}
-                              onChange={(e) =>
-                                setItemQuantities((prev) => ({
-                                  ...prev,
-                                  [item.id]: Math.max(0, Math.min(item.quantity, parseInt(e.target.value, 10) || 0)),
-                                }))
-                              }
-                              className="w-16 rounded border border-slate-200/70 px-2 py-1 text-center text-slate-900"
-                            />
-                          </div>
+            {selectedOrder ? (
+              <>
+                <div>
+                  <p className="mb-2 block text-[13px] font-medium text-slate-500">Items to return</p>
+                  <div className="space-y-2">
+                    {selectedOrder.items.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between gap-4 rounded-[var(--radius-lg)] border border-slate-200/70 p-3"
+                      >
+                        <span className="text-slate-900">
+                          {item.product_name} × {item.quantity}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <label htmlFor={`qty-${item.id}`} className="text-sm text-slate-600">
+                            Qty:
+                          </label>
+                          <input
+                            id={`qty-${item.id}`}
+                            type="number"
+                            min={0}
+                            max={item.quantity}
+                            value={itemQuantities[item.id] ?? 0}
+                            onChange={(e) =>
+                              setItemQuantities((prev) => ({
+                                ...prev,
+                                [item.id]: Math.max(
+                                  0,
+                                  Math.min(item.quantity, parseInt(e.target.value, 10) || 0)
+                                ),
+                              }))
+                            }
+                            className="w-16 rounded-full border border-slate-300 px-2 py-1 text-center text-slate-900"
+                          />
                         </div>
-                      ))}
-                    </div>
+                      </div>
+                    ))}
                   </div>
-                  <div>
-                    <label htmlFor="reason" className="block text-sm font-medium text-slate-700 mb-2">Reason (optional)</label>
-                    <textarea
-                      id="reason"
-                      value={reason}
-                      onChange={(e) => setReason(e.target.value)}
-                      rows={3}
-                      className="w-full rounded-md border border-slate-200/70 px-4 py-3 text-slate-900"
-                    />
-                  </div>
-                </>
-              )}
+                </div>
+                <div>
+                  <label htmlFor="reason" className="mb-2 block text-[13px] font-medium text-slate-500">
+                    Reason (optional)
+                  </label>
+                  <textarea
+                    id="reason"
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    rows={3}
+                    className="w-full rounded-[var(--radius-lg)] border border-slate-300 px-4 py-3 text-sm text-slate-900"
+                  />
+                </div>
+              </>
+            ) : null}
 
-              {error && <p className="text-sm text-red-600">{error}</p>}
+            {error ? <p className="text-sm text-red-600">{error}</p> : null}
 
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowForm(false)}
-                  className={buttonClasses({ variant: "secondary", size: "md" })}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={!selectedOrderId || submitting}
-                  className={buttonClasses({ variant: "primary", size: "md" })}
-                >
-                  {submitting ? "Submitting…" : "Submit return request"}
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
-      </Container>
-    </div>
+            <div className="flex gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowForm(false)}
+                className={buttonClasses({ variant: "secondary", size: "md" })}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={!selectedOrderId || submitting}
+                className={buttonClasses({ variant: "primary", size: "md" })}
+              >
+                {submitting ? "Submitting…" : "Submit return request"}
+              </button>
+            </div>
+          </form>
+        </AccountPanel>
+      )}
+    </AccountShell>
   );
 }
