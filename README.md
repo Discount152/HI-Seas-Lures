@@ -3,7 +3,7 @@
 A live, production e-commerce webshop and custom administrative backoffice built with **Python** and **Django**. Designed to handle storefront merchandising, custom lure builder workflows, inventory tracking, order management, and automated drop alerts.
 
 🔗 **Live Store:** [Hi-SeasLures](https://hi-seaslures.com)  
-🏢 **Organization:** [Granite Works](https://github.com)
+🏢 **Author:** [Bronson Murray](https://github.com/Discount152)
 
 ---
 
